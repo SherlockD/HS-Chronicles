@@ -23,7 +23,7 @@ internal static class LocationProofs
     internal static Minion Minion(Controller c, string id = "CS2_182", int position = -1) =>
         (Minion)Entity.FromCard(c, Cards.FromId(id), zone: c.BoardZone, zonePos: position);
     internal static BoardObject Location(Controller c, string id = "CORE_REV_990", int position = -1) =>
-        (BoardObject)Entity.FromCard(c, Cards.FromId(id), zone: c.BoardZone, zonePos: position);
+        (BoardObject)Entity.FromCard(c, c.Game.CardById(id), zone: c.BoardZone, zonePos: position);
     internal static BoardObject Play(Controller c, string id, int position = -1)
     {
         var source = (BoardObject)Entity.FromCard(c, Cards.FromId(id), zone: c.HandZone);

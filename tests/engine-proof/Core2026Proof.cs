@@ -18,10 +18,10 @@ internal static class Core2026Proof
     {
         if (!condition) throw new Exception(message);
     }
-    internal static IPlayable Add(Controller player, string id) => Generic.DrawCard(player, Cards.FromId(id));
+    internal static IPlayable Add(Controller player, string id) => Generic.DrawCard(player, player.Game.CardById(id));
     internal static Minion Summon(Controller player, string id)
     {
-        var minion = (Minion)Entity.FromCard(player, Cards.FromId(id));
+        var minion = (Minion)Entity.FromCard(player, player.Game.CardById(id));
         Generic.SummonBlock(player.Game, minion, -1, null);
         player.Game.DeathProcessingAndAuraUpdate();
         return minion;

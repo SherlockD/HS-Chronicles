@@ -9,6 +9,21 @@ catalogs with original fixtures and reusable launcher, client and game logic. Se
 active suites. Use Git revision `e24aa018e0ecc0c87736beab5be1e3d8759e7cdf` to run any suite marked `archived` with its
 original card resources. The catalog-dependent entries below document that release.
 
+## Wild scenarios by campaign catalog
+
+Run the engine proof executable from the repository root with the catalog ID and its JSON file.
+
+```text
+dotnet run --project tests/engine-proof/EngineProof.csproj -- --wild-campaign <catalog-id> <catalog.json> [card-id...]
+```
+
+Choose card IDs to run specific scenarios. Without IDs, the runner selects registered scenarios whose cards exist in the catalog.
+Each selected scenario uses that catalog for the match and its snapshot. A missing dependency or a different result fails the scenario.
+The imported expectations describe the SoloStone 37.0 rules. Choose scenarios that apply to the rule versions in your catalog.
+
+The `campaign-wild` suite checks the full scenario inventory and runs common mechanics on two original test catalogs.
+The `campaign-arena` suite checks Arena opponent selection against test decks and difficulty settings.
+
 ## Two tiers
 
 | Tier | Needs | Where it runs |

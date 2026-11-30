@@ -211,12 +211,16 @@ SUITES.append(Suite('campaign-engine', 'dotnet', 'empty engine and match-scoped 
 SUITES.append(Suite('campaign-launcher', 'dotnet', 'campaign save isolation and catalog-scoped translations',
                     'installer/SoloStone.Launcher.Tests/SoloStone.Launcher.Tests.csproj',
                     args=['--campaign'], artifacts='campaign-launcher'))
+SUITES.append(Suite('campaign-wild', 'dotnet', 'Wild proof inventory and era-scoped scenarios on original test cards',
+                    'tests/engine-proof/EngineProof.csproj', args=['--wild-campaign-self-test'], artifacts='campaign-wild'))
+SUITES.append(Suite('campaign-arena', 'dotnet', 'Arena opponent skill and draft quality on an original test catalog',
+                    'tests/npc-world/NpcWorldTests.csproj', args=['--arena-campaign'], artifacts='campaign-arena'))
 BY_NAME = {suite.name: suite for suite in SUITES}
 
 # These suites exercise reusable code and the empty campaign. The previous
 # release's card-dependent proofs are reproducible at the archived revision.
 CAMPAIGN_SUITES = frozenset({
-    'campaign-engine', 'campaign-launcher', 'ladder-rules', 'tier-presentation', 'fire-fx-scene',
+    'campaign-engine', 'campaign-launcher', 'campaign-wild', 'campaign-arena', 'ladder-rules', 'tier-presentation', 'fire-fx-scene',
     'run-tool', 'installer-python', 'deck-ui', 'native-bindings-logic', 'test-control',
     'fx-harmony', 'native-bindings',
 })
