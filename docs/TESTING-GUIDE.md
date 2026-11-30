@@ -53,8 +53,8 @@ The ideas behind it:
   no client (`native-match-logic`, `native-bindings-logic`). Short READMEs sit next to the suites:
   [native-match](../tests/native-match/README.md), [transport-invariants](../tests/transport-invariants/README.md) and
   [native-bindings](../tests/native-bindings/README.md).
-- **No Blizzard files in the repository.** Client libraries are copied into `references/game/` on your machine (git
-  ignores it). Card data built from a client is never committed.
+- **Client libraries stay on your machine.** They are copied into `references/game/`, which Git ignores.
+  Card catalogs are documented in [facts/README.md](../facts/README.md).
 
 ### How a recorded game works
 

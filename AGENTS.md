@@ -31,13 +31,13 @@ For people and coding agents alike. Be direct and brief.
 
 ## Hard rules
 
-- **No Blizzard files.** Commit no client file, library, art, sound, decompiled code, screenshot of game art, or anything
-  extracted from a client. Your own client's libraries stay in the ignored `references/` folder.
+- **No Hearthstone client files or assets.** Commit no client binaries, libraries, art, sound, decompiled code, or
+  screenshots of game art. Your own client's libraries stay in the ignored `references/` folder.
 - **No money, of any kind.** Nothing here takes payment or earns income, and no feature is paid.
 - **No servers.** Nothing in this project hosts a server, an online mode or matchmaking.
 - Do not commit credentials, keys, tokens, account data, or personal paths and machine names.
 - `private/`, `references/`, `evidence/` and the locally built data in `.gitignore` are never committed.
-- Card data lives in `facts/`, one file per meta. Do not add data that came from a client.
+- Card catalogs and their translations live in `facts/`, one catalog per meta.
 
 ## Where things are
 
