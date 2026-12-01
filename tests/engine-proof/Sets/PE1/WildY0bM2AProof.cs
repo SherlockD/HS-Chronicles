@@ -90,6 +90,11 @@ internal static class WildY0bM2AProof
     /// <summary>The other seat's fair view (bot simulation and projection input) must not know a hidden hand card.</summary>
     private static void Concealed(Game g, IPlayable card, string what)
     {
+        if (WildSetsProof.UsesGvgLaunchRules)
+        {
+            WildSetsProof.CheckHiddenCampaignHand(g, card, what);
+            return;
+        }
         var own = FairBotState.Create(g, card.Controller.PlayerId, 3, DeckStyle.Control);
         var ownView = (Game)typeof(FairBotState).GetField("game", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(own);
         Check(ownView.IdEntityDic.TryGetValue(card.Id, out var known) && known.Card.Id == card.Card.Id, what + ": control: the owner's view knows its own card");
@@ -253,13 +258,14 @@ internal static class WildY0bM2AProof
         var mech = Add(p, "GVG_044"); var yeti = Add(p, "CS2_182"); var enemyMech = Add(p.Opponent, "GVG_044"); var tiny = Add(p, "GVG_085");
         Check(mech.Cost == 3 && yeti.Cost == 4 && tiny.Cost == 2, "Mech cost fixtures");
         var warper = (Minion)Play(g, p, id);
-        Check(warper.Card.Cost == 4 && warper.AttackDamage == 4 && warper.Health == 4 && warper.IsRace(Race.MECHANICAL), "Mechwarper is a 4/4 Mech for 4");
+        var expectedWarper = WildSetsProof.UsesGvgLaunchRules ? (2, 2, 3) : (4, 4, 4);
+        Check((warper.Card.Cost, warper.AttackDamage, warper.Health) == expectedWarper && warper.IsRace(Race.MECHANICAL), "Mechwarper has the era stats and is a Mech");
         Check(mech.Cost == 2 && yeti.Cost == 4 && enemyMech.Cost == 3 && tiny.Cost == 1,
             "friendly Mechs in hand cost (1) less; non-Mechs and the opponent's Mechs do not");
         var held = Add(p, id); g.DeathProcessingAndAuraUpdate();
-        Check(held.Cost == 3, "another Mechwarper in hand is a Mech too");
+        Check(held.Cost == expectedWarper.Item1 - 1, "another Mechwarper in hand is a Mech too");
         var second = Summon(p, id);
-        Check(mech.Cost == 1 && tiny.Cost == 0 && held.Cost == 2, "two Mechwarpers stack");
+        Check(mech.Cost == 1 && tiny.Cost == 0 && held.Cost == expectedWarper.Item1 - 2, "two Mechwarpers stack");
         var third = Summon(p, id);
         Check(mech.Cost == 0 && tiny.Cost == 0, "cost never drops below zero");
         Kill(g, third); Check(mech.Cost == 1, "a dying Mechwarper stops reducing");
@@ -341,7 +347,7 @@ internal static class WildY0bM2AProof
     {
         var friend = Summon(p, "CS2_182"); var enemy = Summon(p.Opponent, "CS2_182");
         var bomber = (Minion)Play(g, p, id);
-        Check(bomber.AttackDamage == 3 && bomber.Health == 1 && bomber.Damage == 0, "Shadowbomber is a 3/1 for 1");
+        Check(bomber.Card.Cost == 1 && bomber.AttackDamage == (WildSetsProof.UsesGvgLaunchRules ? 2 : 3) && bomber.Health == 1 && bomber.Damage == 0, "Shadowbomber has the era stats");
         Check(p.Hero.Damage == 3 && p.Opponent.Hero.Damage == 3 && friend.Damage == 0 && enemy.Damage == 0,
             "Battlecry: 3 damage to each hero, minions untouched");
         p.Opponent.Hero.Damage = 0; p.Opponent.Hero.Armor = 2;

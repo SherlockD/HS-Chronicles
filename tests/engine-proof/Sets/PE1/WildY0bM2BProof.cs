@@ -104,6 +104,11 @@ internal static class WildY0bM2BProof
     /// <summary>The other seat's fair view (bot simulation and projection input) must not know a hidden hand card.</summary>
     private static void Concealed(Game g, IPlayable card, string what)
     {
+        if (WildSetsProof.UsesGvgLaunchRules)
+        {
+            WildSetsProof.CheckHiddenCampaignHand(g, card, what);
+            return;
+        }
         var field = typeof(FairBotState).GetField("game", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
         var own = FairBotState.Create(g, card.Controller.PlayerId, 3, DeckStyle.Control);
         var ownView = (Game)field.GetValue(own);
@@ -329,16 +334,19 @@ internal static class WildY0bM2BProof
         Check(a.Cost == 2 && ModeOffered(p, a, 1) && ModeOffered(p, a, 2), "two Choose One options are offered");
         PlayMode(g, p, a, 1);
         var cub = Awake(p, id);
-        Check(cub.AttackDamage == 3 && cub.Health == 2 && cub.HasTaunt && cub.IsRace(Race.MECHANICAL) && cub.IsRace(Race.BEAST), "Attack Mode: a 3/2 Taunt Mech Beast");
+        Check(cub.AttackDamage == 3 && cub.Health == 2 && cub.HasTaunt && cub.IsRace(Race.MECHANICAL) && cub.IsRace(Race.BEAST) != WildSetsProof.UsesGvgLaunchRules, "Attack Mode: a 3/2 Taunt with the era minion types");
         var b = Add(p, id);
         PlayMode(g, p, b, 2);
         var tank = p.BoardZone.OfType<Minion>().Single(m => m.Id != cub.Id);
         Check(tank.Card.Id == id && tank.AttackDamage == 2 && tank.Health == 3 && tank.HasTaunt, "Tank Mode: a 2/3 Taunt: " + tank.Card.Id + " " + tank.AttackDamage + "/" + tank.Health + " " + tank.HasTaunt);
-        var fandral = Summon(p, "OG_044");
-        var c = Add(p, id);
-        PlayEntity(g, p, c);
-        var both = p.BoardZone.OfType<Minion>().First(m => m.Card.Id == id && m.Id != cub.Id && m.Id != tank.Id);
-        Check(both.AttackDamage == 3 && both.Health == 3, "with Fandral Staghelm both choices apply");
+        if (!WildSetsProof.UsesGvgLaunchRules)
+        {
+            var fandral = Summon(p, "OG_044");
+            var c = Add(p, id);
+            PlayEntity(g, p, c);
+            var both = p.BoardZone.OfType<Minion>().First(m => m.Card.Id == id && m.Id != cub.Id && m.Id != tank.Id);
+            Check(both.AttackDamage == 3 && both.Health == 3, "with Fandral Staghelm both choices apply");
+        }
         cub.Silence(); g.DeathProcessingAndAuraUpdate();
         Check(cub.AttackDamage == 2 && cub.Health == 2 && !cub.HasTaunt, "Silence removes the bonus and the Taunt");
         Park(p); Fill(p);
@@ -368,13 +376,16 @@ internal static class WildY0bM2BProof
         Check(opp.DeckZone.Count == deck + 1 && target.Zone.Type != Zone.PLAY && opp.BoardZone.Count == 1 && !opp.BoardZone.Contains(target),
             "the enemy minion leaves the board and goes into its owner's deck");
         Check(opp.DeckZone.Any(c => c.Card.Id == "CS2_120" && ((Minion)c).Damage == 0), "it is a fresh copy in the opponent's deck");
-        var recycled = opp.DeckZone.First(c => c.Card.Id == "CS2_120");
-        foreach (int seed in new[] { 3, 71 })
+        if (!WildSetsProof.UsesGvgLaunchRules)
         {
-            var fair = FairBotState.Create(g, p.PlayerId, seed, DeckStyle.Control);
-            var view = (Game)typeof(FairBotState).GetField("game", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(fair);
-            Check(!view.IdEntityDic.TryGetValue(recycled.Id, out var seen) || seen.Card.Id != recycled.Card.Id || seen.Zone.Type != Zone.DECK,
-                "Recycle: my fair view does not know which deck card is the shuffled minion");
+            var recycled = opp.DeckZone.First(c => c.Card.Id == "CS2_120");
+            foreach (int seed in new[] { 3, 71 })
+            {
+                var fair = FairBotState.Create(g, p.PlayerId, seed, DeckStyle.Control);
+                var view = (Game)typeof(FairBotState).GetField("game", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(fair);
+                Check(!view.IdEntityDic.TryGetValue(recycled.Id, out var seen) || seen.Card.Id != recycled.Card.Id || seen.Zone.Type != Zone.DECK,
+                    "Recycle: my fair view does not know which deck card is the shuffled minion");
+            }
         }
         Check(p.DeckZone.All(c => c.Card.Id != "CS2_120") && p.HandZone.All(c => c.Card.Id != "CS2_120") && p.Opponent.HandZone.All(c => c.Card.Id != "CS2_120"),
             "it does not go to my deck or either hand");
@@ -446,13 +457,16 @@ internal static class WildY0bM2BProof
         Check(p.HandZone.Count == 10 && opp.HandZone.Count == 10, "full hands burn the card instead of overflowing: " + p.HandZone.Count + " " + opp.HandZone.Count);
         Park(p); Fill(p);
         Check(!Playable(p, Add(p, id)), "needs a free slot");
-        var fandral = (Minion)Entity.FromCard(p, WildSetsProof.CardById("OG_044"));
-        Park(p); Summon(p, "OG_044");
-        EmptyHand(p); EmptyHand(opp);
-        p.BaseMana = 4; opp.BaseMana = 4; Stack(p, "CS2_120"); Stack(opp, "CS2_120");
-        PlayEntity(g, p, Add(p, id));
-        Check(p.HandZone.Count == 1 && opp.HandZone.Count == 1 && opp.BaseMana == 5, "with Fandral Staghelm both choices apply");
-        Resume(g, next => Check(Get(next, p).BoardZone.Count >= 2, "clone keeps the tender"));
+        if (!WildSetsProof.UsesGvgLaunchRules)
+        {
+            var fandral = (Minion)Entity.FromCard(p, WildSetsProof.CardById("OG_044"));
+            Park(p); Summon(p, "OG_044");
+            EmptyHand(p); EmptyHand(opp);
+            p.BaseMana = 4; opp.BaseMana = 4; Stack(p, "CS2_120"); Stack(opp, "CS2_120");
+            PlayEntity(g, p, Add(p, id));
+            Check(p.HandZone.Count == 1 && opp.HandZone.Count == 1 && opp.BaseMana == 5, "with Fandral Staghelm both choices apply");
+            Resume(g, next => Check(Get(next, p).BoardZone.Count >= 2, "clone keeps the tender"));
+        }
     }
 
     // ---- GVG_035 Malorne --------------------------------------------------------------------------------------------
@@ -750,10 +764,13 @@ internal static class WildY0bM2BProof
         var lonely = Add(p, id);
         Check(ModeOffered(p, lonely, 2), "with an empty board the summon choice is offered");
         Check(!p.Options().Any(t => t.PlayerTaskType == PlayerTaskType.PLAY_CARD && t.Source?.Id == lonely.Id && t.ChooseOne == 1), "no minion: no buff choice");
-        var fandral = Summon(p, "OG_044"); var ally = Summon(p, "CS2_182");
-        PlayEntity(g, p, lonely, ally);
-        Check(p.BoardZone.Count(m => m.Card.Id == "CS2_231") == 5 && ally.AttackDamage == 9 && ally.HasTaunt, "with Fandral Staghelm both choices apply");
-        Resume(g, next => Check(Get(next, p).BoardZone.Count == 7, "clone keeps the board"));
+        if (!WildSetsProof.UsesGvgLaunchRules)
+        {
+            var fandral = Summon(p, "OG_044"); var ally = Summon(p, "CS2_182");
+            PlayEntity(g, p, lonely, ally);
+            Check(p.BoardZone.Count(m => m.Card.Id == "CS2_231") == 5 && ally.AttackDamage == 9 && ally.HasTaunt, "with Fandral Staghelm both choices apply");
+            Resume(g, next => Check(Get(next, p).BoardZone.Count == 7, "clone keeps the board"));
+        }
         End(g);
         Park(p); Park(opp);
         PlayMode(g, opp, Add(opp, id), 2);
@@ -767,7 +784,7 @@ internal static class WildY0bM2BProof
         var opp = p.Opponent;
         EmptyHand(p); p.OverloadOwed = 0;
         var nep = (Minion)Play(g, p, id);
-        Check(nep.Card.Cost == 7 && nep.AttackDamage == 7 && nep.Health == 7 && nep.IsRace(Race.ELEMENTAL), "a 7/7 Elemental for 7");
+        Check(nep.Card.Cost == 7 && nep.AttackDamage == 7 && nep.Health == 7 && nep.IsRace(Race.ELEMENTAL) != WildSetsProof.UsesGvgLaunchRules, "a 7/7 for 7 with the era minion type");
         Check(p.HandZone.Count == 4 && p.HandZone.All(c => c.Card.Type == CardType.MINION && ((Minion)c).IsRace(Race.MURLOC) && c.Zone.Type == Zone.HAND),
             "Battlecry: 4 Murlocs in hand");
         Check(p.OverloadOwed == 3, "Overload (3)");
@@ -844,7 +861,7 @@ internal static class WildY0bM2BProof
 
     private static void Implosion(Game g, Controller p, string id)
     {
-        DetachedImplosion(id);
+        if (!WildSetsProof.UsesGvgLaunchRules) DetachedImplosion(id);
         var opp = p.Opponent;
         var spell = Add(p, id);
         Check(spell.Cost == 4 && !Playable(p, spell), "Imp-losion costs 4 and needs a minion target");
@@ -1030,8 +1047,8 @@ internal static class WildY0bM2BProof
         var opp = p.Opponent;
         var m1 = Summon(p, "GVG_085"); var m2 = Summon(p, "GVG_030"); var yeti = Summon(p, "CS2_182"); var enemy = Summon(opp, "GVG_085");
         var leaper = (Minion)Play(g, p, id);
-        Check(leaper.Card.Cost == 3 && leaper.AttackDamage == 3 && leaper.Health == 3 && leaper.IsRace(Race.MECHANICAL) && leaper.IsRace(Race.BEAST),
-            "a 3/3 Mech Beast for 3: " + leaper.Card.Cost + " " + leaper.AttackDamage + "/" + leaper.Health + " " + " " + leaper.IsRace(Race.MECHANICAL) + leaper.IsRace(Race.BEAST));
+        Check(leaper.Card.Cost == 3 && leaper.AttackDamage == 3 && leaper.Health == 3 && leaper.IsRace(Race.MECHANICAL) && leaper.IsRace(Race.BEAST) != WildSetsProof.UsesGvgLaunchRules,
+            "a 3/3 for 3 with the era minion types: " + leaper.Card.Cost + " " + leaper.AttackDamage + "/" + leaper.Health + " " + " " + leaper.IsRace(Race.MECHANICAL) + leaper.IsRace(Race.BEAST));
         Check(m1.AttackDamage == 3 && m2.AttackDamage == 4 && m1.Health == 2 && yeti.AttackDamage == 4 && enemy.AttackDamage == 1,
             "other friendly Mechs get +2 Attack; nothing else changes: " + m1.AttackDamage + " " + m2.AttackDamage + " " + yeti.AttackDamage + " " + enemy.AttackDamage);
         Check(leaper.AttackDamage == 3, "the Leaper does not buff itself");
@@ -1105,7 +1122,7 @@ internal static class WildY0bM2BProof
     {
         var opp = p.Opponent;
         var spell = Add(p, id);
-        Check(spell.Cost == 2 && !Playable(p, spell), "Bouncing Blade costs 2 and needs a minion on the battlefield");
+        Check(spell.Cost == (WildSetsProof.UsesGvgLaunchRules ? 3 : 2) && !Playable(p, spell), "Bouncing Blade has the era cost and needs a minion on the battlefield");
         var mine = Summon(p, "CS2_182");
         Check(Playable(p, spell), "a friendly minion is enough");
         Park(p);

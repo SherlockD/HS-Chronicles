@@ -7,6 +7,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using SabberStoneCore.Actions;
 using SabberStoneCore.Auras;
 using SabberStoneCore.Conditions;
 using SabberStoneCore.Enchants;
@@ -38,7 +39,8 @@ namespace SabberStoneCore.Campaigns
             GameTag.CANT_ATTACK, GameTag.CANT_BE_TARGETED_BY_SPELLS, GameTag.CANT_BE_TARGETED_BY_HERO_POWERS,
             GameTag.TAG_SCRIPT_DATA_NUM_1, GameTag.TAG_SCRIPT_DATA_NUM_2, GameTag.BATTLECRY, GameTag.COMBO,
             GameTag.CHOOSE_ONE, GameTag.TAG_ONE_TURN_EFFECT, GameTag.AURA, GameTag.DEATHRATTLE, GameTag.SECRET, GameTag.FREEZE,
-            GameTag.ImmuneToSpellpower, GameTag.SILENCE, GameTag.HIDE_STATS
+            GameTag.ImmuneToSpellpower, GameTag.SILENCE, GameTag.HIDE_STATS,
+            GameTag.ENRAGED, GameTag.TOPDECK, GameTag.SPARE_PART, GameTag.FORGETFUL, GameTag.MEGA_WINDFURY, CombatRules.Cleave
         };
         private static readonly Dictionary<string, GameTag> PrintedKeywords = new Dictionary<string, GameTag>(StringComparer.OrdinalIgnoreCase)
         {
@@ -90,11 +92,15 @@ namespace SabberStoneCore.Campaigns
             if (cards.Count == 0) throw new InvalidDataException("Campaign card catalog is empty: " + Id);
             if (Coin?.Type != CardType.SPELL)
                 throw new InvalidDataException("Campaign card catalog has no starting coin spell: " + Id);
+            var gvgDefinitions = facts.Cards.Any(row => row.EffectId == CampaignGvgEffects.Recipe)
+                ? CampaignGvgEffects.Definitions(FromId) : null;
             // Bind enchantments first and choice cards after their options' effects.
             foreach (var row in facts.Cards.OrderBy(row => _byId[row.Id].Type == CardType.ENCHANTMENT ? 0 :
                 _byId[row.Id].ChooseOne ? 2 : 1))
             {
                 var card = _byId[row.Id];
+                if (row.EffectId == CampaignGvgEffects.Recipe)
+                    CampaignGvgEffects.Apply(card, gvgDefinitions, FromId);
                 if (card.Entourage.Any(id => FromId(id) == null))
                     throw new InvalidDataException("Campaign card has an unknown entourage card: " + card.Id);
                 if (card.Type == CardType.HERO && FromAssetId(card[GameTag.HERO_POWER])?.Type != CardType.HERO_POWER)
@@ -115,6 +121,8 @@ namespace SabberStoneCore.Campaigns
             foreach (var tag in card.Tags)
                 if (tag.Value != 0 && !SupportedTags.Contains(tag.Key))
                     throw new InvalidDataException("Unsupported campaign rule tag " + tag.Key + " (" + card.Id + ")");
+
+            if (effectId == CampaignGvgEffects.Recipe || CampaignGvgEffects.BindHeroPower(card, effectId)) return;
 
             if (CampaignRandomEffects.Bind(card, effectId, FromId) || CampaignClassicStatsEffects.Bind(card, effectId, FromId) ||
                 CampaignClassicTriggerEffects.Bind(card, effectId, FromId) || CampaignClassicSpellEffects.Bind(card, effectId, FromId) ||
@@ -828,6 +836,8 @@ namespace SabberStoneCore.Campaigns
                         throw new InvalidDataException("Campaign catalog requires a client identity resolver: " + catalogId);
                     BindClientIdentities(facts.Cards, resolveClientId);
                     byte[] historicalStats = CampaignCardStats.ApplyEmbedded(facts);
+                    if (historicalStats.Length == 0 && catalogId == CampaignGvgEffects.EraId)
+                        throw new InvalidDataException("Goblins vs Gnomes stats require a CampaignPreview build.");
                     buffer.Write(historicalStats, 0, historicalStats.Length);
                     // Pin every resolved identity, including uncollectible dependencies, in saved matches.
                     AppendClientIds(buffer, facts.Cards);

@@ -99,18 +99,23 @@ namespace SabberStoneCore.Campaigns
             lock (_gate) return _rules.CanStartEncounter(encounter, previous => _adventureWins.Contains(AdventureKey(previous)));
         }
 
-        public void BuyPack()
+        public void BuyPack() => BuyPack(null);
+
+        public void BuyPack(string offerId)
         {
             lock (_gate)
             {
-                if (_gold < Rules.PackGold) throw new InvalidOperationException("Not enough gold for a pack.");
+                var offers = Rules.PackOffers;
+                var offer = (offerId == null && offers.Count == 1 ? offers[0] : offers.SingleOrDefault(pack => pack.Id == offerId))
+                    ?? throw new InvalidOperationException("Choose an available pack offer.");
+                if (_gold < offer.Gold) throw new InvalidOperationException("Not enough gold for a pack.");
                 int next = checked(_packSequence + 1);
                 var random = new Util.DeepCloneableRandom(((long)_seed << 32) | (uint)next);
-                var cards = Enumerable.Range(0, Rules.PackSize)
-                    .Select(_ => Rules.PackPool[random.Next(Rules.PackPool.Count)]).ToArray();
-                _packs.Enqueue(new SealedPack(_rules, cards));
+                var cards = Enumerable.Range(0, offer.Size)
+                    .Select(_ => offer.Pool[random.Next(offer.Pool.Count)]).ToArray();
+                _packs.Enqueue(new SealedPack(_rules, offer.Id, cards));
                 _packSequence = next;
-                _gold -= Rules.PackGold;
+                _gold -= offer.Gold;
             }
         }
 
@@ -346,7 +351,7 @@ namespace SabberStoneCore.Campaigns
                         new XElement("Card", new XAttribute("id", row.Key), new XAttribute("count", row.Value)))),
                     new XElement("Packs", _packs.Select(pack =>
                         new XElement("Pack", new XAttribute("era", pack.EraId), new XAttribute("rules", pack.RulesId),
-                            new XAttribute("rulesHash", pack.RulesHash),
+                            new XAttribute("rulesHash", pack.RulesHash), pack.OfferId == null ? null : new XAttribute("offer", pack.OfferId),
                             pack.Cards.Select(id => new XElement("Card", new XAttribute("id", id)))))),
                     new XElement("Ladder", new XAttribute("rulesVersion", LadderRules.RuleVersion),
                         new XAttribute("stars", _ladder.StarIndex), new XAttribute("bestStars", _ladder.BestStarIndex),
@@ -407,9 +412,10 @@ namespace SabberStoneCore.Campaigns
                     throw new InvalidDataException("Invalid unopened pack rules.");
                 var ids = pack.Elements("Card").Select(row => CampaignRules.Required(row, "id")).ToArray();
                 // A saved pack contains the draws from the pool that was active when it was bought.
-                if (ids.Length != origin.PackSize || ids.Any(id => !origin.PackPool.Contains(id) || !rules.CanOwn(id)))
+                var offer = origin.PackOffers.SingleOrDefault(entry => entry.Id == (string)pack.Attribute("offer"));
+                if (offer == null || ids.Length != offer.Size || ids.Any(id => !offer.Pool.Contains(id) || !rules.CanOwn(id)))
                     throw new InvalidDataException("Unopened pack has an invalid size or card.");
-                run._packs.Enqueue(new SealedPack(origin, ids));
+                run._packs.Enqueue(new SealedPack(origin, offer.Id, ids));
             }
             if (run._packs.Count > run._packSequence) throw new InvalidDataException("Invalid pack sequence.");
             if (!legacy) run.ReadProgress(root);
@@ -497,13 +503,15 @@ namespace SabberStoneCore.Campaigns
             internal string EraId { get; }
             internal string RulesId { get; }
             internal string RulesHash { get; }
+            internal string OfferId { get; }
             internal string[] Cards { get; }
 
-            internal SealedPack(CampaignRules origin, string[] cards)
+            internal SealedPack(CampaignRules origin, string offerId, string[] cards)
             {
                 EraId = origin.EraId;
                 RulesId = origin.RulesId;
                 RulesHash = origin.Hash;
+                OfferId = offerId;
                 Cards = cards;
             }
         }

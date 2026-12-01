@@ -90,6 +90,11 @@ internal static class WildY0bM2EProof
     /// <summary>The other seat's fair view (bot simulation and projection input) must not know a hidden hand card.</summary>
     private static void Concealed(Game g, IPlayable card, string what)
     {
+        if (WildSetsProof.UsesGvgLaunchRules)
+        {
+            WildSetsProof.CheckHiddenCampaignHand(g, card, what);
+            return;
+        }
         var field = typeof(FairBotState).GetField("game", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
         var own = FairBotState.Create(g, card.Controller.PlayerId, 3, DeckStyle.Control);
         var ownView = (Game)field.GetValue(own);
@@ -626,7 +631,8 @@ internal static class WildY0bM2EProof
         var opp = p.Opponent;
         var card = Add(p, id);
         var mini = (Minion)card;
-        Check(card.Cost == 3 && mini.AttackDamage == 3 && mini.Health == 1, "a 3/1 for 3");
+        int eraBase = WildSetsProof.UsesGvgLaunchRules ? 4 : 3;
+        Check(card.Cost == eraBase && mini.AttackDamage == eraBase && mini.Health == 1, "Mini-Mage has the era stats");
         PlayEntity(g, p, card);
         Check(mini.HasStealth && mini.SpellPower == 1, "Stealth and Spell Damage +1");
         var fireball = Add(p, "CS2_029");
@@ -1232,7 +1238,8 @@ internal static class WildY0bM2EProof
         Check(p.Hero.Weapon != oldMine && opp.Hero.Weapon != oldTheirs, "both old weapons are replaced");
         Check(oldMine.Zone.Type != Zone.PLAY && oldTheirs.Zone.Type != Zone.PLAY, "the replaced weapons left play");
         var weapons = RandomCardTask.GetCardList(p.Hero, CardType.WEAPON, CardClass.INVALID);
-        Check(weapons.Count >= 20 && weapons.All(c => c.Type == CardType.WEAPON && c.Collectible && c[GameTag.DURABILITY] > 0), "every candidate is a collectible weapon: "
+        int minimumWeapons = WildSetsProof.UsesGvgLaunchRules ? 10 : 20;
+        Check(weapons.Count >= minimumWeapons && weapons.All(c => c.Type == CardType.WEAPON && c.Collectible && c[GameTag.DURABILITY] > 0), "every candidate is a collectible weapon: "
             + string.Join(",", weapons.Where(c => c.Type != CardType.WEAPON || !c.Collectible || c[GameTag.DURABILITY] <= 0).Select(c => c.Id)));
         // random across seeds, independent picks, weapons of any class
         var mineSeen = new HashSet<string>(); var theirSeen = new HashSet<string>(); int differ = 0; var classes = new HashSet<CardClass>();
@@ -1271,7 +1278,7 @@ internal static class WildY0bM2EProof
         Check(Playable(p, card) && !p.Options().Any(t => t.PlayerTaskType == PlayerTaskType.PLAY_CARD && t.Source?.Id == card.Id && t.Target != null), "non-Beasts are no targets");
         var mineBeast = Summon(p, "CS2_172"); var foeBeast = Summon(opp, "CS2_172"); var sneaky = Summon(opp, "CS2_172"); sneaky.HasStealth = true;
         var sheep = Summon(opp, "GVG_076");
-        Check(Targetable(p, card, mineBeast) && Targetable(p, card, foeBeast) && Targetable(p, card, sheep), "any Beast, friendly or enemy, including a Mech Beast");
+        Check(Targetable(p, card, mineBeast) && Targetable(p, card, foeBeast) && Targetable(p, card, sheep) != WildSetsProof.UsesGvgLaunchRules, "targeting uses the era minion types");
         Check(!Targetable(p, card, sneaky) && !Targetable(p, card, yeti) && !Targetable(p, card, foeYeti) && !Targetable(p, card, opp.Hero) && !Targetable(p, card, p.Hero),
             "not a Stealth Beast, a non-Beast or a hero");
         PlayEntity(g, p, card, foeBeast);

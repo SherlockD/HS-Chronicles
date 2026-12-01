@@ -85,6 +85,11 @@ internal static class WildY0bM2DProof
     /// <summary>The other seat's fair view (bot simulation and projection input) must not know a hidden hand card.</summary>
     private static void Concealed(Game g, IPlayable card, string what)
     {
+        if (WildSetsProof.UsesGvgLaunchRules)
+        {
+            WildSetsProof.CheckHiddenCampaignHand(g, card, what);
+            return;
+        }
         var field = typeof(FairBotState).GetField("game", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
         var own = FairBotState.Create(g, card.Controller.PlayerId, 3, DeckStyle.Control);
         var ownView = (Game)field.GetValue(own);
@@ -158,7 +163,7 @@ internal static class WildY0bM2DProof
     {
         var opp = p.Opponent;
         var sheep = (Minion)Play(g, p, id);
-        Check(sheep.Card.Cost == 2 && sheep.AttackDamage == 1 && sheep.Health == 1 && sheep.IsRace(Race.MECHANICAL) && sheep.IsRace(Race.BEAST), "a 1/1 Mech Beast for 2");
+        Check(sheep.Card.Cost == 2 && sheep.AttackDamage == 1 && sheep.Health == 1 && sheep.IsRace(Race.MECHANICAL) && sheep.IsRace(Race.BEAST) != WildSetsProof.UsesGvgLaunchRules, "a 1/1 for 2 with the era minion types");
         var big = Summon(opp, "CS2_182"); var mine = Summon(p, "CS2_182"); var shielded = Summon(opp, "CS2_182"); shielded.HasDivineShield = true;
         var small = Summon(opp, "CS2_168"); var magi = Summon(p, "CS2_197");
         Check(magi.SpellPower == 1, "fixture: spell damage");
@@ -331,7 +336,7 @@ internal static class WildY0bM2DProof
         Park(p);
         Summon(p, "GVG_076");
         Play(g, p, id);
-        Check(Cobra(p) != null, "a Mech Beast counts");
+        Check((Cobra(p) != null) != WildSetsProof.UsesGvgLaunchRules, "the Sheep counts only when the era gives it the Beast type");
         // a Beast that gets Silenced cannot lose its race; a Murloc is no Beast
         Park(p);
         Summon(p, "CS2_168");

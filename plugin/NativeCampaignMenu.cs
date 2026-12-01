@@ -165,7 +165,13 @@ internal sealed class NativeCampaignMenu : IDisposable
                 yield return new Row("back", "Назад", () => { screen = cardBack; page = cardBackPage; });
                 break;
             case Screen.Shop:
-                yield return new Row("pack.buy", "Купить за " + Rules.PackPrice + " золота", profile.Gold >= Rules.PackPrice ? profile.BuyPack : null);
+                foreach (var offer in Rules.PackOffers)
+                {
+                    string label = offer.Name == null ? "Купить" : offer.Name;
+                    string key = offer.Id == null ? "pack.buy" : "pack.buy." + offer.Id;
+                    yield return new Row(key, label + " за " + offer.Gold + " золота",
+                        profile.Gold >= offer.Gold ? () => profile.BuyPack(offer.Id) : null);
+                }
                 yield return new Row("pack.open", "Открыть бустер", profile.UnopenedPacks > 0 ? () =>
                 {
                     revealedPack = profile.OpenPack();

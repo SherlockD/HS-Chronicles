@@ -17,6 +17,8 @@ Run the engine proof executable from the repository root with the catalog ID and
 dotnet run --project tests/engine-proof/EngineProof.csproj -- --wild-campaign <catalog-id> <catalog.json> [card-id...]
 ```
 
+For catalogs backed by the installed client, pass `--client-ids <client-ids.json>` before the card IDs. Use `-p:CampaignPreview=true` before `--` for Goblins vs Gnomes so the test loads the historical stats snapshot.
+
 Choose card IDs to run specific scenarios. Without IDs, the runner selects registered scenarios whose cards exist in the catalog.
 Each selected scenario uses that catalog for the match and its snapshot. A missing dependency or a different result fails the scenario.
 The imported expectations describe the SoloStone 37.0 rules. Choose scenarios that apply to the rule versions in your catalog.

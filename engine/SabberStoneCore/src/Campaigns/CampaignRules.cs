@@ -20,9 +20,6 @@ namespace SabberStoneCore.Campaigns
         private readonly Dictionary<string, Card> _heroes;
         private readonly Dictionary<string, Opponent> _opponents;
         private readonly Dictionary<string, CraftPrice> _craft;
-        internal IReadOnlyList<string> PackPool { get; }
-        internal int PackSize { get; }
-        internal int PackGold { get; }
         internal int StartingGold { get; }
         internal int StartingDust { get; }
         internal int WinGold { get; }
@@ -32,7 +29,8 @@ namespace SabberStoneCore.Campaigns
         public string EraId { get; }
         public string RulesId { get; }
         public int DeckSize { get; }
-        public int PackPrice => PackGold;
+        public int PackPrice => PackOffers[0].Gold;
+        public IReadOnlyList<PackOffer> PackOffers { get; }
         public IReadOnlyDictionary<string, int> Starter { get; }
         public IReadOnlyList<string> HeroIds { get; }
         public IReadOnlyList<string> OpponentIds { get; }
@@ -75,16 +73,24 @@ namespace SabberStoneCore.Campaigns
             StartingGold = Number(economy, "startingGold", 0);
             StartingDust = Number(economy, "startingDust", 0);
             WinGold = Number(economy, "winGold", 0);
-            var packs = economy.Elements("Pack").ToArray();
-            if (packs.Length != 1) throw Invalid("The rules require exactly one pack pool.");
-            PackGold = Number(packs[0], "gold", 1);
-            PackSize = Number(packs[0], "size", 1, 30);
-            if (StartingGold < PackGold && WinGold == 0) throw Invalid("The rules give the player no way to afford a pack.");
-            var packPool = Children(packs[0], "Card").Select(row => Required(row, "id")).ToArray();
-            if (packPool.Length == 0 || packPool.Distinct(StringComparer.Ordinal).Count() != packPool.Length ||
-                packPool.Any(id => !IsDeckCard(Cards.FromId(id))))
-                throw Invalid("The pack pool contains missing, uncollectible or repeated cards.");
-            PackPool = Array.AsReadOnly(packPool);
+            var packRows = economy.Elements("Pack").ToArray();
+            if (packRows.Length == 0) throw Invalid("The rules require a pack pool.");
+            var packs = new List<PackOffer>(packRows.Length);
+            foreach (var row in packRows)
+            {
+                bool unnamed = packRows.Length == 1 && row.Attribute("id") == null && row.Attribute("name") == null;
+                string id = unnamed ? null : CampaignEraCatalog.Identifier(row, "id");
+                string name = unnamed ? null : Required(row, "name");
+                if (packs.Any(pack => pack.Id == id)) throw Invalid("Repeated pack offer " + id);
+                int gold = Number(row, "gold", 1);
+                int size = Number(row, "size", 1, 30);
+                if (StartingGold < gold && WinGold == 0) throw Invalid("The rules give the player no way to afford a pack.");
+                var pool = Children(row, "Card").Select(card => Required(card, "id")).ToArray();
+                if (pool.Length == 0 || pool.Distinct(StringComparer.Ordinal).Count() != pool.Length || pool.Any(card => !CanOwn(card)))
+                    throw Invalid("The pack pool contains missing, uncollectible or repeated cards.");
+                packs.Add(new PackOffer(id, name, gold, size, pool));
+            }
+            PackOffers = packs.AsReadOnly();
 
             _craft = new Dictionary<string, CraftPrice>(StringComparer.Ordinal);
             foreach (var row in economy.Elements("Craft"))
@@ -97,7 +103,7 @@ namespace SabberStoneCore.Campaigns
             }
 
             if (_craft.Count == 0 || !(_craft.Values.Any(price => price.Cost <= StartingDust) ||
-                PackPool.Any(id => _craft.TryGetValue(id, out var price) && price.Refund > 0)))
+                PackOffers.SelectMany(pack => pack.Pool).Any(id => _craft.TryGetValue(id, out var price) && price.Refund > 0)))
                 throw Invalid("The rules give the player no way to afford a craft.");
 
             _opponents = new Dictionary<string, Opponent>(StringComparer.Ordinal);
@@ -302,6 +308,24 @@ namespace SabberStoneCore.Campaigns
         }
 
         private static InvalidDataException Invalid(string message) => new InvalidDataException(message);
+
+        public sealed class PackOffer
+        {
+            public string Id { get; }
+            public string Name { get; }
+            public int Gold { get; }
+            internal int Size { get; }
+            internal IReadOnlyList<string> Pool { get; }
+
+            internal PackOffer(string id, string name, int gold, int size, string[] pool)
+            {
+                Id = id;
+                Name = name;
+                Gold = gold;
+                Size = size;
+                Pool = Array.AsReadOnly(pool);
+            }
+        }
 
         internal sealed class Opponent
         {

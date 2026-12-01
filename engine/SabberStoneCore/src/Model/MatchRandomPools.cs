@@ -178,10 +178,10 @@ namespace SabberStoneCore.Model.RandomPools
             return _secrets.GetOrAdd(cardClass, c => ClassAndNeutral(c).Where(card => card.IsSecret).ToArray());
         }
 
-        /// <summary>New mode: a generated card never rolls its own source (modern code's rule). Legacy keeps the old behaviour.</summary>
+        /// <summary>Modern pools exclude the source and its reprints. Legacy and GvG keep the historical pool.</summary>
         public IReadOnlyList<Card> WithoutSource(IReadOnlyList<Card> cards, IEntity source)
         {
-            if (Legacy || source?.Card == null) return cards;
+            if (Legacy || source?.Card == null || source.Game?.CampaignCards?.Id == Campaigns.CampaignGvgEffects.EraId) return cards;
             // The source's reprints are the source too (#225).
             Card self = source.Card;
             for (int i = 0; i < cards.Count; i++)

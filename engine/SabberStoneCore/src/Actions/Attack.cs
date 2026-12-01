@@ -12,6 +12,7 @@
 // GNU Affero General Public License for more details.
 #endregion
 using System;
+using SabberStoneCore.Campaigns;
 using SabberStoneCore.Model.Events;
 using SabberStoneCore.Enums;
 using SabberStoneCore.Kettle;
@@ -57,7 +58,21 @@ namespace SabberStoneCore.Actions
                 bool continues; int deathPasses;
                 g[CombatRules.PreparationDepth] = previousDepth + 1;
                 g[CombatRules.DeathPasses] = 0;
-                try { continues = OnAttackTrigger.Invoke(g, source, target); deathPasses = g[CombatRules.DeathPasses]; }
+				try
+				{
+					if (!historyAttack.IsForced && g.CurrentEventData != null)
+					{
+						var defender = CampaignGvgEffects.RedirectAttack(g, source, target);
+						if (defender != target)
+						{
+							g.CurrentEventData.DeclaredAttackTarget = target;
+							g.ProposedDefender = defender.Id;
+							g.CurrentEventData.EventTarget = target = defender;
+						}
+					}
+					continues = OnAttackTrigger.Invoke(g, source, target);
+					deathPasses = g[CombatRules.DeathPasses];
+				}
                 finally
                 {
                     if (previousDepth == 0) { g.NativeTags.Remove(CombatRules.PreparationDepth); g.NativeTags.Remove(CombatRules.DeathPasses); }
@@ -174,8 +189,6 @@ namespace SabberStoneCore.Actions
 				}
 
 				c.Game.CurrentEventData = new EventMetaData(source, target);
-
-				// TODO: need to be manipulated for 50% chance to attack  someone else 
 
 				return true;
 			};

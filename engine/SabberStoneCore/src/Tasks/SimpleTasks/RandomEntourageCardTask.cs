@@ -37,8 +37,10 @@ namespace SabberStoneCore.Tasks.SimpleTasks
 		{
 			var playable = source as IPlayable;
 			if (playable == null) return TaskState.STOP;
-            string[] original = LegacyGenerationV1.Entourage(playable.Card);
-            string[] entourage = CompanionRules.Entourage(controller, playable.Card, original);
+            var match = game;
+            bool campaign = match.CampaignCards != null;
+            string[] original = campaign ? playable.Card.Entourage : LegacyGenerationV1.Entourage(playable.Card);
+            string[] entourage = campaign ? original : CompanionRules.Entourage(controller, playable.Card, original);
             if (entourage.Length < 1) return TaskState.STOP;
 
 			if (!ReferenceEquals(original, entourage) && _count > 1)
@@ -46,7 +48,7 @@ namespace SabberStoneCore.Tasks.SimpleTasks
                 // Pick distinct slots, not identities: replacement slots may contain the same Beast.
                 var owner = _opponent ? controller.Opponent : controller;
                 stack.Playables = Enumerable.Range(0, entourage.Length).ToArray().ChooseNElements(_count, game.Random)
-                    .Select(i => Entity.FromCard(owner, Cards.FromId(entourage[i]))).ToList();
+                    .Select(i => Entity.FromCard(owner, match.CardById(entourage[i]))).ToList();
             }
             else if (_count > 1)
 			{
@@ -67,14 +69,14 @@ namespace SabberStoneCore.Tasks.SimpleTasks
 
 				var list = new List<IPlayable>(_count);
 				for (int j = 0; j < _count; j++)
-					list.Add(Entity.FromCard(_opponent ? controller.Opponent : controller, Cards.FromId(ids[j])));
+					list.Add(Entity.FromCard(_opponent ? controller.Opponent : controller, match.CardById(ids[j])));
 
 				stack.Playables = list;
 			}
 			else
 			{
 				IPlayable randomCard = Entity.FromCard(_opponent ? controller.Opponent : controller,
-					Cards.FromId(entourage.Choose(game.Random)));
+					match.CardById(entourage.Choose(game.Random)));
 				stack.Playables = new List<IPlayable> {randomCard};
 			}
 

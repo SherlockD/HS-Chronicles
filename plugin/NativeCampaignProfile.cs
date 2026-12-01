@@ -172,7 +172,7 @@ internal sealed class NativeCampaignProfile : IDisposable
         Commit(run, HeroId, cards);
     }
 
-    internal void BuyPack() => Mutate(next => { next.BuyPack(); return true; });
+    internal void BuyPack(string offerId = null) => Mutate(next => { next.BuyPack(offerId); return true; });
     internal IReadOnlyList<string> OpenPack() => Mutate(next => next.OpenPack());
     internal void Craft(string id) => Mutate(next => { next.Craft(id); return true; });
     internal void Disenchant(string id) => Mutate(next =>

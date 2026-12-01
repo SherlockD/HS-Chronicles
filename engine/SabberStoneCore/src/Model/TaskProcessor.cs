@@ -414,6 +414,7 @@ namespace SabberStoneCore.Model
 	{
 		public IPlayable EventSource { get; set; }
 		public IPlayable EventTarget { get; set; }
+		public IPlayable DeclaredAttackTarget { get; set; }
 		public int EventNumber { get; set; }
 
 		public EventMetaData(IPlayable source, IPlayable target, int number = 0)

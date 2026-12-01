@@ -1,4 +1,5 @@
 using HsSim;
+using System.Text.Json;
 using SabberStoneCore.Campaigns;
 using SabberStoneCore.CardSets.Client;
 using SabberStoneCore.Config;
@@ -17,6 +18,7 @@ internal static class WildSetsProof
     private static bool inventoryOnly;
 
     internal static bool RunsLegacyChecks => !inventoryOnly && campaign == null;
+    internal static bool UsesGvgLaunchRules => campaign?.Id == "goblins-vs-gnomes";
 
     internal static bool Includes(string id) => !inventoryOnly && (selectedIds == null || selectedIds.Contains(id));
 
@@ -24,6 +26,14 @@ internal static class WildSetsProof
         : campaign.FromId(id) ?? throw new InvalidOperationException("Required card absent from " + campaign.Id + ": " + id);
 
     internal static IEnumerable<Card> AllCards => campaign == null ? Cards.All : campaign.All;
+
+    internal static void CheckHiddenCampaignHand(Game game, IPlayable card, string description)
+    {
+        var owner = game.HistoryFacts.ProjectForFairView(game, card.Controller.PlayerId);
+        var opponent = game.HistoryFacts.ProjectForFairView(game, card.Controller.Opponent.PlayerId);
+        Core2026Proof.Check(owner.Query.Events<HandEnteredFact>().Any(fact => fact.EntityId == card.Id) &&
+            !opponent.Query.Events<HandEnteredFact>().Any(fact => fact.EntityId == card.Id), description + ": hidden hand identity");
+    }
 
     internal static IEnumerable<Card> FormatCards(FormatType format) =>
         campaign == null ? Cards.FormatTypeCards(format) : campaign.All.Where(IsDeckCard);
@@ -156,11 +166,22 @@ internal static class WildSetsProof
 
     internal static void RunCampaign(string[] args)
     {
-        if (args.Length < 2) throw new ArgumentException("--wild-campaign <catalog-id> <catalog.json> [card-id...]");
+        if (args.Length < 2) throw new ArgumentException("--wild-campaign <catalog-id> <catalog.json> [--client-ids <client-ids.json>] [card-id...]");
+        Func<string, CardType, int> resolveClientId = null;
+        int firstCardArgument = 2;
+        if (args.Length > 2 && args[2] == "--client-ids")
+        {
+            if (args.Length < 4) throw new ArgumentException("--client-ids requires a JSON lookup file.");
+            using var idStream = File.OpenRead(args[3]);
+            var clientIds = JsonSerializer.Deserialize<Dictionary<string, int>>(idStream);
+            resolveClientId = (id, _) => clientIds.GetValueOrDefault(id);
+            firstCardArgument = 4;
+        }
         using var stream = File.OpenRead(args[1]);
-        var catalog = CampaignCardCatalog.Read(args[0], stream);
+        var catalog = CampaignCardCatalog.Read(args[0], stream, resolveClientId);
         var manifest = ManifestIds();
-        var ids = args.Length == 2 ? manifest.Where(id => catalog.FromId(id) != null).ToArray() : args.Skip(2).ToArray();
+        var ids = args.Length == firstCardArgument ? manifest.Where(id => catalog.FromId(id) != null).ToArray()
+            : args.Skip(firstCardArgument).ToArray();
         if (ids.Length == 0) throw new ArgumentException("The catalog contains none of the Wild scenario cards.");
         foreach (string id in ids)
         {

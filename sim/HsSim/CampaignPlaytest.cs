@@ -47,7 +47,9 @@ internal static class CampaignPlaytest
         }
 
         Console.WriteLine(era.Title);
-        Console.WriteLine("Commands: balance, collection, buy, open, craft <id>, disenchant <id>, duel, quit");
+        Console.WriteLine("Commands: balance, collection, buy [pack-id], open, craft <id>, disenchant <id>, duel, quit");
+        if (rules.PackOffers.Any(offer => offer.Id != null))
+            Console.WriteLine("Pack offers: " + string.Join(", ", rules.PackOffers.Select(offer => $"{offer.Id} ({offer.Gold} gold)")));
         Console.WriteLine("Custom deck: duel <hero-id> <opponent-id> <card-id>... (one ID per copy)");
         Console.WriteLine("Heroes: " + string.Join(", ", rules.HeroIds) + " | Opponents: " + string.Join(", ", rules.OpponentIds));
 
@@ -67,8 +69,8 @@ internal static class CampaignPlaytest
                         foreach (var row in run.Collection.OrderBy(row => row.Key, StringComparer.Ordinal))
                             Console.WriteLine($"{row.Key}  {CardLabel(cards.FromId(row.Key))}  ×{row.Value}");
                         break;
-                    case ["buy"]:
-                        run.BuyPack();
+                    case ["buy"] or ["buy", _]:
+                        run.BuyPack(words.Length == 2 ? words[1] : null);
                         Save(run, save);
                         Console.WriteLine("Pack bought.");
                         break;

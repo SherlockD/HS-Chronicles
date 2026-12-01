@@ -29,7 +29,7 @@ namespace SabberStoneCore.Campaigns
                 },
                 "secret-armor-when-hero-attacked" when amount > 0 => new Trigger(TriggerType.ATTACK)
                 {
-                    Condition = SelfCondition.IsProposedDefender(CardType.HERO),
+                    Condition = IsAttackDefender(CardType.HERO),
                     SingleTask = ComplexTask.Secret(new ArmorTask(amount))
                 },
                 "secret-summon-defender" when dependency?.Type == CardType.MINION => new Trigger(TriggerType.ATTACK)
@@ -85,7 +85,7 @@ namespace SabberStoneCore.Campaigns
                     ComplexTask.Secret(new AddEnchantmentTask(dependency, EntityType.EVENT_SOURCE))),
                 "secret-redirect-hero-attack" => new Trigger(TriggerType.ATTACK)
                 {
-                    Condition = SelfCondition.IsProposedDefender(CardType.HERO),
+                    Condition = IsAttackDefender(CardType.HERO),
                     SingleTask = ComplexTask.Create(
                         new IncludeTask(EntityType.ALL, new[] { EntityType.TARGET, EntityType.HERO }),
                         new FilterStackTask(SelfCondition.IsNotDead, SelfCondition.IsNotImmune),
@@ -96,13 +96,13 @@ namespace SabberStoneCore.Campaigns
                 },
                 "secret-summon-when-minion-attacked" when amount > 0 && dependency?.Type == CardType.MINION => new Trigger(TriggerType.ATTACK)
                 {
-                    Condition = SelfCondition.IsProposedDefender(CardType.MINION),
+                    Condition = IsAttackDefender(CardType.MINION),
                     SingleTask = WithBoardSpace(ComplexTask.Repeat(new SummonTask(card: dependency), amount))
                 },
                 "secret-destroy-minion-attacking-hero" => new Trigger(TriggerType.ATTACK)
                 {
                     TriggerSource = TriggerSource.OP_MINIONS,
-                    Condition = SelfCondition.IsProposedDefender(CardType.HERO),
+                    Condition = IsAttackDefender(CardType.HERO),
                     FastExecution = true,
                     SingleTask = ComplexTask.Secret(new DestroyTask(EntityType.TARGET))
                 },
@@ -110,7 +110,7 @@ namespace SabberStoneCore.Campaigns
                     ComplexTask.Secret(new DamageTask(amount, EntityType.TARGET, spellDmg: true))),
                 "secret-damage-enemies-when-hero-attacked" when amount > 0 => new Trigger(TriggerType.ATTACK)
                 {
-                    Condition = SelfCondition.IsProposedDefender(CardType.HERO),
+                    Condition = IsAttackDefender(CardType.HERO),
                     SingleTask = ComplexTask.Secret(new DamageTask(amount, EntityType.ENEMIES, spellDmg: true))
                 },
                 "secret-return-minion-attacker" when amount > 0 => new Trigger(TriggerType.ATTACK)
@@ -136,6 +136,10 @@ namespace SabberStoneCore.Campaigns
                 _ => throw new InvalidDataException("Unknown or incomplete campaign secret: " + recipe + " (" + card.Id + ")")
             };
         }
+
+        private static SelfCondition IsAttackDefender(CardType type) => new SelfCondition(entity =>
+            entity.Game.CurrentEventData?.EventTarget?.Card.Type == type ||
+            entity.Game.CurrentEventData?.DeclaredAttackTarget?.Card.Type == type);
 
         private static Trigger OnEnemyMinionPlayed(ISimpleTask task) => new Trigger(TriggerType.AFTER_PLAY_MINION)
         {

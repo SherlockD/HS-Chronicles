@@ -1,0 +1,226 @@
+using System.Xml.Linq;
+using SabberStoneCore.Campaigns;
+using SabberStoneCore.Config;
+using SabberStoneCore.Enums;
+using SabberStoneCore.Model;
+using SabberStoneCore.Model.Entities;
+using SabberStoneCore.Tasks.PlayerTasks;
+
+internal static class GvgCampaignProof
+{
+    internal static void Run()
+    {
+        var eras = CampaignEraCatalog.Installed;
+        var gvgEra = eras.Find("goblins-vs-gnomes");
+        if (!CampaignRules.IsInstalled(gvgEra)) return;
+
+        var assetIds = new Dictionary<string, int>(StringComparer.Ordinal);
+        int Resolve(string id, CardType _)
+        {
+            if (!assetIds.TryGetValue(id, out int assetId)) assetIds.Add(id, assetId = assetIds.Count + 1);
+            return assetId;
+        }
+
+        var naxx = CampaignRules.Load(eras.Find("curse-of-naxxramas"), Resolve);
+        var gvg = CampaignRules.Load(gvgEra, Resolve);
+        var collectible = gvg.Cards.All.Where(card => card.Set == CardSet.GVG && card.Collectible).ToArray();
+        Check(collectible.Select(card => card.Id).OrderBy(id => id, StringComparer.Ordinal)
+            .SequenceEqual(Enumerable.Range(1, 123).Select(index => $"GVG_{index:D3}")), "all 123 collectible cards load");
+        Check(collectible.All(card => card.Implemented && gvg.TryGetCraftCost(card.Id, out _)), "all GvG cards can be crafted");
+        Check(gvg.Cards.FromId("EX1_095").Cost == 6 && gvg.Cards.FromId("EX1_308").Cost == 1 && gvg.Cards.FromId("EX1_544").Cost == 2,
+            "the three balance changes in patch 7234 apply to earlier cards");
+        Check(gvg.Cards.FromId("EX1_556").IsRace(Race.MECHANICAL) && !naxx.Cards.FromId("EX1_556").IsRace(Race.MECHANICAL),
+            "converted Classic Mechs are scoped to this era");
+        VerifyPlayableCards(gvg.Cards, collectible);
+        VerifyEraEffects(gvg.Cards);
+        Check(gvg.PackOffers.Select(offer => offer.Id).SequenceEqual(new[] { "classic", "gvg" }), "the shop exposes both pack offers");
+
+        var run = new CampaignRun(naxx, 7234, eras);
+        var deck = run.DefaultDeck();
+        Check(!run.CanAdvanceTo(gvg), "the next era requires Legend in Naxxramas");
+        for (int seed = 0; seed < 80 && !run.CanAdvanceTo(gvg); seed++)
+        {
+            var game = run.StartMatch(deck.HeroId, deck.Cards, naxx.OpponentIds[0], seed);
+            Check(game.Process(ConcedeTask.Any(game.Player2)), "win a ranked game");
+            run.SettleMatch();
+        }
+        Check(run.CanAdvanceTo(gvg), "Legend in Naxxramas opens GvG");
+        run.BuyPack();
+        int gold = run.Gold;
+        run.AdvanceTo(gvg);
+        run.ValidateDeck(deck.HeroId, deck.Cards);
+        Check(run.Gold == gold && run.UnopenedPacks == 1 && run.RankLabel == "Bronze 10", "transition preserves packs and gold and resets rank");
+
+        run.BuyPack("classic");
+        run.BuyPack("gvg");
+        Check(run.Gold == gold - 200 && run.UnopenedPacks == 3, "both offers charge and enqueue exactly once");
+        using var ledger = new MemoryStream();
+        run.Write(ledger);
+        ledger.Position = 0;
+        var save = XElement.Load(ledger);
+        var packs = save.Element("Packs").Elements().ToArray();
+        Check(packs.Select(pack => (string)pack.Attribute("offer")).SequenceEqual(new[] { null, "classic", "gvg" }), "each offer persists alongside the unnamed legacy pack");
+
+        using var validSave = new MemoryStream();
+        save.Save(validSave);
+        validSave.Position = 0;
+        run = CampaignRun.Read(gvg, validSave, eras, id => id == naxx.EraId ? naxx : null);
+        foreach (var pack in packs)
+        {
+            var sealedCards = pack.Elements().Select(row => (string)row.Attribute("id")).ToArray();
+            var opened = run.OpenPack();
+            bool gvgPack = (string)pack.Attribute("offer") == "gvg";
+            Check(opened.SequenceEqual(sealedCards) && opened.Count == 5 && opened.All(id => (gvg.Cards.FromId(id).Set == CardSet.GVG) == gvgPack),
+                "sealed packs retain their original draws and stay in their designated pool");
+        }
+        packs[2].SetAttributeValue("offer", "classic");
+        using var invalidSave = new MemoryStream();
+        save.Save(invalidSave);
+        invalidSave.Position = 0;
+        try
+        {
+            CampaignRun.Read(gvg, invalidSave, eras, id => id == naxx.EraId ? naxx : null);
+            throw new InvalidOperationException("Accepted a GvG pack tagged as a Classic pack.");
+        }
+        catch (InvalidDataException) { }
+
+        var match = run.StartMatch(deck.HeroId, deck.Cards, "gvg-mech-mage", 7234);
+        Check(match.CampaignCards == gvg.Cards && match.Player2.DeckZone.Any(card => card.Card.Set == CardSet.GVG),
+            "GvG deck and match use the installed campaign definitions");
+        run.CancelMatch(match);
+        Console.WriteLine("Goblins vs Gnomes catalog, transition and pack offers passed.");
+    }
+
+    private static void VerifyPlayableCards(CampaignCardCatalog cards, IEnumerable<Card> collectible)
+    {
+        foreach (var card in collectible)
+        {
+            int choices = card.ChooseOne ? card.Entourage.Length : 1;
+            for (int choice = 1; choice <= choices; choice++)
+            {
+                var game = Start(cards);
+                var player = game.Player1;
+                AddToBoard(player, "GVG_079");
+                AddToBoard(player, "CS2_125");
+                AddToBoard(player.Opponent, "CS2_182");
+                AddToBoard(player.Opponent, "CS2_125");
+                Play(game, "CS2_106");
+                player.BaseMana = 10;
+                player.UsedMana = 0;
+                var source = Entity.FromCard(player, card, zone: player.HandZone);
+                var option = player.Options().OfType<PlayCardTask>().FirstOrDefault(task =>
+                    task.Source == source && (!card.ChooseOne || task.ChooseOne == choice));
+                Check(option != null && game.Process(option), card.Id + " has a legal play for each choice");
+            }
+        }
+        Console.WriteLine("Goblins vs Gnomes legal play checks passed for all 123 cards.");
+    }
+
+    private static void VerifyEraEffects(CampaignCardCatalog cards)
+    {
+        var game = Start(cards);
+        var player = game.Player1;
+        var beast = AddToBoard(player, "CS2_125");
+        var king = (Minion)Play(game, "GVG_046");
+        Check(king.AttackDamage == king.Card.ATK + 1 && beast != king, "King of Beasts counts the other friendly Beast");
+
+        game = Start(cards);
+        player = game.Player1;
+        var malorne = (Minion)Play(game, "GVG_035");
+        Check(!player.DeckZone.Any(entity => entity.Card == malorne.Card), "Malorne is not shuffled on play");
+        malorne.Destroy();
+        game.DeathProcessingAndAuraUpdate();
+        Check(player.DeckZone.Count(entity => entity.Card == malorne.Card) == 1, "Malorne shuffles into the deck on death");
+
+        game = Start(cards);
+        player = game.Player1;
+        var yeti = AddToBoard(player, "GVG_078");
+        yeti.Destroy();
+        game.DeathProcessingAndAuraUpdate();
+        foreach (var owner in new[] { player, player.Opponent })
+        {
+            var part = owner.HandZone.Single(entity => entity.Card.Id.StartsWith("PART_", StringComparison.Ordinal));
+            Check(ReferenceEquals(cards.FromId(part.Card.Id), part.Card), "generated Parts use the historical match catalog");
+        }
+
+        game = Start(cards, CardClass.HUNTER);
+        player = game.Player1;
+        var victim = AddToBoard(player.Opponent, "CS2_182");
+        var power = player.Hero.HeroPower;
+        Check(!power.IsValidPlayTarget(victim) && power.IsValidPlayTarget(null), "ordinary Steady Shot has no target");
+        Play(game, "GVG_087");
+        Check(power.IsValidPlayTarget(victim) && !power.IsValidPlayTarget(player.Hero) && !power.IsValidPlayTarget(null),
+            "the Sniper enables targeting minions but not the Hunter's own hero");
+        Check(game.Process(HeroPowerTask.Any(player, victim)) && victim.Damage == 2, "targeted Steady Shot deals its historical damage");
+
+        bool redirected = false;
+        for (int seed = 0; seed < 30 && !redirected; seed++)
+        {
+            game = Start(cards, seed: seed);
+            player = game.Player1;
+            var ogre = AddToBoard(player, "GVG_065");
+            ogre.IsExhausted = false;
+            var taunt = AddToBoard(player.Opponent, "CS2_121");
+            Check(game.Process(MinionAttackTask.Any(player, ogre, taunt)), "Ogre Brute can attack the proposed defender");
+            redirected = player.Opponent.Hero.Damage == ogre.Card.ATK;
+        }
+        Check(redirected, "Ogre Brute can hit the opposing hero through Taunt");
+
+        bool bothSecrets = false;
+        for (int seed = 0; seed < 30 && !bothSecrets; seed++)
+        {
+            game = Start(cards, seed: seed);
+            player = game.Player1;
+            var enemy = player.Opponent;
+            Check(game.Process(EndTurnTask.Any(player)), "pass to the defender");
+            enemy.BaseMana = 10;
+            var explosive = Play(game, "EX1_610");
+            var snake = Play(game, "EX1_554");
+            Check(game.Process(EndTurnTask.Any(enemy)), "return to the attacker");
+            var ogre = AddToBoard(player, "GVG_065");
+            ogre.IsExhausted = false;
+            var yetiTarget = AddToBoard(enemy, "CS2_182");
+            Check(game.Process(MinionAttackTask.Any(player, ogre, enemy.Hero)), "declare the attack against the hero");
+            if (yetiTarget.Damage != ogre.Card.ATK) continue;
+            Check(explosive.Zone != enemy.SecretZone && snake.Zone != enemy.SecretZone,
+                "the declared hero attack and redirected minion attack both activate their secrets");
+            bothSecrets = true;
+        }
+        Check(bothSecrets, "a redirected hero attack exercises both types of secret");
+
+        game = Start(cards);
+        var shredder = AddToBoard(game.Player1, "GVG_114");
+        var pool = Cards.RandomPool(game, PoolDestination.Summon, shredder);
+        Check(pool.WithoutSource(pool.All, shredder).Contains(shredder.Card), "the historical Legendary pool can roll the source itself");
+    }
+
+    private static Game Start(CampaignCardCatalog cards, CardClass hero = CardClass.MAGE, int seed = 17)
+    {
+        var filler = Enumerable.Repeat(cards.FromId("CS2_182"), 14).ToList();
+        var game = new Game(new GameConfig
+        {
+            CampaignCards = cards, Player1HeroClass = hero, Player2HeroClass = CardClass.MAGE,
+            Player1Deck = filler, Player2Deck = filler.ToList(), StartPlayer = 1, RandomSeed = seed,
+            Shuffle = false, SkipMulligan = true, History = true
+        });
+        game.StartGame();
+        game.Player1.BaseMana = 10;
+        return game;
+    }
+
+    private static Minion AddToBoard(Controller owner, string id) =>
+        (Minion)Entity.FromCard(owner, owner.Game.CardById(id), zone: owner.BoardZone);
+
+    private static IPlayable Play(Game game, string id)
+    {
+        var owner = game.CurrentPlayer;
+        var source = Entity.FromCard(owner, game.CardById(id), zone: owner.HandZone);
+        Check(game.Process(PlayCardTask.Any(owner, source)), id + " can be played");
+        return source;
+    }
+
+    private static void Check(bool success, string message)
+    {
+        if (!success) throw new InvalidOperationException("Goblins vs Gnomes: " + message);
+    }
+}

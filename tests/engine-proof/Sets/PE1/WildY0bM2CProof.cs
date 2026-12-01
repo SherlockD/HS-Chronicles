@@ -83,6 +83,11 @@ internal static class WildY0bM2CProof
     /// <summary>The other seat's fair view (bot simulation and projection input) must not know a hidden hand card.</summary>
     private static void Concealed(Game g, IPlayable card, string what)
     {
+        if (WildSetsProof.UsesGvgLaunchRules)
+        {
+            WildSetsProof.CheckHiddenCampaignHand(g, card, what);
+            return;
+        }
         var field = typeof(FairBotState).GetField("game", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
         var own = FairBotState.Create(g, card.Controller.PlayerId, 3, DeckStyle.Control);
         var ownView = (Game)field.GetValue(own);
@@ -218,7 +223,7 @@ internal static class WildY0bM2CProof
     {
         var opp = p.Opponent;
         var card = Add(p, id);
-        Check(card.Cost == 5, "Shieldmaiden costs 5 in 37.0");
+        Check(card.Cost == (WildSetsProof.UsesGvgLaunchRules ? 6 : 5), "Shieldmaiden has the era cost");
         PlayEntity(g, p, card);
         var maiden = (Minion)card;
         Check(maiden.AttackDamage == 5 && maiden.Health == 5 && p.Hero.Armor == 5 && opp.Hero.Armor == 0, "a 5/5 that gains 5 Armor for its hero only");
@@ -723,9 +728,11 @@ internal static class WildY0bM2CProof
         foreach (var m in new[] { a, b, c, enemyHurt }) m.Damage = 0; opp.Hero.Damage = 0;
         friend.TakeHeal(healer, 2);
         Check(opp.Hero.Damage == 0 && a.Damage + b.Damage + c.Damage + enemyHurt.Damage == 0, "no healing, no trigger (undamaged minion)");
-        p.Hero.Damage = 5; p.Hero.TakeHeal(healer, 3);
-        opp.Hero.Damage = 5; opp.Hero.TakeHeal(healer, 3);
-        Check(a.Damage + b.Damage + c.Damage + enemyHurt.Damage == 0 && opp.Hero.Damage == 2 && p.Hero.Damage == 2, "heroes are not minions: no trigger");
+        p.Hero.Damage = 5; opp.Hero.Damage = 5;
+        p.Hero.TakeHeal(healer, 3); opp.Hero.TakeHeal(healer, 3);
+        int expectedEnemyDamage = WildSetsProof.UsesGvgLaunchRules ? 4 : 2;
+        Check(a.Damage + b.Damage + c.Damage + enemyHurt.Damage + opp.Hero.Damage == expectedEnemyDamage && p.Hero.Damage == 2,
+            "healing either hero triggers two hits in launch GvG and no hits in 37.0");
         opp.Hero.Damage = 0;
         // an ENEMY minion healed also triggers it
         var victim = Summon(opp, "CS2_182"); victim.Damage = 3;

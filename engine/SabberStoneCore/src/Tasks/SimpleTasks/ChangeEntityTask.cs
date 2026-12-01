@@ -56,8 +56,11 @@ namespace SabberStoneCore.Tasks.SimpleTasks
 		/// into the given card.
 		/// </summary>
 		public ChangeEntityTask(string cardId, EntityType type = EntityType.SOURCE, bool removeEnchantments = false)
+			: this(Cards.FromId(cardId), type, removeEnchantments) { }
+
+		internal ChangeEntityTask(Card card, EntityType type, bool removeEnchantments)
 		{
-			_card = Cards.FromId(cardId);
+			_card = card;
 			_type = type;
 			_removeEnchantments = removeEnchantments;
 		}
