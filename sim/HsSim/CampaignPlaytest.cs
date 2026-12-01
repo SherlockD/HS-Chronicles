@@ -1,4 +1,5 @@
 #if SOURCE_ENGINE
+using System.Text.Json;
 using SabberStoneCore.Campaigns;
 using SabberStoneCore.Enums;
 using SabberStoneCore.Model;
@@ -9,14 +10,24 @@ internal static class CampaignPlaytest
 {
     internal static int Run(string[] args)
     {
-        if (args.Length != 5)
-            throw new ArgumentException("campaign <era-id> <eras.xml> <cards.json> <rules.xml> <save.xml>");
+        if (args.Length is not (5 or 6))
+            throw new ArgumentException("campaign <era-id> <eras.xml> <cards.json> <rules.xml> <save.xml> [client-ids.json]");
+
+        Func<string, CardType, int> resolveClientId = null;
+        if (args.Length == 6)
+        {
+            using var idsFile = File.OpenRead(args[5]);
+            using var ids = JsonDocument.Parse(idsFile);
+            var nativeIds = ids.RootElement.EnumerateObject()
+                .ToDictionary(row => row.Name, row => row.Value.GetInt32(), StringComparer.Ordinal);
+            resolveClientId = (id, _) => nativeIds.GetValueOrDefault(id);
+        }
 
         using var eraFile = File.OpenRead(args[1]);
         var era = CampaignEraCatalog.Read(eraFile).Find(args[0]);
         if (era?.Content == null) throw new InvalidDataException("This era has no declared campaign content.");
         using var cardsFile = File.OpenRead(args[2]);
-        var cards = CampaignCardCatalog.Read(era.Content.CardPoolId, cardsFile);
+        var cards = CampaignCardCatalog.Read(era.Content.CardPoolId, cardsFile, resolveClientId);
         using var rulesFile = File.OpenRead(args[3]);
         var rules = CampaignRules.Read(era, cards, rulesFile);
 
@@ -54,7 +65,7 @@ internal static class CampaignPlaytest
                         break;
                     case ["collection"]:
                         foreach (var row in run.Collection.OrderBy(row => row.Key, StringComparer.Ordinal))
-                            Console.WriteLine($"{row.Key}  {cards.FromId(row.Key).Name}  ×{row.Value}");
+                            Console.WriteLine($"{row.Key}  {CardLabel(cards.FromId(row.Key))}  ×{row.Value}");
                         break;
                     case ["buy"]:
                         run.BuyPack();
@@ -64,7 +75,7 @@ internal static class CampaignPlaytest
                     case ["open"]:
                         var pack = run.OpenPack();
                         Save(run, save);
-                        Console.WriteLine(string.Join(", ", pack.Select(id => cards.FromId(id).Name)));
+                        Console.WriteLine(string.Join(", ", pack.Select(id => CardLabel(cards.FromId(id)))));
                         break;
                     case ["craft", var id]:
                         run.Craft(id);
@@ -112,11 +123,17 @@ internal static class CampaignPlaytest
             }
 
             Console.WriteLine($"Turn {game.Turn}  |  mana {game.Player1.RemainingMana}  |  health {game.Player1.Hero.Health}–{game.Player2.Hero.Health}");
-            Console.WriteLine("Hand: " + string.Join(", ", game.Player1.HandZone.Select(card => $"{card.Card.Name} ({card.Cost})")));
+            Console.WriteLine("Hand: " + string.Join(", ", game.Player1.HandZone.Select(card => $"{CardLabel(card.Card)} ({card.Cost})")));
             Console.WriteLine("Your board: " + DescribeBoard(game.Player1.BoardZone));
             Console.WriteLine("Opponent board: " + DescribeBoard(game.Player2.BoardZone));
             var moves = game.Player1.Options();
-            for (int index = 0; index < moves.Count; index++) Console.WriteLine($"{index + 1}. {moves[index].FullPrint()}");
+            for (int index = 0; index < moves.Count; index++)
+            {
+                var move = moves[index];
+                string ids = game.CampaignCards.UsesClientIdentity
+                    ? $" [{move.Source?.Card.Id ?? "-"} → {move.ActionTarget?.Card.Id ?? "-"}]" : "";
+                Console.WriteLine($"{index + 1}. {move.FullPrint()}{ids}");
+            }
 
             string line = Console.ReadLine();
             if (line == null || line == "quit") return false;
@@ -135,7 +152,9 @@ internal static class CampaignPlaytest
     }
 
     private static string DescribeBoard(IEnumerable<SabberStoneCore.Model.Entities.Minion> board) =>
-        string.Join(", ", board.Select(minion => $"{minion.Card.Name} {minion.AttackDamage}/{minion.Health}"));
+        string.Join(", ", board.Select(minion => $"{CardLabel(minion.Card)} {minion.AttackDamage}/{minion.Health}"));
+
+    private static string CardLabel(Card card) => string.IsNullOrEmpty(card.Name) ? card.Id : card.Name;
 
     private static string[] Tokens(string line) => line.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 

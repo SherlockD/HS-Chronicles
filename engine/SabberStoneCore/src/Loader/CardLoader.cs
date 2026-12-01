@@ -15,6 +15,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Xml.Linq;
+using SabberStoneCore.Campaigns;
 using SabberStoneCore.Enums;
 using SabberStoneCore.Model;
 
@@ -89,7 +90,7 @@ namespace SabberStoneCore.Loader
 
 		// The card file and the XML meet here, so both get the same overlay rules. An entity can build
 		// more than once (scoped snapshots), so each Card gets its own requirement dictionary.
-		internal static Card Build(CardFacts.Entity entity, bool overlay)
+		internal static Card Build(CardFacts.Entity entity, bool overlay, CampaignCardCatalog campaign = null)
 		{
 			// Skip PlaceholderCard etc.
 			//if (!dbfCards.ContainsKey(card.Id))
@@ -103,7 +104,7 @@ namespace SabberStoneCore.Loader
             var card = new Card(entity.Id, entity.AssetId, tags.Where(t => !zeros.Contains(t)).ToArray(),
                     entity.Requirements == null ? new Dictionary<PlayReq, int>() : new Dictionary<PlayReq, int>(entity.Requirements),
                     entity.Entourage == null ? Array.Empty<string>() : (string[])entity.Entourage.Clone(),
-                    entity.ReferencedTags ?? Array.Empty<Tag>(), preserveText: overlay);
+                    entity.ReferencedTags ?? Array.Empty<Tag>(), preserveText: overlay, campaign: campaign);
             foreach (var tag in zeros) card.Tags.Add(tag.GameTag, 0);
 			return card;
 		}

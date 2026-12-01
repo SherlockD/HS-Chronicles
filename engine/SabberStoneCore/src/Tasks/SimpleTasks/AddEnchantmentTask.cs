@@ -1,4 +1,4 @@
-﻿#region copyright
+#region copyright
 // SabberStone, Hearthstone Simulator in C# .NET Core
 // Copyright (C) 2017-2019 SabberStone Team, darkfriend77 & rnilva
 //
@@ -25,8 +25,11 @@ namespace SabberStoneCore.Tasks.SimpleTasks
 		private readonly bool _useEntityId;
 
 		public AddEnchantmentTask(string enchantmentId, EntityType entityType, bool useScriptTag = false, bool useEntityId = false)
+			: this(Cards.FromId(enchantmentId), entityType, useScriptTag, useEntityId) { }
+
+		internal AddEnchantmentTask(Card enchantmentCard, EntityType entityType, bool useScriptTag = false, bool useEntityId = false)
 		{
-			_enchantmentCard = Cards.FromId(enchantmentId);
+			_enchantmentCard = enchantmentCard;
 			_entityType = entityType;
 			_useScriptTag = useScriptTag;
 			_useEntityId = useEntityId;

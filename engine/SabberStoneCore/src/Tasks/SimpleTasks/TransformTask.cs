@@ -25,6 +25,7 @@ namespace SabberStoneCore.Tasks.SimpleTasks
 		private readonly EntityType _type;
 		private readonly bool _useOldMechanism;
         private readonly bool _clearNativeKeywords;
+        internal bool TransformsSource => _type == EntityType.SOURCE;
 
 		public TransformTask(Card card, EntityType type)
 		{

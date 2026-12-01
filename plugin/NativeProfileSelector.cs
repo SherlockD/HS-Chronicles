@@ -21,6 +21,22 @@ internal static class NativeProfileSelector
     private static bool startupPending, startupRevealQueued, quitting, reconciled;
     private static string startupError, startupErrorHeader;
     private static Action emptyCampaignOpened;
+#if ENGINE_SOURCE
+    private static NativeCampaignMenu campaignMenu;
+
+    internal static void OpenCampaign(ManualLogSource logger, NativeCampaignMenu menu, Action opened)
+    {
+        log = logger;
+        emptyCampaignOpened = opened;
+        ResumeCampaign(menu);
+    }
+
+    internal static void ResumeCampaign(NativeCampaignMenu menu)
+    {
+        campaignMenu = menu;
+        startupPending = true;
+    }
+#endif
 
     internal static bool BlocksHome => startupPending || popup != null && popup.IsShown();
 #if !SOLOSTONE_RELEASE
@@ -98,15 +114,27 @@ internal static class NativeProfileSelector
             }
             return;
         }
-        if (emptyCampaignOpened != null)
+        if (emptyCampaignOpened != null
+#if ENGINE_SOURCE
+            || campaignMenu != null
+#endif
+            )
         {
             if (popup == null) popup = new GameObject("HSChroniclesCampaignMenu").AddComponent<NativeProfileMenu>();
+#if ENGINE_SOURCE
+            if (campaignMenu != null) popup.OpenCampaign(campaignMenu);
+            else
+#endif
             popup.OpenEmptyCampaign();
             startupPending = false;
             Action opened = emptyCampaignOpened;
             emptyCampaignOpened = null;
+#if ENGINE_SOURCE
+            StartupTiming.Milestone(campaignMenu != null ? "campaign-menu" : "empty-campaign-menu");
+#else
             StartupTiming.Milestone("empty-campaign-menu");
-            opened();
+#endif
+            opened?.Invoke();
             return;
         }
         Open(true);
@@ -482,6 +510,33 @@ internal sealed class NativeProfileMenu : ButtonListMenu
     private readonly HashSet<PegUIElement> selectedControls = new HashSet<PegUIElement>();
     private bool startup, wizard, pacePage, difficultyPage, paceFromOptions, ownsNativeDialog, loading, cheatsOpen, editing, manage;
     private bool emptyCampaign;
+#if ENGINE_SOURCE
+    private NativeCampaignMenu campaign;
+
+    internal void OpenCampaign(NativeCampaignMenu menu)
+    {
+        startup = true;
+        campaign = menu;
+        Build();
+        Show();
+    }
+
+    private void BuildCampaign()
+    {
+        Header(campaign.Title);
+        Axes();
+        if (!string.IsNullOrEmpty(campaign.Status)) Label("CampaignStatus", campaign.Status, LabelColor, 3);
+        foreach (var item in campaign.Rows())
+        {
+            var control = Plank("Campaign-" + item.Id, "campaign." + item.Id, item.Label, _ =>
+            {
+                campaign.Execute(item);
+                if (campaign.Playing) Hide(); else Build();
+            });
+            if (item.Action == null) control.SetEnabled(false);
+        }
+    }
+#endif
     private int page;
     private string saveName, pendingName;
     private ProfileOptions options;
@@ -583,17 +638,23 @@ internal sealed class NativeProfileMenu : ButtonListMenu
         paceMeshes.Clear();
         owned.Clear(); rows.Clear(); slices.Clear(); beforeLayout.Clear(); afterLayout.Clear(); unsized.Clear(); fieldRows.Clear(); fieldsContent = null; fieldsLayout = null; controls.Clear(); selectedControls.Clear();
         nameText = null; nameColor = null; unitPlank = null; cheatList = null; cheatRows = 0; cheatPitch = 0; unitWorld = 0; unitScale = 1; kitScale = 0;
-        Header(emptyCampaign ? "HS Chronicles" : wizard ? "Create profile" : pacePage ? (difficultyPage ? "NPC Difficulty" : "Pace") : "Choose profile");
-        Axes();
-        if (emptyCampaign)
+#if ENGINE_SOURCE
+        if (campaign != null) BuildCampaign();
+        else
+#endif
         {
-            var quit = Plank("CampaignQuit", "campaign.quit", NativeStrings.Get("GLOBAL_QUIT", "Quit"), _ => Application.Quit(), false);
-            Label("CampaignEmpty", "No playable campaign eras are installed.", LabelColor, 1);
-            slices.Add(new Slice { Object = quit.gameObject });
+            Header(emptyCampaign ? "HS Chronicles" : wizard ? "Create profile" : pacePage ? (difficultyPage ? "NPC Difficulty" : "Pace") : "Choose profile");
+            Axes();
+            if (emptyCampaign)
+            {
+                var quit = Plank("CampaignQuit", "campaign.quit", NativeStrings.Get("GLOBAL_QUIT", "Quit"), _ => Application.Quit(), false);
+                Label("CampaignEmpty", "No playable campaign eras are installed.", LabelColor, 1);
+                slices.Add(new Slice { Object = quit.gameObject });
+            }
+            else if (wizard) BuildWizard(ProfileFormKit.Ready);
+            else if (pacePage) { if (difficultyPage) BuildDifficulty(ProfileFormKit.Ready); else BuildPace(ProfileFormKit.Ready); }
+            else BuildSlots(ProfileFormKit.Ready);
         }
-        else if (wizard) BuildWizard(ProfileFormKit.Ready);
-        else if (pacePage) { if (difficultyPage) BuildDifficulty(ProfileFormKit.Ready); else BuildPace(ProfileFormKit.Ready); }
-        else BuildSlots(ProfileFormKit.Ready);
         if (shown) Show();
     }
 

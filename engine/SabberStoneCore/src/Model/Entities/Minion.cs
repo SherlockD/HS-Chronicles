@@ -433,6 +433,7 @@ namespace SabberStoneCore.Model.Entities
 		internal void ResetAttributes()
 		{
             Actions.DeathContextRules.ClearTransient(this);
+            NativeTags.Remove(Actions.StatGainRules.EnrageAttackContribution);
             NativeTags.Remove(Actions.LifecycleRules.RecruitAppliedPlayer1);
             NativeTags.Remove(Actions.LifecycleRules.RecruitAppliedPlayer2);
 

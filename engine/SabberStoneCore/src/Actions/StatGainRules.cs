@@ -11,6 +11,7 @@ namespace SabberStoneCore.Actions
     public static class StatGainRules
     {
         private const GameTag OperationDepth = (GameTag)31880;
+        internal const GameTag EnrageAttackContribution = (GameTag)31881;
         // These are immutable card recipes, never game-owned listeners or state.
         private static readonly Dictionary<string, Action<Minion, StatGainedEvent>> Listeners = new Dictionary<string, Action<Minion, StatGainedEvent>>(StringComparer.Ordinal);
         private static readonly Dictionary<string, Action<Minion, Enchantment>> EntrySetters = new Dictionary<string, Action<Minion, Enchantment>>(StringComparer.Ordinal);
@@ -18,7 +19,7 @@ namespace SabberStoneCore.Actions
         public static void DeclareListener(Card card, Action<Minion, StatGainedEvent> recipe) => Listeners.Add(card.Id, recipe);
         public static void DeclareEntrySetter(Card card, Action<Minion, Enchantment> recipe) => EntrySetters.Add(card.Id, recipe);
         internal static bool RetainActor(Card card) => EntrySetters.ContainsKey(card.Id);
-        public static bool IsInternalTag(GameTag tag) => tag == OperationDepth;
+        public static bool IsInternalTag(GameTag tag) => tag == OperationDepth || tag == EnrageAttackContribution;
 
         public static Operation Begin(IEntity target, IEntity source = null, Card effect = null) =>
             target is Minion minion ? new Operation(minion, source, effect) : default;

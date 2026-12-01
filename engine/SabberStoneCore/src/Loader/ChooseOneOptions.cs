@@ -25,6 +25,8 @@ namespace SabberStoneCore.Loader
 
         internal static Card[] Resolve(Card parent)
         {
+            if (parent.ChooseOne && parent.CampaignCatalog is { } campaign)
+                return new[] { campaign.FromId(parent.Entourage[0]), campaign.FromId(parent.Entourage[1]) };
             if (parent.Id == "JAIL_EVENT_100t" && parent[GameTag.MODULAR_ENTITY_PART_1] != 0)
                 parent = Cards.FromAssetId(parent[GameTag.MODULAR_ENTITY_PART_1]);
             switch (parent.Id)

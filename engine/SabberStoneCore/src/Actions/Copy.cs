@@ -47,7 +47,10 @@ namespace SabberStoneCore.Actions
 
 			if (copyEnchantments)
 			{
+                var campaignEnrage = source.OngoingEffect as EnrageEffect;
+                if (campaignEnrage?.IsCampaignSelf != true) campaignEnrage = null;
                 var tags = preserveBoardMinionState || preserveCapturedState ? new EntityData((EntityData)source.NativeTags) : new EntityData();
+                tags.Remove(StatGainRules.EnrageAttackContribution);
                 if (preserveBoardMinionState || preserveCapturedState)
                 {
                     tags.Remove(GameTag.ENTITY_ID);
@@ -92,6 +95,11 @@ namespace SabberStoneCore.Actions
 
 				if (copiedEntity is Character c)
 					((Character)source).CopyInternalAttributes(in c);
+                if (campaignEnrage != null && copiedEntity is Minion campaignCopy)
+                {
+                    EnrageEffect.RemoveCopiedAttack((Minion)source, campaignCopy);
+                    campaignCopy.IsEnraged = false;
+                }
 
                 if (source is Weapon && source.AppliedEnchantments?.Exists(e => e.Card.Id == "END_012e") == true)
                     copiedEntity[GameTag.ATK] = source[GameTag.ATK];
@@ -105,6 +113,7 @@ namespace SabberStoneCore.Actions
 					{
                         // External aura actors belong to their destination, not to copied state.
                         if (preserveBoardMinionState && AuraAttachment(e.Creator?.OngoingEffect, e.Card)) continue;
+                        if (campaignEnrage?.EnchantmentCard == e.Card) continue;
                         if (e.Card.Id == "EDR_469e" || DormantRules.IsHelper(e) || e.Card.Id == "GBL_999e") continue;
                         // Destination adjacency owns presentation; never inherit another slot's actor.
                         if (e.Creator?.OngoingEffect is HandAdjacencyCostAura adjacency && adjacency.OwnsPresentation(e)) continue;
@@ -233,7 +242,7 @@ namespace SabberStoneCore.Actions
             {
                 var minionCopy = (Minion)copiedEntity;
                 // Entry recalculates Enrage from copied damage; remove its already-realized stats first.
-                if (source.OngoingEffect is EnrageEffect enrage && enrage.Type == AuraType.SELF && ((Minion)source).Damage > 0)
+                if (source.OngoingEffect is EnrageEffect enrage && enrage.Type == AuraType.SELF && !enrage.IsCampaignSelf && ((Minion)source).Damage > 0)
                     foreach (var effect in enrage.EnchantmentCard.Power.Enchant.Effects) effect.RemoveFrom(minionCopy);
                 minionCopy.IsSilenced = ((Minion)source).IsSilenced;
                 minionCopy.NumAttacksThisTurn = 0;

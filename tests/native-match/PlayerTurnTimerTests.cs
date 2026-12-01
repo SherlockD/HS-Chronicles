@@ -16,6 +16,7 @@ internal static partial class Program
         PlayerTurnTimerPreArmActionTest();
         PlayerTurnTimerDeadlineRaces();
         PlayerTurnTimerTerminalRaces();
+        EffectForcesTurnTimer();
         var game = NativeTailGame();
         var capture = new Capture();
         bool ready = false;
@@ -120,6 +121,32 @@ internal static partial class Program
         Check(game.Turn > turn, "Nozdormu reset expires while menu remains open");
         Console.WriteLine("PASS player turn timer: opening/normal budget, native rope, expiry, animation, AFK restore, default off, Discover, debug hook");
     }
+
+    private static void EffectForcesTurnTimer()
+    {
+        foreach (bool npc in new[] { false, true })
+        {
+            var game = NativeTailGame();
+            if (npc) Check(game.Process(EndTurnTask.Any(game.Player1)), "the bot turn starts before the clock effect");
+            var capture = new Capture();
+            var match = new NativeMatch(capture.Send)
+            {
+                NativeHumanTimerReady = () => true,
+                NativeNpcTurnSynchronized = _ => true
+            };
+            typeof(NativeMatch).GetProperty(nameof(NativeMatch.Game)).SetValue(match, game);
+            int turn = game.Turn;
+            match.TickTurnTimer(0);
+            game.CurrentPlayer.TimeOut = 15;
+            match.TickTurnTimer(20000);
+            Check(capture.Last<PegasusGame.TurnTimer>(9).Seconds == 15, "the clock effect shows a new countdown for either seat");
+            match.TickTurnTimer(34999);
+            Check(game.Turn == turn, "the clock effect does not end the turn early");
+            match.TickTurnTimer(35000);
+            Check(game.Turn != turn, "the clock effect ends the turn with the optional player timer disabled");
+        }
+    }
+
     private static void PlayerTurnTimerPreArmActionTest()
     {
         var game = NativeTailGame();

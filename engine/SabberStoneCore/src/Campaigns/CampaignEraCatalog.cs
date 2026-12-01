@@ -163,11 +163,14 @@ namespace SabberStoneCore.Campaigns
     {
         public const string FirstEraId = "classic-2014";
         private const string ResourceName = "SabberStoneCore.Resources.CampaignEras.xml";
+        private const string PreviewResource = "SabberStoneCore.Resources.CampaignPreviewContent.xml";
         private static readonly Regex IdPattern = new Regex(@"\A[a-z0-9]+(?:-[a-z0-9]+)*\z");
         private static readonly Lazy<CampaignEraCatalog> Embedded = new Lazy<CampaignEraCatalog>(() =>
         {
-            using (var stream = typeof(CampaignEraCatalog).Assembly.GetManifestResourceStream(ResourceName))
-                return Read(stream ?? throw new InvalidDataException("Missing campaign era catalog."));
+            var assembly = typeof(CampaignEraCatalog).Assembly;
+            using (var stream = assembly.GetManifestResourceStream(ResourceName))
+            using (var preview = assembly.GetManifestResourceStream(PreviewResource))
+                return Read(stream ?? throw new InvalidDataException("Missing campaign era catalog."), preview);
         });
 
         public static CampaignEraCatalog Installed => Embedded.Value;
@@ -216,7 +219,9 @@ namespace SabberStoneCore.Campaigns
         public CampaignEra Next(string id) =>
             id != null && positions.TryGetValue(id, out int index) && index + 1 < Eras.Count ? Eras[index + 1] : null;
 
-        public static CampaignEraCatalog Read(Stream stream)
+        public static CampaignEraCatalog Read(Stream stream) => Read(stream, null);
+
+        private static CampaignEraCatalog Read(Stream stream, Stream preview)
         {
             using (var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit }))
             {
@@ -224,6 +229,16 @@ namespace SabberStoneCore.Campaigns
                 if (root == null || root.Name != "CampaignEras" || (string)root.Attribute("schemaVersion") != "1"
                     || root.Elements().Any(row => row.Name != "Era"))
                     throw new InvalidDataException("Invalid campaign era catalog schema.");
+
+                if (preview != null)
+                {
+                    using var previewReader = XmlReader.Create(preview, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit });
+                    var content = XElement.Load(previewReader);
+                    var firstEra = root.Elements().FirstOrDefault();
+                    if (content.Name != "Content" || (string)firstEra?.Attribute("id") != FirstEraId)
+                        throw new InvalidDataException("Invalid preview content for " + FirstEraId);
+                    firstEra.Add(content);
+                }
 
                 return new CampaignEraCatalog(root.Elements().Select(row => new CampaignEra(row)).ToArray());
             }

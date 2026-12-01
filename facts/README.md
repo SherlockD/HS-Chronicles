@@ -4,7 +4,49 @@ Put card definitions in one JSON file per catalog under `facts/`. The resource s
 
 The engine reads version 1. The root has `schemaVersion`, `meta`, `cards` and `coin`, the ID of the starting coin spell. Each card row has an ID, a numeric ID and integer tag pairs. Optional fields include the name, text, requirements, referenced tags, generated-card IDs and an effect recipe. Keep exact card references and stable collection IDs. The campaign engine tests show a complete original fixture.
 
-For each translated language, add `<catalog>.<locale>.json`. A translation is keyed to the English text of the same version. The plugin uses English when a translation is missing or stale.
+For targeted spells, `spell-damage-target` uses the positive base damage from `TAG_SCRIPT_DATA_NUM_1` and applies Spell Damage. Use `damage-target` for fixed damage. A passive `Spell Damage +N` keyword must match the positive `SPELLPOWER` tag.
+
+The `spell-damage-enemy-minions` recipe applies `TAG_SCRIPT_DATA_NUM_1` damage with Spell Damage to opposing minions. The `destroy-target-heal-hero` recipe uses `reqs` for the target and restores `TAG_SCRIPT_DATA_NUM_1` health to the caster's hero after destroying it.
+
+For a discount on the next spell this turn, use `apply-controller-enchantment` on the spell and point `entourage` to one enchantment. The enchantment uses `next-spell-discount`, `TAG_ONE_TURN_EFFECT=1` and a positive discount in `TAG_SCRIPT_DATA_NUM_1`.
+
+For a minion that grants Charge to friendly minions that finish summoning, use `grant-charge-on-friendly-summon`. Set the inclusive attack limit in `TAG_SCRIPT_DATA_NUM_1` and point `entourage` to a `grant-charge` enchantment.
+
+The `draw-from-deck-by-race` recipe selects random matching minions from the caster's deck. Set the number of draws in `TAG_SCRIPT_DATA_NUM_1` and the race in `TAG_SCRIPT_DATA_NUM_2`. The `damage-hero-draw` hero power applies `TAG_SCRIPT_DATA_NUM_1` damage to the caster's hero and draws one card.
+
+The `replace-hero-with-weapon` battlecry expects two `entourage` IDs in order, a replacement hero and a weapon. Link the replacement's hero power in its hero row. Replacement heroes are excluded from starting-hero selection.
+
+A minion with the `COMBO` tag can use `combo-summon` with one minion ID in `entourage`. The `combo-damage-target` recipe uses `REQ_TARGET_FOR_COMBO` and the positive damage amount in `TAG_SCRIPT_DATA_NUM_1`.
+
+The `control-enemy-minion` recipe requires an opposing minion target. Its `reqs` can also set an attack limit and specify the number of free slots needed when a valid target is available with `REQ_MINION_CAP_IF_TARGET_AVAILABLE`. `swap-target-attack-health` uses the target's current attack and health and expects one `set-stats-from-script` enchantment in `entourage` to record the swap.
+
+Use `choose-one` with `CHOOSE_ONE=1` on a minion or spell. Its `entourage` lists two distinct uncollectible spell IDs in the displayed order. Each option supplies its effect and play requirements. The `choose-one-transform` recipe requires `transform-choice-source` on each option with one resulting minion ID in its own `entourage`.
+
+Use `draw`, `gain-armor` or `damage-enemy-hero` with the amount in `TAG_SCRIPT_DATA_NUM_1`. The damage recipe applies Spell Damage when cast by a spell. `equip-weapon` expects one weapon ID in `entourage`. `armor-and-hero-enchantment` gives the stated armor and attaches the one enchantment in `entourage` to the hero.
+
+Use `summon-missing-entourage` with distinct minion IDs and both `REQ_NUM_MINION_SLOTS` and `REQ_ENTIRE_ENTOURAGE_NOT_IN_PLAY`. The recipe chooses among the listed minions absent from the friendly board. `end-turn-heal-friendly-minions` heals friendly minions for the stated amount at the end of the source's controller's turn.
+
+A `stat-enchantment` adds attack from `TAG_SCRIPT_DATA_NUM_1` and health from `TAG_SCRIPT_DATA_NUM_2`, and grants Taunt or Charge when their tags are set. Use `TAG_ONE_TURN_EFFECT=1` for a temporary buff. Provide one enchantment ID in `entourage` to apply it to a target, the hero, friendly characters or friendly minions. `apply-target-enchantment-and-draw` draws the specified number of cards after the buff. Board and adjacency aura recipes require the `AURA` tag and a permanent enchantment. Race-specific auras read the race from `TAG_SCRIPT_DATA_NUM_2`.
+
+Deathrattle, secret and trigger recipes resolve their tokens and enchantments from the same catalog. A minion can use `trigger:<event>:<operation>` with one `entourage` ID for an operation that summons, generates or applies an enchantment. Positive counts and damage use `TAG_SCRIPT_DATA_NUM_1`. Race-specific events read `TAG_SCRIPT_DATA_NUM_2`. `CampaignTriggers.cs` and `CampaignSecrets.cs` list supported events and operations. The `deathrattle-summon` recipe expects one minion ID in `entourage` and defaults to one summoned minion.
+
+Freeze recipes use `FREEZE=1`. `spell-damage-and-freeze` damages and freezes the selected character for a targeted spell, or enemy minions for an untargeted spell. `freeze-or-damage-target` applies damage to an already frozen character. `freeze-enemy-minions` affects only opposing minions. `freeze-damage-adjacent-minions` freezes the selected minion and its neighbors, then damages those same minions.
+
+Use `destroy-target-minion`, `silence-target` and `return-target-to-hand` with minion targeting requirements. `destroy-minion-draw-opponent` additionally draws the stated number of cards for the opponent. `spell-damage-all`, `spell-damage-all-minions` and `spell-damage-enemies` apply Spell Damage to their respective groups. `split-spell-damage` applies Spell Damage to the number of single-point hits.
+
+In combined damage, healing, armor and draw recipes, use `TAG_SCRIPT_DATA_NUM_1` for the first amount and `TAG_SCRIPT_DATA_NUM_2` for the second. The `spell-damage-target-draw-if-dead` and `spell-damage-target-draw-if-alive` recipes draw according to the target's state after the damage. `draw-both` uses one amount for each player. `draw-for-damaged-friends` counts the friendly hero and minions with missing health. `combo-spell-damage-target` reads the normal and Combo damage in that order. `combo-target-enchantment` uses the normal and Combo enchantment IDs in that order.
+
+The `summon-per-enemy-minion` spell recipe requires exactly one minion ID in `entourage`. It counts the enemy minions when the spell resolves and summons up to the available board space. Use `reqs` to declare any separate play restrictions.
+
+A catalog with `"identity":"client"` uses numeric IDs resolved from the installed client. Omit `dbf`, `name`, `text` and the numeric `HERO_POWER` tag in these definitions. Give each hero a `heroPower` string pointing to a hero-power row. Every row must declare an `effect`, using `none` for an entity with no activated effect. The client displays its own names and rules text in the current locale, and the engine uses the tags and effects in the catalog. Use `clientId` to select another installed definition for display while keeping the catalog ID for rules and saves. The plugin refuses missing native IDs and native card types that differ from the catalog. Saves pin the resolved IDs.
+
+The bundled `data/campaign/<catalog>-stats.xml` supplies authoritative numeric properties for client-identity catalogs with an era snapshot. The engine applies it before constructing the game definitions and includes its bytes in the save fingerprint. An ID or type missing from that snapshot blocks loading. The snapshot describes base stats; effect amounts and dependencies remain in the catalog.
+
+To test client identity mode in `HsSim campaign`, pass a local `client-ids.json` as the last argument. It is a JSON object mapping each `clientId` or unaliased campaign string ID to a numeric ID. The simulator displays string IDs for these cards. This lookup file supplies numeric IDs for headless tests.
+
+Build the Classic 2014 preview with `dotnet build plugin/OfflineProbe.csproj -c Release -p:CampaignPreview=true`. This build embeds `classic-2014.json` and the matching content and rules from `data/campaign/`. The preview uses its own campaign profiles and the installed client's card definitions.
+
+For translated catalogs with their own text, add `<catalog>.<locale>.json`. A translation is keyed to the English text of the same version. The plugin uses English when a translation is missing or stale.
 
 Record the data source, its version, the rules that were checked and any unresolved differences in the audit.
 

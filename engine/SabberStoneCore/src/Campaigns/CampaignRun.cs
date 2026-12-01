@@ -106,19 +106,30 @@ namespace SabberStoneCore.Campaigns
             }
         }
 
-        public (string HeroId, IReadOnlyDictionary<string, int> Cards) DefaultDeck()
+        public (string HeroId, IReadOnlyDictionary<string, int> Cards) DefaultDeck(string heroId = null)
         {
-            lock (_gate) return Rules.FindDeck(_owned);
+            lock (_gate) return Rules.FindDeck(_owned, heroId);
         }
 
-        public Game StartMatch(string heroId, IReadOnlyDictionary<string, int> deck, string opponentId, int seed)
+        public void ValidateDeck(string heroId, IReadOnlyDictionary<string, int> deck)
+        {
+            lock (_gate) ResolveOwnedDeck(heroId, deck, requireComplete: false);
+        }
+
+        private List<Card> ResolveOwnedDeck(string heroId, IReadOnlyDictionary<string, int> deck, bool requireComplete)
+        {
+            var cards = Rules.ResolveDeck(heroId, deck, requireComplete);
+            if (deck.Any(row => row.Value > Count(_owned, row.Key)))
+                throw new InvalidOperationException("The deck contains cards the profile does not own.");
+            return cards;
+        }
+
+        public Game StartMatch(string heroId, IReadOnlyDictionary<string, int> deck, string opponentId, int seed, bool openingMulligan = false)
         {
             lock (_gate)
             {
                 if (_match != null) throw new InvalidOperationException("Settle the current match first.");
-                var cards = Rules.ResolveDeck(heroId, deck);
-                if (cards.GroupBy(card => card.Id).Any(group => group.Count() > Count(_owned, group.Key)))
-                    throw new InvalidOperationException("The deck contains cards the profile does not own.");
+                var cards = ResolveOwnedDeck(heroId, deck, requireComplete: true);
                 var hero = Rules.Hero(heroId);
                 var opponent = Rules.OpponentById(opponentId);
                 var game = new Game(new GameConfig
@@ -132,6 +143,7 @@ namespace SabberStoneCore.Campaigns
                     Player2HeroClass = opponent.Hero.Class,
                     Player2Deck = opponent.Deck.ToList(),
                     RandomSeed = seed,
+                    SkipMulligan = !openingMulligan,
                     Logging = false
                 });
                 game.StartGame();
@@ -159,15 +171,27 @@ namespace SabberStoneCore.Campaigns
             }
         }
 
-        public int SettleMatch()
+        public int SettleMatch(Action<CampaignRun> commit = null)
         {
             lock (_gate)
             {
                 if (_match?.State != State.COMPLETE) throw new InvalidOperationException("No completed match to settle.");
                 int award = _match.Player1.PlayState == PlayState.WON ? Math.Min(Rules.WinGold, int.MaxValue - _gold) : 0;
+                var completed = _match;
                 _gold += award;
                 _match = null;
+                try { commit?.Invoke(this); }
+                catch { _match = completed; _gold -= award; throw; }
                 return award;
+            }
+        }
+
+        public void CancelMatch(Game match)
+        {
+            lock (_gate)
+            {
+                if (match == null || !ReferenceEquals(match, _match)) throw new InvalidOperationException("Unknown campaign match.");
+                _match = null;
             }
         }
 

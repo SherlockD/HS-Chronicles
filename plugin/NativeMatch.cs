@@ -397,6 +397,9 @@ public sealed class NativeMatch
 #endif
     internal Func<long> RewardClock { get; set; } = () => MonotonicMilliseconds;
     private readonly int seed, startingStars;
+#if ENGINE_SOURCE
+    private readonly Func<EngineGame> startCampaignGame;
+#endif
     private int planningTurn = -1, decisionIndex;
     private readonly System.Diagnostics.Stopwatch turnClock = new System.Diagnostics.Stopwatch();
     public Action<string> BotTrace;
@@ -511,6 +514,16 @@ public sealed class NativeMatch
         seed = 1337;
         matchRecorder = new MatchRecorder(line => BotTrace?.Invoke(line));
     }
+
+#if ENGINE_SOURCE
+    internal NativeMatch(Action<int, IProtoBuf> send, SabberStoneCore.Campaigns.CampaignCardCatalog cards,
+        int seed, Func<EngineGame> startGame) : this(send)
+    {
+        CampaignCards = cards ?? throw new ArgumentNullException(nameof(cards));
+        startCampaignGame = startGame ?? throw new ArgumentNullException(nameof(startGame));
+        this.seed = seed;
+    }
+#endif
 
     public NativeMatch(Action<int, IProtoBuf> send, string playerDeck, string opponentDeck, int seed, int startingStars = 0) : this(send)
     {
@@ -716,7 +729,7 @@ public sealed class NativeMatch
 
     internal string TransportCardId(int entityId, string cardId)
     {
-        if (cardId != "GAME_005" || cosmeticCoinEntityId <= 0 || string.IsNullOrEmpty(cosmeticCoinCardId)) return TransportCardId(cardId);
+        if (cardId != "GAME_005" || cosmeticCoinEntityId <= 0 || string.IsNullOrEmpty(cosmeticCoinCardId)) return MatchTransportCardId(cardId);
 #if ENGINE_SOURCE
         if (deckChoiceOriginals.TryGetValue(entityId, out int original)) entityId = original;
         // Bound offers display originals except Intertwined Fate, which binds its new-copy previews too.
@@ -726,7 +739,15 @@ public sealed class NativeMatch
             && Game.IdEntityDic.TryGetValue(offer[GameTag.CREATOR], out var source) && source.Card.Id != "TIME_432")
             entityId = offer[SabberStoneCore.Actions.DiscoverRealRules.BoundEntity];
 #endif
-        return entityId == cosmeticCoinEntityId ? cosmeticCoinCardId : TransportCardId(cardId);
+        return entityId == cosmeticCoinEntityId ? cosmeticCoinCardId : MatchTransportCardId(cardId);
+    }
+
+    private string MatchTransportCardId(string cardId)
+    {
+#if ENGINE_SOURCE
+        cardId = (Game?.CampaignCards ?? CampaignCards)?.ClientIdFor(cardId) ?? cardId;
+#endif
+        return TransportCardId(cardId);
     }
 
     internal bool IsMappedStartingCoin(int entityId, string cardId) => cosmeticCoinEntityId > 0
@@ -755,6 +776,15 @@ public sealed class NativeMatch
         if (Game != null)
             throw new InvalidOperationException("Match already started.");
 
+#if ENGINE_SOURCE
+        if (startCampaignGame != null)
+        {
+            Game = startCampaignGame();
+            OpponentPlateName = OpponentName = Game.Player2.Name;
+            PresentStartup();
+            return;
+        }
+#endif
         if (StartingPlayer.HasValue && StartingPlayer != 1 && StartingPlayer != 2)
             throw new InvalidOperationException("Starting player must be 1 or 2.");
         var cosmetics = CosmeticsProfile?.Invoke();
@@ -894,6 +924,11 @@ public sealed class NativeMatch
             Game.StartGame();
         }
 #endif
+        PresentStartup();
+    }
+
+    private void PresentStartup()
+    {
         IdentifyStartingCoin();
         if (npcProfile != null)
             npcPresentation = new NpcPresentation(npcProfile, PresentationSettings, MatchId, Game.Player2.PlayerId,
@@ -1396,7 +1431,7 @@ public sealed class NativeMatch
     internal Action<string> TimerTrace { get; set; }
     private bool humanActed, humanAfk, humanShortFuse;
     private long humanTurnStarted;
-    private int humanTimeoutTag;
+    private int activeTimeoutTag;
     private Random timeoutRandom;
     private readonly HashSet<int> expiredHumanOptions = new HashSet<int>();
     private readonly HashSet<int> expiredHumanChoices = new HashSet<int>();
@@ -1502,7 +1537,7 @@ public sealed class NativeMatch
         humanActed = false;
         humanShortFuse = PlayerTurnTimerEnabled && Game.CurrentPlayer == Game.Player1 && humanAfk;
         humanTurnStarted = now;
-        humanTimeoutTag = Game.Player1[GameTag.TIMEOUT];
+        activeTimeoutTag = Game.CurrentPlayer[GameTag.TIMEOUT];
         turnDeadline = Game.CurrentPlayer == Game.Player1 && PlayerTurnTimerEnabled
             ? now + (humanShortFuse ? 7 : HumanTurnSeconds) * 1000L
             : Game.CurrentPlayer[GameTag.TIMEOUT] == 15 ? now + 15000
@@ -1530,22 +1565,33 @@ public sealed class NativeMatch
         if (Game == null || Game.State == State.COMPLETE) { HideNpcRope(); return; }
         if (Game.Step != Step.MAIN_ACTION) return;
         bool npcTurn = Game.CurrentPlayer == Game.Player2;
-        bool shortened = Game.CurrentPlayer[GameTag.TIMEOUT] == 15;
-        if (!npcTurn && !PlayerTurnTimerEnabled) HideNpcRope();
-        if (!npcTurn && !shortened && !PlayerTurnTimerEnabled) return;
+        int timeoutTag = Game.CurrentPlayer[GameTag.TIMEOUT];
+        bool shortened = timeoutTag == 15;
+        bool humanClock = !npcTurn && (PlayerTurnTimerEnabled || shortened);
+        if (!npcTurn && !humanClock)
+        {
+            if (timedTurn == Game.Turn)
+            {
+                activeTimeoutTag = timeoutTag;
+                turnDeadline = long.MaxValue;
+            }
+            HideNpcRope();
+            return;
+        }
         // Wait only at the start (animation slush). Once armed, animations/menus/choices cannot pause the human clock.
-        if (!npcTurn && !PlayerTurnTimerEnabled && NativeHumanInputReady?.Invoke() != true) return;
-        if (!npcTurn && PlayerTurnTimerEnabled && timedTurn != Game.Turn
+        if (humanClock && timedTurn != Game.Turn
             && (NativeHumanTimerReady ?? NativeHumanInputReady)?.Invoke() != true) return;
         RefreshTurnDeadline(now);
         if (timedTurn != Game.Turn || Game.Step == Step.BEGIN_MULLIGAN) return;
 
-        if (!npcTurn && PlayerTurnTimerEnabled && humanTimeoutTag != Game.Player1[GameTag.TIMEOUT])
+        if (activeTimeoutTag != timeoutTag && (shortened || activeTimeoutTag == 15 || humanClock))
         {
-            humanTimeoutTag = Game.Player1[GameTag.TIMEOUT];
-            turnDeadline = now + (humanShortFuse ? 7 : HumanTurnSeconds) * 1000L;
+            activeTimeoutTag = timeoutTag;
+            npcClockPausedAt = -1;
+            int seconds = npcTurn ? shortened ? 15 : 75 : humanShortFuse ? 7 : HumanTurnSeconds;
+            turnDeadline = now + seconds * 1000L;
             HideNpcRope();
-            PublishHumanTimerTag(humanShortFuse ? 7 : HumanTurnSeconds);
+            if (humanClock && PlayerTurnTimerEnabled) PublishHumanTimerTag(seconds);
         }
 
         // The ordinary NPC clock pauses while the human owns a mandatory choice.
@@ -1562,7 +1608,7 @@ public sealed class NativeMatch
         }
         if (npcTurn && Game.Player1.Choice != null)
             HideNpcRope();
-        else if ((npcTurn || PlayerTurnTimerEnabled) && now < turnDeadline && turnDeadline - now <= 20000
+        else if (now < turnDeadline && turnDeadline - now <= 20000
             && ropeTurn != Game.Turn && (!npcTurn || NativeNpcTurnSynchronized?.Invoke(Game.Turn) == true))
         {
             // Whole-second protocol rounds up by less than a second, never ending the display early.
@@ -1571,9 +1617,9 @@ public sealed class NativeMatch
             ropeTurn = Game.Turn;
         }
         if (now < turnDeadline
-            || ((npcTurn || !PlayerTurnTimerEnabled) && Game.Player1.Choice != null && NativeHumanInputReady?.Invoke() != true)) return;
+            || (npcTurn && Game.Player1.Choice != null && NativeHumanInputReady?.Invoke() != true)) return;
         int expiredTurn = Game.Turn;
-        if (!npcTurn && PlayerTurnTimerEnabled)
+        if (humanClock)
         {
             // Remember expired identities, including late native sends after a timer tick already advanced the turn.
             if (humanOptions != null) expiredHumanOptions.Add(humanOptions.Index);
@@ -1590,7 +1636,7 @@ public sealed class NativeMatch
             var owner = decision.ControllerId == Game.Player1.Id ? Game.Player1 : Game.Player2;
             if (owner == Game.Player1)
             {
-                if (!CompleteExpiredHumanChoice(!npcTurn && PlayerTurnTimerEnabled)) return;
+                if (!CompleteExpiredHumanChoice(humanClock)) return;
             }
             else
             {
@@ -1611,7 +1657,7 @@ public sealed class NativeMatch
             }
         }
 #else
-        if (!npcTurn && PlayerTurnTimerEnabled && Game.Player1.Choice != null)
+        if (humanClock && Game.Player1.Choice != null)
         {
             if (!CompleteExpiredHumanChoice(random: true)) return;
             if (Game.Player1.Choice != null) { SendHumanChoice(); return; }
@@ -1619,9 +1665,9 @@ public sealed class NativeMatch
 #endif
         if (Game.State != State.COMPLETE && Game.Turn == expiredTurn && Game.Step == Step.MAIN_ACTION)
         {
-            if (Game.CurrentPlayer == Game.Player1 && PlayerTurnTimerEnabled)
+            if (Game.CurrentPlayer == Game.Player1 && humanClock)
             {
-                humanAfk = !humanActed;
+                if (PlayerTurnTimerEnabled) humanAfk = !humanActed;
                 // A zero packet invokes native OnTimeout (clears targeting/options and plays the timeout spell).
                 send(9, new PegasusGame.TurnTimer { Turn = Game.Turn, Seconds = 0, Show = true });
                 ropeTurn = -1;
@@ -3836,9 +3882,14 @@ public sealed class NativeMatch
             && type != (int)CardType.ENCHANTMENT && type != (int)CardType.PLAYER && type != (int)CardType.GAME;
     }
 
-    private static EngineCard LookupCard(string cardId)
+    private EngineCard LookupCard(string cardId)
     {
         if (string.IsNullOrEmpty(cardId)) return null;
+#if ENGINE_SOURCE
+        var catalog = Game?.CampaignCards ?? CampaignCards;
+        var definition = catalog?.FromId(cardId) ?? catalog?.FromClientId(cardId);
+        if (definition != null) return definition;
+#endif
         try { return EngineCards.FromId(cardId); }
         catch (KeyNotFoundException) { return null; }
     }
@@ -4618,10 +4669,7 @@ public sealed class NativeMatch
         {
             int id = data.HideEntity.Entity;
             string card = clientTransportCards.TryGetValue(id, out var known) ? known : "";
-            EngineCard definition = null;
-            if (card.Length > 0)
-                try { definition = EngineCards.FromId(card); }
-                catch (KeyNotFoundException) { }
+            EngineCard definition = LookupCard(card);
             foreach (var tag in new[] { GameTag.ATK, GameTag.HEALTH, GameTag.COST })
             {
                 var printedTag = tag == GameTag.HEALTH && definition?.Type == CardType.WEAPON ? GameTag.DURABILITY : tag;
@@ -6065,7 +6113,7 @@ public sealed class NativeMatch
             {
                 tags[GameTag.DAMAGE] = 0;
                 tags[GameTag.NUM_ATTACKS_THIS_TURN] = 0;
-                EngineCard definition = EngineCards.FromId(change.CardId)
+                EngineCard definition = LookupCard(change.CardId)
                     ?? throw new InvalidOperationException("Changed minion definition is unavailable: " + change.CardId);
                 foreach (GameTag reset in new[] {
                     GameTag.STEALTH, GameTag.TAUNT,
@@ -6929,7 +6977,7 @@ public sealed class NativeMatch
         if (string.IsNullOrEmpty(cardId)) return;
         // Pinned OnShowEntity reloads CardID without replacing the actor or restarting state spells.
         var update = new PowerHistoryData { ShowEntity = new PegasusGame.PowerHistoryEntity {
-            Entity = entityId, Name = TransportCardId(cardId),
+            Entity = entityId, Name = MatchTransportCardId(cardId),
             Tags = tags.Select(tag => new NativeTag { Name = tag.Key, Value = tag.Value }).ToList()
         } };
         packet.List.Add(update);
@@ -7051,13 +7099,7 @@ public sealed class NativeMatch
             && visibleTransportTags.TryGetValue(entity.Id, out var previousTags)
             && previousTags.TryGetValue(2837, out int alternate) && alternate != 0)
             tags.Add(new NativeTag { Name = 2837, Value = 0 });
-        EngineCard raceDefinition = null;
-        if (!hidden && !string.IsNullOrEmpty(entity.Name))
-        {
-            // Definition metadata is optional for snapshot names absent from the engine registry.
-            try { raceDefinition = EngineCards.FromId(entity.Name); }
-            catch (KeyNotFoundException) { }
-        }
+        EngineCard raceDefinition = hidden ? null : LookupCard(entity.Name);
         if (raceDefinition != null)
         {
 #if ENGINE_SOURCE
@@ -7560,12 +7602,7 @@ public sealed class NativeMatch
                tag == GameTag.ZONE || tag == GameTag.ZONE_POSITION;
     }
 
-    private static int DefinitionTag(string cardId, GameTag tag, int fallback)
-    {
-        if (string.IsNullOrEmpty(cardId)) return fallback;
-        try { return EngineCards.FromId(cardId)?[tag] ?? fallback; }
-        catch (KeyNotFoundException) { return fallback; }
-    }
+    private int DefinitionTag(string cardId, GameTag tag, int fallback) => LookupCard(cardId)?[tag] ?? fallback;
 
     private static int TagValue(IDictionary<GameTag, int> tags, GameTag tag)
     {

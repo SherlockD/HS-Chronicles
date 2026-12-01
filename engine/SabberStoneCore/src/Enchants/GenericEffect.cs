@@ -383,6 +383,7 @@ namespace SabberStoneCore.Enchants
 
 		public override void Apply(Playable entity, EffectOperator @operator, int value)
 		{
+			Auras.EnrageEffect.UpdateAttackContribution(entity, @operator, value);
 			if (@operator == EffectOperator.SET)
 			{
 				for (int i = entity.Game.OneTurnEffects.Count - 1; i >= 0; i--)
@@ -390,6 +391,17 @@ namespace SabberStoneCore.Enchants
 					(int id, IEffect eff) = entity.Game.OneTurnEffects[i];
 					if (id != entity.Id || !(eff is GenericEffect<ATK, Playable>)) continue;
 					entity.Game.OneTurnEffects.RemoveAt(i);
+				}
+			}
+			else if (@operator == EffectOperator.MUL && entity.Game.CampaignCards?.Id == "classic-2014")
+			{
+				// The multiplied part of an existing temporary Attack bonus still expires with that bonus.
+				var pending = entity.Game.OneTurnEffects;
+				for (int i = 0; i < pending.Count; i++)
+				{
+					(int id, IEffect effect) = pending[i];
+					if (id == entity.Id && effect.Tag == GameTag.ATK && effect.Operator is EffectOperator.ADD or EffectOperator.SUB)
+						pending[i] = (id, effect.ChangeValue(Actions.AttributeArithmetic.Apply(effect.Value, @operator, value)));
 				}
 			}
 

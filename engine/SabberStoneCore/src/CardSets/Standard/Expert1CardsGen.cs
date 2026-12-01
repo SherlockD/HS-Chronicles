@@ -1451,13 +1451,7 @@ namespace SabberStoneCore.CardSets.Standard
 			{
 				Trigger = new Trigger(TriggerType.CAST_SPELL)
 				{
-					SingleTask = ComplexTask.Secret(
-						new SetGameTagTask(GameTag.CANT_PLAY, 1, EntityType.TARGET),
-						new FuncNumberTask((IPlayable p) =>
-						{
-							Trigger.InvalidateAll(p.Game);
-							return 0;
-						})),
+					SingleTask = ComplexTask.CounterSpellSecret,
 					FastExecution = true,
 				}
 			}));

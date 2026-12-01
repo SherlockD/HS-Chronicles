@@ -73,6 +73,9 @@ namespace SabberStoneCore.Model.Entities
 					case EffectOperator.SET:
 						_cachedValue = value;
 						break;
+                    case EffectOperator.SUB_FROM_PRINTED_COST_TO_ONE:
+                        _toBeUpdated = true;
+                        break;
 				}
 			}
 
@@ -159,10 +162,10 @@ namespace SabberStoneCore.Model.Entities
 				_costEnchantments.Add((@operator, value));
 			}
 
-			public int GetCost(int c)
+			public int GetCost(int c, int printedCost)
 			{
 				// A retained transform's scalar already includes its auras; replay from the signed pre-aura input.
-				int cost = _toBeUpdated ? GetCostInternal(TransformBaseCost ?? c) : _cachedValue;
+				int cost = _toBeUpdated ? GetCostInternal(TransformBaseCost ?? c, printedCost) : _cachedValue;
 
 				return cost > 0 ? cost : 0;
 			}
@@ -176,7 +179,8 @@ namespace SabberStoneCore.Model.Entities
             {
                 TransformBaseCost = null;
                 // Preserve legacy aura/adaptive cache arithmetic; permanent-only managers track the scalar.
-                if (_costEffects.Count == 0 && _adaptiveCostEffect == null) QueueUpdate();
+                if (_costEffects.Count == 0 && _adaptiveCostEffect == null ||
+                    _costEffects.Exists(e => e.Operator == EffectOperator.SUB_FROM_PRINTED_COST_TO_ONE)) QueueUpdate();
             }
 
             internal void ResetEnchantments()
@@ -193,6 +197,7 @@ namespace SabberStoneCore.Model.Entities
 			/// <returns></returns>
 			internal int EntityChanged(int newCardCost)
 			{
+                int printedCost = newCardCost;
 				for (int i = 0; i < _costEnchantments.Count; i++)
 				{
 					(EffectOperator @operator, int value) = _costEnchantments[i];
@@ -212,18 +217,18 @@ namespace SabberStoneCore.Model.Entities
 
                 // Retained transforms store an aura-inclusive legacy scalar; overlays need the signed input.
                 TransformBaseCost = newCardCost;
-				newCardCost = GetCostInternal(newCardCost);
+				newCardCost = GetCostInternal(newCardCost, printedCost);
 
 				return newCardCost > 0 ? newCardCost : 0;
 			}
 
             internal (EffectOperator Operator, int Value)[] PersistentOperations() => _costEnchantments.ToArray();
 
-            internal int WithoutExternalAuras(int c) => Math.Max(0, GetCostInternal(c, false, false));
+            internal int WithoutExternalAuras(int c) => Math.Max(0, GetCostInternal(c, cache: false, includeAuras: false));
 
-            internal int GetOverlayCost(int c) => Math.Max(0, GetCostInternal(c, false));
+            internal int GetOverlayCost(int c, int printedCost) => Math.Max(0, GetCostInternal(c, printedCost, cache: false));
 
-			private int GetCostInternal(int c, bool cache = true, bool includeAuras = true)
+			private int GetCostInternal(int c, int printedCost = 0, bool cache = true, bool includeAuras = true)
 			{
 				// 1. Get cost with enchantments first (c)
 				// e.g. Emperor Thaurissan
@@ -231,6 +236,15 @@ namespace SabberStoneCore.Model.Entities
 				// 2. Apply cost aura effects next. (e.g. Naga Sea Witch, Sorcerer's Apprentice)
 				long wide = c;
 				var effects = _costEffects;
+                // Classic's bounded aura discount is calculated against base cost before other modifiers.
+                int reducible = Math.Max(0, printedCost - 1);
+                for (int i = 0; includeAuras && reducible > 0 && i < effects.Count; i++)
+                {
+                    if (effects[i].Operator != EffectOperator.SUB_FROM_PRINTED_COST_TO_ONE) continue;
+                    int reduction = Math.Min(effects[i].Value, reducible);
+                    wide -= reduction;
+                    reducible -= reduction;
+                }
 				for (int i = 0; includeAuras && i < effects.Count; i++)
 				{
 					var e = effects[i];
@@ -245,6 +259,8 @@ namespace SabberStoneCore.Model.Entities
 						case EffectOperator.SET:
 							wide = e.Value;
 							break;
+                        case EffectOperator.SUB_FROM_PRINTED_COST_TO_ONE:
+                            break;
 						default:
 							throw new ArgumentOutOfRangeException();
 					}
@@ -283,10 +299,10 @@ namespace SabberStoneCore.Model.Entities
                     int permanent = CostRules.PersistentInput(this);
                     int overlaid = _costOverlay?.Apply(permanent) ?? permanent;
                     if (InfinityRules.HasCost(this)) overlaid = AttributeArithmetic.Apply(overlaid, EffectOperator.SUB, CostRules.ScalarReduction(this));
-                    int cost = _costManager?.GetOverlayCost(overlaid) ?? Math.Max(0, overlaid);
+                    int cost = _costManager?.GetOverlayCost(overlaid, Card.Cost) ?? Math.Max(0, overlaid);
                     return CostRules.AfterExternalCostAuras(this, Card[LeylineRules.Keyword] != 0 ? LeylineRules.AdjustNumericCost(this, cost) : cost);
                 }
-                int numeric = _costManager?.GetCost(_modifiedCost ?? (_modifiedCost = Card.Cost).Value) ??
+                int numeric = _costManager?.GetCost(_modifiedCost ?? (_modifiedCost = Card.Cost).Value, Card.Cost) ??
                     (_modifiedCost.HasValue ? _modifiedCost < 0 ? 0 : _modifiedCost.Value : (_modifiedCost = Card.Cost).Value);
                 return CostRules.AfterExternalCostAuras(this, Card[LeylineRules.Keyword] != 0 ? LeylineRules.AdjustNumericCost(this, numeric) : numeric);
             }

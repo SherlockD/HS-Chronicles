@@ -95,10 +95,12 @@ namespace SabberStoneCore.Model
 		internal Campaigns.CampaignCardCatalog CampaignCatalog { get; set; }
 
 		internal Card(string id, int assetId, Tag[] tags,
-			Dictionary<PlayReq, int> playRequirements, string[] entourage, Tag[] refTags, bool preserveText = false)
+			Dictionary<PlayReq, int> playRequirements, string[] entourage, Tag[] refTags, bool preserveText = false,
+			Campaigns.CampaignCardCatalog campaign = null)
 		{
 			Id = id;
 			AssetId = assetId;
+			CampaignCatalog = campaign;
 			Entourage = entourage;
 			PlayRequirements = playRequirements;
 			var tagDict = new Dictionary<GameTag, int>();
@@ -350,7 +352,7 @@ namespace SabberStoneCore.Model
 						PlayAvailabilityPredicate += TargetingPredicates.ReqWeaponEquipped;
 						break;
 					case PlayReq.REQ_ENTIRE_ENTOURAGE_NOT_IN_PLAY:
-						PlayAvailabilityPredicate += TargetingPredicates.ReqEntireEntourageNotInPlay(assetId);
+						PlayAvailabilityPredicate += TargetingPredicates.ReqEntireEntourageNotInPlay(assetId, CampaignCatalog != null);
 						break;
 					case PlayReq.REQ_FRIENDLY_MINION_DIED_THIS_GAME:
 						PlayAvailabilityPredicate += TargetingPredicates.ReqFriendlyMinionDiedThisGame;
@@ -560,7 +562,7 @@ namespace SabberStoneCore.Model
 					PlayAvailabilityPredicate += TargetingPredicates.ReqWeaponEquipped;
 					break;
 				case PlayReq.REQ_ENTIRE_ENTOURAGE_NOT_IN_PLAY:
-					PlayAvailabilityPredicate += TargetingPredicates.ReqEntireEntourageNotInPlay(AssetId);
+						PlayAvailabilityPredicate += TargetingPredicates.ReqEntireEntourageNotInPlay(AssetId, CampaignCatalog != null);
 					break;
 				case PlayReq.REQ_FRIENDLY_MINION_DIED_THIS_GAME:
 					PlayAvailabilityPredicate += TargetingPredicates.ReqFriendlyMinionDiedThisGame;
@@ -884,6 +886,10 @@ namespace SabberStoneCore.Model
 		{
 			if (target is Minion dormant && dormant.Untouchable)
 				return false;
+
+            if (CampaignCatalog != null && (Type == CardType.SPELL && target.CantBeTargetedBySpells ||
+                Type == CardType.HERO_POWER && target.CantBeTargetedByHeroPowers))
+                return false;
 
 			if (target.Controller != c && Actions.CombatRules.PreventsFire(Type, this[GameTag.SPELL_SCHOOL], target))
                 return false;

@@ -1,4 +1,6 @@
 ﻿using System;
+using System.Collections.Generic;
+using System.Linq;
 using SabberStoneCore.Enums;
 using SabberStoneCore.Model;
 using SabberStoneCore.Model.Entities;
@@ -181,7 +183,14 @@ namespace SabberStoneCore.Loader
 		}
 
 		public static AvailabilityPredicate ReqEntireEntourageNotInPlay(int assetId)
+			=> ReqEntireEntourageNotInPlay(assetId, campaign: false);
+
+		internal static IEnumerable<string> MissingEntourage(Controller controller, Card card) =>
+			card.Entourage.Where(id => !controller.BoardZone.Any(minion => minion.Card.Id == id));
+
+		internal static AvailabilityPredicate ReqEntireEntourageNotInPlay(int assetId, bool campaign)
 		{
+			if (campaign) return (controller, card) => MissingEntourage(controller, card).Any();
 			switch (assetId)
 			{
 				// Totemic Call

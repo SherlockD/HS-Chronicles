@@ -25,6 +25,8 @@ namespace SabberStoneCore.Loader
 			public string[] Entourage;
 			public Tag[] ReferencedTags;
 			public string EffectId;
+			public string HeroPowerId;
+			public string ClientId;
 		}
 
 		internal sealed class Document
@@ -33,6 +35,7 @@ namespace SabberStoneCore.Loader
 			public Entity[] Cards;
 			public ClientOverlay.Document Overlay;
 			public string CoinId;
+			public bool UsesClientIdentity;
 		}
 
 		private static readonly Lazy<Document> Legacy = new Lazy<Document>(() =>
@@ -84,6 +87,10 @@ namespace SabberStoneCore.Loader
 							break;
 						case "overlay" when !_campaign: result.Overlay = ReadOverlay(); break;
 						case "coin" when _campaign: result.CoinId = Str(); break;
+						case "identity" when _campaign:
+							if (Str() != "client") throw Bad("unknown campaign identity source");
+							result.UsesClientIdentity = true;
+							break;
 						default: throw Bad("unknown key " + key);
 					}
 				} while (Next('}'));
@@ -141,6 +148,8 @@ namespace SabberStoneCore.Loader
 						case "text": text = Str(); break;
 						case "textHash": SkipString(); break; // For the client drift check only.
 						case "effect" when _campaign: entity.EffectId = Str(); break;
+						case "heroPower" when _campaign: entity.HeroPowerId = Str(); break;
+						case "clientId" when _campaign: entity.ClientId = Str(); break;
 						case "tags": tags = Pairs(); break;
 						case "refs": entity.ReferencedTags = Pairs(); break;
 						case "reqs":
@@ -158,7 +167,7 @@ namespace SabberStoneCore.Loader
 						default: throw Bad("unknown key " + key);
 					}
 				} while (Next('}'));
-				if (entity.Id == null || !hasAsset || tags == null) throw Bad("incomplete card row");
+				if (entity.Id == null || (!_campaign && !hasAsset) || tags == null) throw Bad("incomplete card row");
 
 				// String tags have no order dependence: Card only keeps them as Name and Text.
 				int count = tags.Length + (name != null ? 1 : 0) + (text != null ? 1 : 0);

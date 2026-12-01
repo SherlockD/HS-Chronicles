@@ -35,6 +35,8 @@ namespace SabberStoneCore.Actions
 		public static Func<Controller, IPlayable, IPlayable, int, int, bool, bool> PlayCardBlock
 			=> delegate (Controller c, IPlayable source, IPlayable target, int zonePosition, int chooseOne, bool skipPrePhase)
 			{
+				if (source.Card.CampaignCatalog != null && source.ChooseOne &&
+					(chooseOne < 1 || chooseOne > source.ChooseOnePlayables.Length)) return false;
 				if (EitherSideRules.Supports(source.Card) && !EitherSideRules.Valid(c, source, target, zonePosition, chooseOne)) return false;
 				if (!ImbueRules.CanPlay(c, source.Card)) return false;
                 // Options may be retained with skipPrePhase; revalidate the shared area before payment.

@@ -12,7 +12,6 @@
 // GNU Affero General Public License for more details.
 #endregion
 using System.Collections.Generic;
-using System.Linq;
 using SabberStoneCore.Actions;
 using SabberStoneCore.Auras;
 using SabberStoneCore.Enchants;
@@ -59,6 +58,8 @@ namespace SabberStoneCore.Tasks.SimpleTasks
                 return TaskState.COMPLETE;
             }
             int attacks = minionSource.NumAttacksThisTurn;
+            bool campaignCopy = minionSource.Card.CampaignCatalog != null;
+            bool copiesBorrowedMinion = campaignCopy && minionTarget[GameTag.CONTROLLER_CHANGED_THIS_TURN] > 0;
 
 			//if (game.History)
 			//	tags.Add(GameTag.PREMIUM, minionTarget[GameTag.PREMIUM]);
@@ -73,6 +74,7 @@ namespace SabberStoneCore.Tasks.SimpleTasks
                 bool wasSilenced = minionSource.IsSilenced;
 				EntityData sourceTags = minionSource._data;
 				sourceTags.CopyFrom(in minionTarget._data);
+                if (copiesBorrowedMinion) sourceTags.Remove(GameTag.CONTROLLER_CHANGED_THIS_TURN);
                 if (copySource != 0) sourceTags[PayloadRules.CopySourceController] = copySource;
                 else sourceTags.Remove(PayloadRules.CopySourceController);
                 // Raw tag copying bypasses setters; publish changed statuses to the client.
@@ -94,7 +96,14 @@ namespace SabberStoneCore.Tasks.SimpleTasks
 			minionSource = (Minion) Generic.ChangeEntity(controller, minionSource, minionTarget.Card, true, minionTarget, intercept: false);
 
 			minionTarget.CopyInternalAttributes(minionSource);
-            if (preserveBoardState) minionSource.NumAttacksThisTurn = attacks;
+            var campaignEnrage = minionTarget.OngoingEffect as EnrageEffect;
+            if (campaignEnrage?.IsCampaignSelf == true)
+            {
+                EnrageEffect.RemoveCopiedAttack(minionTarget, minionSource);
+                minionSource.IsEnraged = false;
+            }
+            else campaignEnrage = null;
+            if (preserveBoardState || campaignCopy) minionSource.NumAttacksThisTurn = attacks;
             DeathContextRules.CopyShield(minionTarget, minionSource);
 
 			//Trigger trigger = minionTarget.ActivatedTrigger;
@@ -107,12 +116,16 @@ namespace SabberStoneCore.Tasks.SimpleTasks
 			if (minionTarget.AppliedEnchantments != null)
 				foreach (Enchantment e in minionTarget.AppliedEnchantments)
 				{
-					if (DormantRules.IsHelper(e) || preserveBoardState && Generic.AuraAttachment(e.Creator?.OngoingEffect, e.Card)) continue;
-					Enchantment instance = Enchantment.CopyAttachment(in controller, preserveBoardState ? e.Creator : minionSource, minionSource, e);
-					if (preserveBoardState ? e.NativeTags.ContainsKey(GameTag.TAG_SCRIPT_DATA_NUM_1) : e[GameTag.TAG_SCRIPT_DATA_NUM_1] > 0)
+					if (DormantRules.IsHelper(e) || campaignEnrage?.EnchantmentCard == e.Card ||
+                        campaignCopy && e.Card.Id == "EX1_334e" ||
+                        (preserveBoardState || campaignCopy) && Generic.AuraAttachment(e.Creator?.OngoingEffect, e.Card)) continue;
+                    var attachmentController = campaignCopy ? e.Controller : controller;
+                    var attachmentCreator = preserveBoardState || campaignCopy ? e.Creator : minionSource;
+					Enchantment instance = Enchantment.CopyAttachment(attachmentController, attachmentCreator, minionSource, e);
+					if (preserveBoardState || campaignCopy ? e.NativeTags.ContainsKey(GameTag.TAG_SCRIPT_DATA_NUM_1) : e[GameTag.TAG_SCRIPT_DATA_NUM_1] > 0)
 					{
 						instance[GameTag.TAG_SCRIPT_DATA_NUM_1] = e[GameTag.TAG_SCRIPT_DATA_NUM_1];
-						if (preserveBoardState ? e.NativeTags.ContainsKey(GameTag.TAG_SCRIPT_DATA_NUM_2) : e[GameTag.TAG_SCRIPT_DATA_NUM_2] > 0)
+						if (preserveBoardState || campaignCopy ? e.NativeTags.ContainsKey(GameTag.TAG_SCRIPT_DATA_NUM_2) : e[GameTag.TAG_SCRIPT_DATA_NUM_2] > 0)
 							instance[GameTag.TAG_SCRIPT_DATA_NUM_2] = e[GameTag.TAG_SCRIPT_DATA_NUM_2];
 					}
 					instance.CapturedCard = e.CapturedCard;
@@ -120,8 +133,13 @@ namespace SabberStoneCore.Tasks.SimpleTasks
 					if (e.Card.Id == "TIME_024e2") instance.Power.Trigger.Activate(instance);
 					// Copied stats are already realized; Soulrest still needs its death/zone triggers.
 					if (e.Card.Id == "DINO_417e") instance.Power.Trigger.Activate(instance);
+                    if (campaignCopy && instance.ActivatedTrigger == null)
+                        e.ActivatedTrigger?.Activate(instance, cloning: true);
 					if (e.IsOneTurnActive)
-						game.OneTurnEffectEnchantments.Add(instance);
+                    {
+                        if (campaignCopy) instance.ExpireAtEndOfTurn();
+                        else game.OneTurnEffectEnchantments.Add(instance);
+                    }
 				}
 			PayloadRules.CopyState(minionTarget, minionSource);
 			OldGodRules.CopyState(minionTarget, minionSource);
@@ -136,8 +154,11 @@ namespace SabberStoneCore.Tasks.SimpleTasks
                 DarkGifts.CopyKeywords(minionTarget, minionSource);
                 BonusEffects.CopyState(minionTarget, minionSource);
                 // The new form's aura will realize its own Enrage from copied damage.
-                if (minionTarget.OngoingEffect is EnrageEffect enrage && enrage.Type == AuraType.SELF && minionTarget.Damage > 0)
+                if (minionTarget.OngoingEffect is EnrageEffect enrage && enrage.Type == AuraType.SELF && !enrage.IsCampaignSelf && minionTarget.Damage > 0)
                     foreach (var effect in enrage.EnchantmentCard.Power.Enchant.Effects) effect.RemoveFrom(minionSource);
+            }
+            if (preserveBoardState || campaignCopy)
+            {
                 game.OneTurnEffects.RemoveAll(effect => effect.entityId == minionSource.Id);
                 foreach (var effect in game.OneTurnEffects.ToArray())
                     if (effect.entityId == minionTarget.Id) game.OneTurnEffects.Add((minionSource.Id, effect.effect));
@@ -173,7 +194,7 @@ namespace SabberStoneCore.Tasks.SimpleTasks
 			//		oneTurnEffects.Add((.Id, effect));
 			//}
 
-			if (minionTarget.HasCharge)
+			if (campaignCopy ? minionSource.HasCharge : minionTarget.HasCharge)
 				minionSource.IsExhausted = false;
 			else if (minionTarget.IsRush)
 			{

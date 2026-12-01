@@ -46,10 +46,14 @@
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="resources\Data\CampaignEras.xml" LogicalName="SabberStoneCore.Resources.CampaignEras.xml" />
+    <EmbeddedResource Condition="'$(CampaignPreview)' == 'true'" Include="..\..\data\campaign\classic-2014-content.xml" LogicalName="SabberStoneCore.Resources.CampaignPreviewContent.xml" />
+    <EmbeddedResource Condition="'$(CampaignPreview)' == 'true'" Include="..\..\data\campaign\classic-2014-rules.xml" LogicalName="SabberStoneCore.Resources.CampaignRules.classic-2014-local.xml" />
+    <EmbeddedResource Include="..\..\data\campaign\*-stats.xml" LogicalName="SabberStoneCore.Resources.CampaignStats.%(Filename)%(Extension)" />
     <EmbeddedResource Include="resources\Data\OfflinePoolCatalog.xml" LogicalName="SabberStoneCore.Resources.OfflinePoolCatalog.xml" Condition="Exists('resources\Data\OfflinePoolCatalog.xml')" />
     <EmbeddedResource Include="resources\Data\LegacyGenerationV1.xml" LogicalName="SabberStoneCore.Resources.LegacyGenerationV1.xml" Condition="Exists('resources\Data\LegacyGenerationV1.xml')" />
     <!-- CardDefs.xml and ClientOverlay.xml stay private inputs of tools/gen_card_facts.py; never embed them. -->
-    <EngineFacts Include="..\..\facts\*.json" Exclude="..\..\facts\*.*.json" />
+    <EngineFacts Include="..\..\facts\*.json" Exclude="..\..\facts\*.*.json;..\..\facts\classic-2014.json" />
+    <EngineFacts Condition="'$(CampaignPreview)' == 'true'" Include="..\..\facts\classic-2014.json" />
     <EmbeddedResource Include="@(EngineFacts)" LogicalName="SabberStoneCore.Resources.Facts.%(Filename)%(Extension)" />
     <InternalsVisibleTo Include="EngineProof" />
     <InternalsVisibleTo Include="HsSim" />

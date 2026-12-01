@@ -130,6 +130,7 @@ internal static partial class ClientBridge
 
     private static void AdventureEndScreenShown(EndGameScreen __instance)
     {
+        if (OwnsCampaignMatch) { CampaignEndScreenShown(__instance); return; }
         var session = adventure;
         if (session == null || session.Match.Game?.State != EngineState.COMPLETE || __instance?.m_hitbox == null
             || session.EndScreen == __instance) return;
@@ -141,6 +142,7 @@ internal static partial class ClientBridge
 
     private static bool AdventureContinue(EndGameScreen __instance)
     {
+        if (OwnsCampaignMatch) return CampaignContinue(__instance);
         if (adventure == null) return true;
         if (adventure.EndScreen != __instance || adventure.Match.Game?.State != EngineState.COMPLETE) return false;
         ObserveAdventure(true);

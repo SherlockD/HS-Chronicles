@@ -21,6 +21,7 @@ using SabberStoneCore.Model;
 using SabberStoneCore.Tasks.SimpleTasks;
 using SabberStoneCore.Model.Entities;
 using SabberStoneCore.Model.Zones;
+using SabberStoneCore.Triggers;
 
 namespace SabberStoneCore.Tasks
 {
@@ -331,6 +332,14 @@ namespace SabberStoneCore.Tasks
 			secretList.Add(new MoveToGraveYard(EntityType.SOURCE));
 			return StateTaskList.Chain(secretList.ToArray());
 		}
+
+		internal static ISimpleTask CounterSpellSecret => Secret(
+			new SetGameTagTask(GameTag.CANT_PLAY, 1, EntityType.TARGET),
+			new FuncNumberTask((IPlayable secret) =>
+			{
+				Trigger.InvalidateAll(secret.Game);
+				return 0;
+			}));
 
 		public static ISimpleTask SummonRandomMinionNumberTag(GameTag tag)
 		{

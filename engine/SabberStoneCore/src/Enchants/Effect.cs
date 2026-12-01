@@ -19,7 +19,9 @@ namespace SabberStoneCore.Enchants
 {
 	public enum EffectOperator
 	{
-		ADD, SUB, MUL, SET
+		ADD, SUB, MUL, SET,
+        // Cost aura only. Its reduction has a floor of one against the printed cost.
+        SUB_FROM_PRINTED_COST_TO_ONE
 	}
 
 	/// <summary>

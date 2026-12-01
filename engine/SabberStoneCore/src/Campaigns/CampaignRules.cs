@@ -32,6 +32,7 @@ namespace SabberStoneCore.Campaigns
         public string EraId { get; }
         public string RulesId { get; }
         public int DeckSize { get; }
+        public int PackPrice => PackGold;
         public IReadOnlyDictionary<string, int> Starter { get; }
         public IReadOnlyList<string> HeroIds { get; }
         public IReadOnlyList<string> OpponentIds { get; }
@@ -54,7 +55,7 @@ namespace SabberStoneCore.Campaigns
             {
                 string id = Required(row, "id");
                 var card = Cards.FromId(id);
-                if (card?.Type != CardType.HERO || !Enum.IsDefined(typeof(CardClass), card.Class) ||
+                if (!Cards.IsStartingHero(card) || !Enum.IsDefined(typeof(CardClass), card.Class) ||
                     card.Class == CardClass.NEUTRAL || (int)card.Class == 0 || !_heroes.TryAdd(id, card))
                     throw Invalid("Invalid or repeated hero " + id);
             }
@@ -112,6 +113,30 @@ namespace SabberStoneCore.Campaigns
             OpponentIds = Array.AsReadOnly(_opponents.Keys.ToArray());
         }
 
+        private static string ResourceName(CampaignEra era) => "SabberStoneCore.Resources.CampaignRules." + era.Content.RulesId + ".xml";
+
+        public static bool IsInstalled(CampaignEra era) => era?.Content != null &&
+            CampaignCardCatalog.IsInstalled(era.Content.CardPoolId) &&
+            typeof(CampaignRules).Assembly.GetManifestResourceInfo(ResourceName(era)) != null;
+
+        public static CampaignRules Load(CampaignEra era, Func<string, CardType, int> resolveClientId)
+        {
+            if (!IsInstalled(era)) throw Invalid("Campaign rules are unavailable for " + era?.Id);
+            using var stream = typeof(CampaignRules).Assembly.GetManifestResourceStream(ResourceName(era));
+            return Read(era, CampaignCardCatalog.Load(era.Content.CardPoolId, resolveClientId), stream);
+        }
+
+        public bool TryGetCraftCost(string id, out int cost)
+        {
+            if (id != null && _craft.TryGetValue(id, out var price))
+            {
+                cost = price.Cost;
+                return true;
+            }
+            cost = 0;
+            return false;
+        }
+
         public static CampaignRules Read(CampaignEra era, CampaignCardCatalog cards, Stream stream)
         {
             if (era == null) throw new ArgumentNullException(nameof(era));
@@ -124,11 +149,11 @@ namespace SabberStoneCore.Campaigns
                 return new CampaignRules(era, cards, XDocument.Load(reader).Root);
         }
 
-        internal (string HeroId, IReadOnlyDictionary<string, int> Cards) FindDeck(IReadOnlyDictionary<string, int> collection)
+        internal (string HeroId, IReadOnlyDictionary<string, int> Cards) FindDeck(IReadOnlyDictionary<string, int> collection, string heroId = null)
         {
-            foreach (string heroId in HeroIds)
+            foreach (string id in heroId == null ? HeroIds : new[] { heroId })
             {
-                var hero = _heroes[heroId];
+                var hero = Hero(id);
                 var deck = new Dictionary<string, int>(StringComparer.Ordinal);
                 int remaining = DeckSize;
                 foreach (var row in collection)
@@ -139,7 +164,7 @@ namespace SabberStoneCore.Campaigns
                     deck.Add(card.Id, copies);
                     remaining -= copies;
                     if (remaining == 0)
-                        return (heroId, new ReadOnlyDictionary<string, int>(deck));
+                        return (id, new ReadOnlyDictionary<string, int>(deck));
                 }
             }
             return (null, null);
@@ -153,7 +178,7 @@ namespace SabberStoneCore.Campaigns
         internal CraftPrice Price(string id) => id != null && _craft.TryGetValue(id, out var price)
             ? price : throw new InvalidOperationException("Crafting is unavailable for " + id);
 
-        internal List<Card> ResolveDeck(string heroId, IReadOnlyDictionary<string, int> rows)
+        internal List<Card> ResolveDeck(string heroId, IReadOnlyDictionary<string, int> rows, bool requireComplete = true)
         {
             if (rows == null) throw new ArgumentNullException(nameof(rows));
             Card hero = Hero(heroId);
@@ -166,7 +191,7 @@ namespace SabberStoneCore.Campaigns
                     throw new InvalidOperationException("Card or copy count is illegal for this deck: " + row.Key);
                 for (int copy = 0; copy < row.Value; copy++) deck.Add(card);
             }
-            if (deck.Count != DeckSize) throw new InvalidOperationException("The deck must have exactly " + DeckSize + " cards.");
+            if (requireComplete && deck.Count != DeckSize) throw new InvalidOperationException("The deck must have exactly " + DeckSize + " cards.");
             return deck;
         }
 

@@ -1,6 +1,24 @@
-# Working in the SoloStone repository
+# Working in the HS-Chronicles repository
 
 For people and coding agents alike. Be direct and brief.
+
+## Project scope and communication
+
+- HS-Chronicles is an offline single-player mod for the player's installed Hearthstone client.
+  Develop the plugin, campaign rules, local progression and supporting tools around that client.
+  The installed client supplies the original game assets.
+- In user-facing card explanations, use the Russian (`ruRU`) card name followed by the exact card ID
+  in parentheses. Put only the ID in parentheses, as in `Огненный шар (CS2_029)`. If the selected
+  snapshot has no Russian name for an archival entry, use its ID and report the localization gap.
+
+## Campaign card sets
+
+- Use `hs-campaign-card-set` for catalog preparation, historical verification and integration. For a full collection,
+  reconcile the expected playable IDs against the verified IDs before calling the card work complete. Continue with
+  each remaining group while its data and checks are available. A client-side blocker only holds the checks that need it.
+- Report card coverage, the campaign lifecycle in HsSim, native packet checks and live client acceptance by their actual
+  results. Activate an era in the release build and push it to `main` once the requested verification is complete,
+  including the required live client checks. A local preview can be staged for acceptance.
 
 ## Build and test
 
@@ -43,3 +61,7 @@ For people and coding agents alike. Be direct and brief.
 
 `engine/` (rules, modified SabberStone, AGPL), `plugin/` (runs inside the game), `installer/` (launcher and setup),
 `facts/` and `data/` (card facts, opponents, pools, shop, packs, progression), `tests/` and `sim/` (the public suites).
+
+Keep temporary agent specs, plans and task breakdowns in the configured external workflow directory. Use YAML
+frontmatter with `status`, `created`, `project`, `type` and `summary`. Update `status` as work progresses and preserve `created`.
+Keep these working documents out of project commits. Leave existing documents in place.

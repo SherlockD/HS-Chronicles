@@ -22,10 +22,11 @@ namespace SabberStoneCore.Tasks.SimpleTasks
 		private readonly bool _op;
 
 		public WeaponTask(string cardId = null, bool opponent = false)
-		{
-			if (cardId != null)
-				_card = Cards.FromId(cardId);
+			: this(cardId == null ? null : Cards.FromId(cardId), opponent) { }
 
+		internal WeaponTask(Card card, bool opponent = false)
+		{
+			_card = card;
 			_op = opponent;
 		}
 

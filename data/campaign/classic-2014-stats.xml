@@ -1,0 +1,496 @@
+<?xml version="1.0" encoding="utf-8"?>
+<CampaignStats schemaVersion="1" catalog="classic-2014" sourceBuild="1.0.0.5834">
+  <Card id="CS1_042" type="MINION" cost="1" attack="1" health="2" />
+  <Card id="CS1_069" type="MINION" cost="5" attack="3" health="6" />
+  <Card id="CS1_112" type="SPELL" cost="5" />
+  <Card id="CS1_113" type="SPELL" cost="10" />
+  <Card id="CS1_129" type="SPELL" cost="1" />
+  <Card id="CS1_130" type="SPELL" cost="1" />
+  <Card id="CS1h_001" type="HERO_POWER" cost="2" />
+  <Card id="CS2_003" type="SPELL" cost="1" />
+  <Card id="CS2_004" type="SPELL" cost="1" />
+  <Card id="CS2_005" type="SPELL" cost="1" />
+  <Card id="CS2_007" type="SPELL" cost="3" />
+  <Card id="CS2_008" type="SPELL" cost="0" />
+  <Card id="CS2_009" type="SPELL" cost="2" />
+  <Card id="CS2_011" type="SPELL" cost="3" />
+  <Card id="CS2_012" type="SPELL" cost="4" />
+  <Card id="CS2_013" type="SPELL" cost="2" />
+  <Card id="CS2_013t" type="SPELL" cost="0" />
+  <Card id="CS2_017" type="HERO_POWER" cost="2" />
+  <Card id="CS2_022" type="SPELL" cost="4" />
+  <Card id="CS2_023" type="SPELL" cost="3" />
+  <Card id="CS2_024" type="SPELL" cost="2" />
+  <Card id="CS2_025" type="SPELL" cost="2" />
+  <Card id="CS2_026" type="SPELL" cost="3" />
+  <Card id="CS2_027" type="SPELL" cost="1" />
+  <Card id="CS2_028" type="SPELL" cost="6" />
+  <Card id="CS2_029" type="SPELL" cost="4" />
+  <Card id="CS2_031" type="SPELL" cost="1" />
+  <Card id="CS2_032" type="SPELL" cost="7" />
+  <Card id="CS2_033" type="MINION" cost="4" attack="3" health="6" />
+  <Card id="CS2_034" type="HERO_POWER" cost="2" />
+  <Card id="CS2_037" type="SPELL" cost="1" />
+  <Card id="CS2_038" type="SPELL" cost="2" />
+  <Card id="CS2_039" type="SPELL" cost="2" />
+  <Card id="CS2_041" type="SPELL" cost="0" />
+  <Card id="CS2_042" type="MINION" cost="6" attack="6" health="5" />
+  <Card id="CS2_045" type="SPELL" cost="1" />
+  <Card id="CS2_046" type="SPELL" cost="5" />
+  <Card id="CS2_049" type="HERO_POWER" cost="2" />
+  <Card id="CS2_050" type="MINION" cost="1" attack="1" health="1" />
+  <Card id="CS2_051" type="MINION" cost="1" attack="0" health="2" />
+  <Card id="CS2_052" type="MINION" cost="1" attack="0" health="2" />
+  <Card id="CS2_053" type="SPELL" cost="3" />
+  <Card id="CS2_056" type="HERO_POWER" cost="2" />
+  <Card id="CS2_057" type="SPELL" cost="3" />
+  <Card id="CS2_059" type="MINION" cost="1" attack="0" health="1" />
+  <Card id="CS2_061" type="SPELL" cost="3" />
+  <Card id="CS2_062" type="SPELL" cost="4" />
+  <Card id="CS2_063" type="SPELL" cost="1" />
+  <Card id="CS2_064" type="MINION" cost="6" attack="6" health="6" />
+  <Card id="CS2_065" type="MINION" cost="1" attack="1" health="3" />
+  <Card id="CS2_072" type="SPELL" cost="0" />
+  <Card id="CS2_073" type="SPELL" cost="1" />
+  <Card id="CS2_074" type="SPELL" cost="1" />
+  <Card id="CS2_075" type="SPELL" cost="1" />
+  <Card id="CS2_076" type="SPELL" cost="5" />
+  <Card id="CS2_077" type="SPELL" cost="7" />
+  <Card id="CS2_080" type="WEAPON" cost="5" attack="3" durability="4" />
+  <Card id="CS2_082" type="WEAPON" cost="1" attack="1" durability="2" />
+  <Card id="CS2_083b" type="HERO_POWER" cost="2" />
+  <Card id="CS2_084" type="SPELL" cost="0" />
+  <Card id="CS2_087" type="SPELL" cost="1" />
+  <Card id="CS2_088" type="MINION" cost="7" attack="5" health="6" />
+  <Card id="CS2_089" type="SPELL" cost="2" />
+  <Card id="CS2_091" type="WEAPON" cost="1" attack="1" durability="4" />
+  <Card id="CS2_092" type="SPELL" cost="4" />
+  <Card id="CS2_093" type="SPELL" cost="4" />
+  <Card id="CS2_094" type="SPELL" cost="4" />
+  <Card id="CS2_097" type="WEAPON" cost="4" attack="4" durability="2" />
+  <Card id="CS2_101" type="HERO_POWER" cost="2" />
+  <Card id="CS2_101t" type="MINION" cost="1" attack="1" health="1" />
+  <Card id="CS2_102" type="HERO_POWER" cost="2" />
+  <Card id="CS2_103" type="SPELL" cost="3" />
+  <Card id="CS2_104" type="SPELL" cost="2" />
+  <Card id="CS2_105" type="SPELL" cost="2" />
+  <Card id="CS2_106" type="WEAPON" cost="2" attack="3" durability="2" />
+  <Card id="CS2_108" type="SPELL" cost="1" />
+  <Card id="CS2_112" type="WEAPON" cost="5" attack="5" durability="2" />
+  <Card id="CS2_114" type="SPELL" cost="2" />
+  <Card id="CS2_117" type="MINION" cost="3" attack="3" health="3" />
+  <Card id="CS2_118" type="MINION" cost="3" attack="5" health="1" />
+  <Card id="CS2_119" type="MINION" cost="4" attack="2" health="7" />
+  <Card id="CS2_120" type="MINION" cost="2" attack="2" health="3" />
+  <Card id="CS2_121" type="MINION" cost="2" attack="2" health="2" />
+  <Card id="CS2_122" type="MINION" cost="3" attack="2" health="2" />
+  <Card id="CS2_124" type="MINION" cost="3" attack="3" health="1" />
+  <Card id="CS2_125" type="MINION" cost="3" attack="3" health="3" />
+  <Card id="CS2_127" type="MINION" cost="3" attack="1" health="4" />
+  <Card id="CS2_131" type="MINION" cost="4" attack="2" health="5" />
+  <Card id="CS2_141" type="MINION" cost="3" attack="2" health="2" />
+  <Card id="CS2_142" type="MINION" cost="2" attack="2" health="2" />
+  <Card id="CS2_146" type="MINION" cost="1" attack="2" health="1" />
+  <Card id="CS2_147" type="MINION" cost="4" attack="2" health="4" />
+  <Card id="CS2_150" type="MINION" cost="5" attack="4" health="2" />
+  <Card id="CS2_151" type="MINION" cost="5" attack="4" health="4" />
+  <Card id="CS2_152" type="MINION" cost="1" attack="2" health="2" />
+  <Card id="CS2_155" type="MINION" cost="6" attack="4" health="7" />
+  <Card id="CS2_161" type="MINION" cost="7" attack="7" health="5" />
+  <Card id="CS2_162" type="MINION" cost="6" attack="6" health="5" />
+  <Card id="CS2_168" type="MINION" cost="1" attack="2" health="1" />
+  <Card id="CS2_169" type="MINION" cost="1" attack="1" health="1" />
+  <Card id="CS2_171" type="MINION" cost="1" attack="1" health="1" />
+  <Card id="CS2_172" type="MINION" cost="2" attack="3" health="2" />
+  <Card id="CS2_173" type="MINION" cost="2" attack="2" health="1" />
+  <Card id="CS2_179" type="MINION" cost="4" attack="3" health="5" />
+  <Card id="CS2_181" type="MINION" cost="3" attack="4" health="7" />
+  <Card id="CS2_182" type="MINION" cost="4" attack="4" health="5" />
+  <Card id="CS2_186" type="MINION" cost="7" attack="7" health="7" />
+  <Card id="CS2_187" type="MINION" cost="5" attack="5" health="4" />
+  <Card id="CS2_188" type="MINION" cost="1" attack="2" health="1" />
+  <Card id="CS2_189" type="MINION" cost="1" attack="1" health="1" />
+  <Card id="CS2_196" type="MINION" cost="3" attack="2" health="3" />
+  <Card id="CS2_197" type="MINION" cost="4" attack="4" health="4" />
+  <Card id="CS2_200" type="MINION" cost="6" attack="6" health="7" />
+  <Card id="CS2_201" type="MINION" cost="7" attack="9" health="5" />
+  <Card id="CS2_203" type="MINION" cost="2" attack="2" health="1" />
+  <Card id="CS2_213" type="MINION" cost="6" attack="5" health="2" />
+  <Card id="CS2_221" type="MINION" cost="5" attack="4" health="6" />
+  <Card id="CS2_222" type="MINION" cost="7" attack="6" health="6" />
+  <Card id="CS2_226" type="MINION" cost="5" attack="4" health="4" />
+  <Card id="CS2_227" type="MINION" cost="5" attack="7" health="6" />
+  <Card id="CS2_231" type="MINION" cost="0" attack="1" health="1" />
+  <Card id="CS2_232" type="MINION" cost="8" attack="8" health="8" />
+  <Card id="CS2_233" type="SPELL" cost="2" />
+  <Card id="CS2_234" type="SPELL" cost="2" />
+  <Card id="CS2_235" type="MINION" cost="1" attack="1" health="3" />
+  <Card id="CS2_236" type="SPELL" cost="2" />
+  <Card id="CS2_237" type="MINION" cost="2" attack="2" health="1" />
+  <Card id="CS2_boar" type="MINION" cost="1" attack="1" health="1" />
+  <Card id="CS2_mirror" type="MINION" cost="0" attack="0" health="2" />
+  <Card id="CS2_tk1" type="MINION" cost="0" attack="1" health="1" />
+  <Card id="DREAM_01" type="MINION" cost="3" attack="3" health="5" />
+  <Card id="DREAM_02" type="SPELL" cost="2" />
+  <Card id="DREAM_03" type="MINION" cost="4" attack="7" health="6" />
+  <Card id="DREAM_04" type="SPELL" cost="0" />
+  <Card id="DREAM_05" type="SPELL" cost="0" />
+  <Card id="DS1_055" type="MINION" cost="5" attack="4" health="5" />
+  <Card id="DS1_070" type="MINION" cost="4" attack="4" health="3" />
+  <Card id="DS1_175" type="MINION" cost="1" attack="1" health="1" />
+  <Card id="DS1_178" type="MINION" cost="5" attack="2" health="5" />
+  <Card id="DS1_183" type="SPELL" cost="4" />
+  <Card id="DS1_184" type="SPELL" cost="1" />
+  <Card id="DS1_185" type="SPELL" cost="1" />
+  <Card id="DS1_188" type="WEAPON" cost="7" attack="5" durability="2" />
+  <Card id="DS1_233" type="SPELL" cost="2" />
+  <Card id="DS1h_292" type="HERO_POWER" cost="2" />
+  <Card id="EX1_001" type="MINION" cost="1" attack="1" health="2" />
+  <Card id="EX1_002" type="MINION" cost="6" attack="4" health="5" />
+  <Card id="EX1_004" type="MINION" cost="1" attack="2" health="1" />
+  <Card id="EX1_005" type="MINION" cost="3" attack="4" health="2" />
+  <Card id="EX1_006" type="MINION" cost="3" attack="0" health="3" />
+  <Card id="EX1_007" type="MINION" cost="3" attack="1" health="3" />
+  <Card id="EX1_008" type="MINION" cost="1" attack="1" health="1" />
+  <Card id="EX1_009" type="MINION" cost="1" attack="1" health="1" />
+  <Card id="EX1_010" type="MINION" cost="1" attack="2" health="1" />
+  <Card id="EX1_011" type="MINION" cost="1" attack="2" health="1" />
+  <Card id="EX1_012" type="MINION" cost="2" attack="1" health="1" />
+  <Card id="EX1_014" type="MINION" cost="3" attack="5" health="5" />
+  <Card id="EX1_014t" type="SPELL" cost="1" />
+  <Card id="EX1_015" type="MINION" cost="2" attack="1" health="1" />
+  <Card id="EX1_016" type="MINION" cost="6" attack="5" health="5" />
+  <Card id="EX1_016t" type="MINION" cost="3" attack="3" health="3" />
+  <Card id="EX1_017" type="MINION" cost="3" attack="4" health="2" />
+  <Card id="EX1_019" type="MINION" cost="3" attack="3" health="2" />
+  <Card id="EX1_020" type="MINION" cost="3" attack="3" health="1" />
+  <Card id="EX1_021" type="MINION" cost="3" attack="2" health="3" />
+  <Card id="EX1_023" type="MINION" cost="4" attack="3" health="3" />
+  <Card id="EX1_025" type="MINION" cost="4" attack="2" health="4" />
+  <Card id="EX1_025t" type="MINION" cost="1" attack="2" health="1" />
+  <Card id="EX1_028" type="MINION" cost="5" attack="5" health="5" />
+  <Card id="EX1_029" type="MINION" cost="1" attack="2" health="1" />
+  <Card id="EX1_032" type="MINION" cost="6" attack="4" health="5" />
+  <Card id="EX1_033" type="MINION" cost="6" attack="4" health="5" />
+  <Card id="EX1_043" type="MINION" cost="4" attack="4" health="1" />
+  <Card id="EX1_044" type="MINION" cost="3" attack="2" health="2" />
+  <Card id="EX1_045" type="MINION" cost="2" attack="4" health="5" />
+  <Card id="EX1_046" type="MINION" cost="4" attack="4" health="4" />
+  <Card id="EX1_048" type="MINION" cost="4" attack="4" health="3" />
+  <Card id="EX1_049" type="MINION" cost="2" attack="3" health="2" />
+  <Card id="EX1_050" type="MINION" cost="3" attack="2" health="2" />
+  <Card id="EX1_055" type="MINION" cost="2" attack="1" health="3" />
+  <Card id="EX1_057" type="MINION" cost="4" attack="5" health="4" />
+  <Card id="EX1_058" type="MINION" cost="2" attack="2" health="3" />
+  <Card id="EX1_059" type="MINION" cost="2" attack="2" health="2" />
+  <Card id="EX1_062" type="MINION" cost="4" attack="2" health="4" />
+  <Card id="EX1_066" type="MINION" cost="2" attack="3" health="2" />
+  <Card id="EX1_067" type="MINION" cost="6" attack="4" health="2" />
+  <Card id="EX1_076" type="MINION" cost="2" attack="2" health="2" />
+  <Card id="EX1_080" type="MINION" cost="1" attack="1" health="2" />
+  <Card id="EX1_082" type="MINION" cost="2" attack="3" health="2" />
+  <Card id="EX1_083" type="MINION" cost="3" attack="3" health="3" />
+  <Card id="EX1_084" type="MINION" cost="3" attack="2" health="3" />
+  <Card id="EX1_085" type="MINION" cost="3" attack="3" health="3" />
+  <Card id="EX1_089" type="MINION" cost="3" attack="4" health="2" />
+  <Card id="EX1_091" type="MINION" cost="6" attack="4" health="5" />
+  <Card id="EX1_093" type="MINION" cost="4" attack="2" health="3" />
+  <Card id="EX1_095" type="MINION" cost="5" attack="4" health="4" />
+  <Card id="EX1_096" type="MINION" cost="2" attack="2" health="1" />
+  <Card id="EX1_097" type="MINION" cost="5" attack="4" health="4" />
+  <Card id="EX1_100" type="MINION" cost="2" attack="0" health="4" />
+  <Card id="EX1_102" type="MINION" cost="3" attack="1" health="4" />
+  <Card id="EX1_103" type="MINION" cost="3" attack="2" health="3" />
+  <Card id="EX1_105" type="MINION" cost="12" attack="8" health="8" />
+  <Card id="EX1_110" type="MINION" cost="6" attack="4" health="5" />
+  <Card id="EX1_110t" type="MINION" cost="4" attack="4" health="5" />
+  <Card id="EX1_112" type="MINION" cost="6" attack="6" health="6" />
+  <Card id="EX1_116" type="MINION" cost="4" attack="6" health="2" />
+  <Card id="EX1_116t" type="MINION" cost="1" attack="1" health="1" />
+  <Card id="EX1_124" type="SPELL" cost="2" />
+  <Card id="EX1_126" type="SPELL" cost="2" />
+  <Card id="EX1_128" type="SPELL" cost="1" />
+  <Card id="EX1_129" type="SPELL" cost="3" />
+  <Card id="EX1_130" type="SPELL" cost="1" />
+  <Card id="EX1_130a" type="MINION" cost="1" attack="2" health="1" />
+  <Card id="EX1_131" type="MINION" cost="2" attack="2" health="2" />
+  <Card id="EX1_131t" type="MINION" cost="1" attack="2" health="1" />
+  <Card id="EX1_132" type="SPELL" cost="1" />
+  <Card id="EX1_133" type="WEAPON" cost="3" attack="2" durability="2" />
+  <Card id="EX1_134" type="MINION" cost="3" attack="3" health="3" />
+  <Card id="EX1_136" type="SPELL" cost="1" />
+  <Card id="EX1_137" type="SPELL" cost="3" />
+  <Card id="EX1_144" type="SPELL" cost="0" />
+  <Card id="EX1_145" type="SPELL" cost="0" />
+  <Card id="EX1_154" type="SPELL" cost="2" />
+  <Card id="EX1_154a" type="SPELL" cost="0" />
+  <Card id="EX1_154b" type="SPELL" cost="0" />
+  <Card id="EX1_155" type="SPELL" cost="3" />
+  <Card id="EX1_155a" type="SPELL" cost="0" />
+  <Card id="EX1_155b" type="SPELL" cost="0" />
+  <Card id="EX1_158" type="SPELL" cost="4" />
+  <Card id="EX1_158t" type="MINION" cost="1" attack="2" health="2" />
+  <Card id="EX1_160" type="SPELL" cost="2" />
+  <Card id="EX1_160a" type="SPELL" cost="0" />
+  <Card id="EX1_160b" type="SPELL" cost="0" />
+  <Card id="EX1_160t" type="MINION" cost="2" attack="3" health="2" />
+  <Card id="EX1_161" type="SPELL" cost="1" />
+  <Card id="EX1_162" type="MINION" cost="2" attack="2" health="2" />
+  <Card id="EX1_164" type="SPELL" cost="5" />
+  <Card id="EX1_164a" type="SPELL" cost="0" />
+  <Card id="EX1_164b" type="SPELL" cost="0" />
+  <Card id="EX1_165" type="MINION" cost="5" attack="4" health="4" />
+  <Card id="EX1_165a" type="SPELL" cost="0" />
+  <Card id="EX1_165b" type="SPELL" cost="0" />
+  <Card id="EX1_165t1" type="MINION" cost="5" attack="4" health="4" />
+  <Card id="EX1_165t2" type="MINION" cost="5" attack="4" health="6" />
+  <Card id="EX1_166" type="MINION" cost="4" attack="2" health="4" />
+  <Card id="EX1_166a" type="SPELL" cost="0" />
+  <Card id="EX1_166b" type="SPELL" cost="0" />
+  <Card id="EX1_169" type="SPELL" cost="0" />
+  <Card id="EX1_170" type="MINION" cost="3" attack="2" health="3" />
+  <Card id="EX1_173" type="SPELL" cost="6" />
+  <Card id="EX1_178" type="MINION" cost="7" attack="5" health="5" />
+  <Card id="EX1_178a" type="SPELL" cost="0" />
+  <Card id="EX1_178b" type="SPELL" cost="0" />
+  <Card id="EX1_238" type="SPELL" cost="1" />
+  <Card id="EX1_241" type="SPELL" cost="3" />
+  <Card id="EX1_243" type="MINION" cost="1" attack="3" health="1" />
+  <Card id="EX1_244" type="SPELL" cost="0" />
+  <Card id="EX1_245" type="SPELL" cost="1" />
+  <Card id="EX1_246" type="SPELL" cost="3" />
+  <Card id="EX1_247" type="WEAPON" cost="2" attack="2" durability="3" />
+  <Card id="EX1_248" type="SPELL" cost="3" />
+  <Card id="EX1_249" type="MINION" cost="7" attack="7" health="5" />
+  <Card id="EX1_250" type="MINION" cost="5" attack="7" health="8" />
+  <Card id="EX1_251" type="SPELL" cost="1" />
+  <Card id="EX1_258" type="MINION" cost="3" attack="2" health="4" />
+  <Card id="EX1_259" type="SPELL" cost="3" />
+  <Card id="EX1_274" type="MINION" cost="4" attack="3" health="3" />
+  <Card id="EX1_275" type="SPELL" cost="4" />
+  <Card id="EX1_277" type="SPELL" cost="1" />
+  <Card id="EX1_278" type="SPELL" cost="2" />
+  <Card id="EX1_279" type="SPELL" cost="10" />
+  <Card id="EX1_283" type="MINION" cost="6" attack="5" health="5" />
+  <Card id="EX1_284" type="MINION" cost="5" attack="4" health="4" />
+  <Card id="EX1_287" type="SPELL" cost="3" />
+  <Card id="EX1_289" type="SPELL" cost="3" />
+  <Card id="EX1_294" type="SPELL" cost="3" />
+  <Card id="EX1_295" type="SPELL" cost="3" />
+  <Card id="EX1_298" type="MINION" cost="8" attack="8" health="8" />
+  <Card id="EX1_301" type="MINION" cost="3" attack="3" health="5" />
+  <Card id="EX1_302" type="SPELL" cost="1" />
+  <Card id="EX1_303" type="SPELL" cost="4" />
+  <Card id="EX1_304" type="MINION" cost="3" attack="3" health="3" />
+  <Card id="EX1_306" type="MINION" cost="2" attack="4" health="3" />
+  <Card id="EX1_308" type="SPELL" cost="0" />
+  <Card id="EX1_309" type="SPELL" cost="6" />
+  <Card id="EX1_310" type="MINION" cost="5" attack="5" health="7" />
+  <Card id="EX1_312" type="SPELL" cost="8" />
+  <Card id="EX1_313" type="MINION" cost="4" attack="5" health="6" />
+  <Card id="EX1_315" type="MINION" cost="4" attack="0" health="4" />
+  <Card id="EX1_316" type="SPELL" cost="1" />
+  <Card id="EX1_317" type="SPELL" cost="3" />
+  <Card id="EX1_317t" type="MINION" cost="1" attack="1" health="1" />
+  <Card id="EX1_319" type="MINION" cost="1" attack="3" health="2" />
+  <Card id="EX1_320" type="SPELL" cost="5" />
+  <Card id="EX1_323" type="MINION" cost="9" attack="3" health="15" />
+  <Card id="EX1_323h" type="HERO" cost="0" attack="0" health="15" armor="0" />
+  <Card id="EX1_323w" type="WEAPON" cost="3" attack="3" durability="8" />
+  <Card id="EX1_332" type="SPELL" cost="0" />
+  <Card id="EX1_334" type="SPELL" cost="4" />
+  <Card id="EX1_335" type="MINION" cost="4" attack="0" health="5" />
+  <Card id="EX1_339" type="SPELL" cost="3" />
+  <Card id="EX1_341" type="MINION" cost="2" attack="0" health="5" />
+  <Card id="EX1_345" type="SPELL" cost="4" />
+  <Card id="EX1_345t" type="MINION" cost="0" attack="0" health="1" />
+  <Card id="EX1_349" type="SPELL" cost="3" />
+  <Card id="EX1_350" type="MINION" cost="7" attack="7" health="7" />
+  <Card id="EX1_354" type="SPELL" cost="8" />
+  <Card id="EX1_355" type="SPELL" cost="5" />
+  <Card id="EX1_360" type="SPELL" cost="1" />
+  <Card id="EX1_362" type="MINION" cost="2" attack="2" health="2" />
+  <Card id="EX1_363" type="SPELL" cost="1" />
+  <Card id="EX1_365" type="SPELL" cost="5" />
+  <Card id="EX1_366" type="WEAPON" cost="3" attack="1" durability="5" />
+  <Card id="EX1_371" type="SPELL" cost="1" />
+  <Card id="EX1_379" type="SPELL" cost="1" />
+  <Card id="EX1_382" type="MINION" cost="3" attack="3" health="3" />
+  <Card id="EX1_383" type="MINION" cost="8" attack="6" health="6" />
+  <Card id="EX1_383t" type="WEAPON" cost="5" attack="5" durability="3" />
+  <Card id="EX1_384" type="SPELL" cost="6" />
+  <Card id="EX1_390" type="MINION" cost="3" attack="2" health="3" />
+  <Card id="EX1_391" type="SPELL" cost="2" />
+  <Card id="EX1_392" type="SPELL" cost="2" />
+  <Card id="EX1_393" type="MINION" cost="2" attack="2" health="3" />
+  <Card id="EX1_396" type="MINION" cost="4" attack="1" health="7" />
+  <Card id="EX1_398" type="MINION" cost="4" attack="3" health="3" />
+  <Card id="EX1_398t" type="WEAPON" cost="1" attack="2" durability="2" />
+  <Card id="EX1_399" type="MINION" cost="5" attack="2" health="7" />
+  <Card id="EX1_400" type="SPELL" cost="1" />
+  <Card id="EX1_402" type="MINION" cost="2" attack="1" health="4" />
+  <Card id="EX1_405" type="MINION" cost="1" attack="0" health="4" />
+  <Card id="EX1_407" type="SPELL" cost="5" />
+  <Card id="EX1_408" type="SPELL" cost="4" />
+  <Card id="EX1_409" type="SPELL" cost="1" />
+  <Card id="EX1_409t" type="WEAPON" cost="1" attack="1" durability="3" />
+  <Card id="EX1_410" type="SPELL" cost="1" />
+  <Card id="EX1_411" type="WEAPON" cost="7" attack="7" durability="1" />
+  <Card id="EX1_412" type="MINION" cost="3" attack="3" health="3" />
+  <Card id="EX1_414" type="MINION" cost="8" attack="4" health="9" />
+  <Card id="EX1_506" type="MINION" cost="2" attack="2" health="1" />
+  <Card id="EX1_506a" type="MINION" cost="0" attack="1" health="1" />
+  <Card id="EX1_507" type="MINION" cost="3" attack="3" health="3" />
+  <Card id="EX1_508" type="MINION" cost="1" attack="1" health="1" />
+  <Card id="EX1_509" type="MINION" cost="1" attack="1" health="2" />
+  <Card id="EX1_522" type="MINION" cost="2" attack="1" health="1" />
+  <Card id="EX1_531" type="MINION" cost="2" attack="2" health="2" />
+  <Card id="EX1_533" type="SPELL" cost="2" />
+  <Card id="EX1_534" type="MINION" cost="6" attack="6" health="5" />
+  <Card id="EX1_534t" type="MINION" cost="2" attack="2" health="2" />
+  <Card id="EX1_536" type="WEAPON" cost="3" attack="3" durability="2" />
+  <Card id="EX1_537" type="SPELL" cost="5" />
+  <Card id="EX1_538" type="SPELL" cost="3" />
+  <Card id="EX1_538t" type="MINION" cost="1" attack="1" health="1" />
+  <Card id="EX1_539" type="SPELL" cost="3" />
+  <Card id="EX1_543" type="MINION" cost="9" attack="8" health="8" />
+  <Card id="EX1_544" type="SPELL" cost="1" />
+  <Card id="EX1_549" type="SPELL" cost="1" />
+  <Card id="EX1_554" type="SPELL" cost="2" />
+  <Card id="EX1_554t" type="MINION" cost="0" attack="1" health="1" />
+  <Card id="EX1_556" type="MINION" cost="3" attack="2" health="3" />
+  <Card id="EX1_557" type="MINION" cost="2" attack="0" health="4" />
+  <Card id="EX1_558" type="MINION" cost="5" attack="5" health="4" />
+  <Card id="EX1_559" type="MINION" cost="7" attack="5" health="7" />
+  <Card id="EX1_560" type="MINION" cost="9" attack="8" health="8" />
+  <Card id="EX1_561" type="MINION" cost="9" attack="8" health="8" />
+  <Card id="EX1_562" type="MINION" cost="9" attack="8" health="8" />
+  <Card id="EX1_563" type="MINION" cost="9" attack="4" health="12" />
+  <Card id="EX1_564" type="MINION" cost="5" attack="3" health="3" />
+  <Card id="EX1_565" type="MINION" cost="2" attack="0" health="3" />
+  <Card id="EX1_567" type="WEAPON" cost="5" attack="2" durability="8" />
+  <Card id="EX1_570" type="SPELL" cost="4" />
+  <Card id="EX1_571" type="SPELL" cost="6" />
+  <Card id="EX1_572" type="MINION" cost="9" attack="4" health="12" />
+  <Card id="EX1_573" type="MINION" cost="9" attack="5" health="8" />
+  <Card id="EX1_573a" type="SPELL" cost="0" />
+  <Card id="EX1_573b" type="SPELL" cost="0" />
+  <Card id="EX1_573t" type="MINION" cost="1" attack="2" health="2" />
+  <Card id="EX1_575" type="MINION" cost="3" attack="0" health="3" />
+  <Card id="EX1_577" type="MINION" cost="6" attack="9" health="7" />
+  <Card id="EX1_578" type="SPELL" cost="1" />
+  <Card id="EX1_581" type="SPELL" cost="2" />
+  <Card id="EX1_582" type="MINION" cost="3" attack="1" health="4" />
+  <Card id="EX1_583" type="MINION" cost="6" attack="5" health="4" />
+  <Card id="EX1_584" type="MINION" cost="4" attack="2" health="5" />
+  <Card id="EX1_586" type="MINION" cost="10" attack="8" health="8" />
+  <Card id="EX1_587" type="MINION" cost="4" attack="3" health="3" />
+  <Card id="EX1_590" type="MINION" cost="3" attack="3" health="3" />
+  <Card id="EX1_591" type="MINION" cost="4" attack="3" health="5" />
+  <Card id="EX1_593" type="MINION" cost="5" attack="4" health="4" />
+  <Card id="EX1_594" type="SPELL" cost="3" />
+  <Card id="EX1_595" type="MINION" cost="4" attack="4" health="2" />
+  <Card id="EX1_596" type="SPELL" cost="2" />
+  <Card id="EX1_597" type="MINION" cost="3" attack="1" health="5" />
+  <Card id="EX1_598" type="MINION" cost="1" attack="1" health="1" />
+  <Card id="EX1_603" type="MINION" cost="2" attack="2" health="2" />
+  <Card id="EX1_604" type="MINION" cost="3" attack="2" health="4" />
+  <Card id="EX1_606" type="SPELL" cost="3" />
+  <Card id="EX1_607" type="SPELL" cost="0" />
+  <Card id="EX1_608" type="MINION" cost="2" attack="3" health="2" />
+  <Card id="EX1_609" type="SPELL" cost="2" />
+  <Card id="EX1_610" type="SPELL" cost="2" />
+  <Card id="EX1_611" type="SPELL" cost="2" />
+  <Card id="EX1_612" type="MINION" cost="3" attack="4" health="3" />
+  <Card id="EX1_613" type="MINION" cost="3" attack="2" health="2" />
+  <Card id="EX1_614" type="MINION" cost="6" attack="7" health="5" />
+  <Card id="EX1_614t" type="MINION" cost="1" attack="2" health="1" />
+  <Card id="EX1_616" type="MINION" cost="2" attack="2" health="2" />
+  <Card id="EX1_617" type="SPELL" cost="3" />
+  <Card id="EX1_619" type="SPELL" cost="2" />
+  <Card id="EX1_620" type="MINION" cost="20" attack="8" health="8" />
+  <Card id="EX1_621" type="SPELL" cost="0" />
+  <Card id="EX1_622" type="SPELL" cost="3" />
+  <Card id="EX1_623" type="MINION" cost="6" attack="6" health="6" />
+  <Card id="EX1_624" type="SPELL" cost="6" />
+  <Card id="EX1_625" type="SPELL" cost="3" />
+  <Card id="EX1_625t" type="HERO_POWER" cost="2" />
+  <Card id="EX1_625t2" type="HERO_POWER" cost="2" />
+  <Card id="EX1_626" type="SPELL" cost="4" />
+  <Card id="EX1_finkle" type="MINION" cost="2" attack="3" health="3" />
+  <Card id="EX1_tk11" type="MINION" cost="2" attack="2" health="3" />
+  <Card id="EX1_tk28" type="MINION" cost="1" attack="1" health="1" />
+  <Card id="EX1_tk29" type="MINION" cost="5" attack="5" health="5" />
+  <Card id="EX1_tk33" type="HERO_POWER" cost="2" />
+  <Card id="EX1_tk34" type="MINION" cost="6" attack="6" health="6" />
+  <Card id="EX1_tk9" type="MINION" cost="1" attack="2" health="2" />
+  <Card id="GAME_002" type="MINION" cost="0" attack="1" health="1" />
+  <Card id="GAME_005" type="SPELL" cost="0" />
+  <Card id="GAME_006" type="SPELL" cost="2" />
+  <Card id="HERO_01" type="HERO" cost="0" attack="0" health="30" armor="0" />
+  <Card id="HERO_02" type="HERO" cost="0" attack="0" health="30" armor="0" />
+  <Card id="HERO_03" type="HERO" cost="0" attack="0" health="30" armor="0" />
+  <Card id="HERO_04" type="HERO" cost="0" attack="0" health="30" armor="0" />
+  <Card id="HERO_05" type="HERO" cost="0" attack="0" health="30" armor="0" />
+  <Card id="HERO_06" type="HERO" cost="0" attack="0" health="30" armor="0" />
+  <Card id="HERO_07" type="HERO" cost="0" attack="0" health="30" armor="0" />
+  <Card id="HERO_08" type="HERO" cost="0" attack="0" health="30" armor="0" />
+  <Card id="HERO_09" type="HERO" cost="0" attack="0" health="30" armor="0" />
+  <Card id="Mekka1" type="MINION" cost="1" attack="0" health="1" />
+  <Card id="Mekka2" type="MINION" cost="1" attack="0" health="3" />
+  <Card id="Mekka3" type="MINION" cost="1" attack="0" health="4" />
+  <Card id="Mekka4" type="MINION" cost="1" attack="0" health="3" />
+  <Card id="Mekka4t" type="MINION" cost="0" attack="1" health="1" />
+  <Card id="NEW1_003" type="SPELL" cost="0" />
+  <Card id="NEW1_004" type="SPELL" cost="6" />
+  <Card id="NEW1_005" type="MINION" cost="6" attack="5" health="3" />
+  <Card id="NEW1_006" type="SPELL" cost="1" />
+  <Card id="NEW1_007" type="SPELL" cost="5" />
+  <Card id="NEW1_007a" type="SPELL" cost="0" />
+  <Card id="NEW1_007b" type="SPELL" cost="0" />
+  <Card id="NEW1_008" type="MINION" cost="7" attack="5" health="5" />
+  <Card id="NEW1_008a" type="SPELL" cost="0" />
+  <Card id="NEW1_008b" type="SPELL" cost="0" />
+  <Card id="NEW1_009" type="MINION" cost="1" attack="0" health="2" />
+  <Card id="NEW1_010" type="MINION" cost="8" attack="3" health="5" />
+  <Card id="NEW1_011" type="MINION" cost="4" attack="4" health="3" />
+  <Card id="NEW1_012" type="MINION" cost="1" attack="1" health="3" />
+  <Card id="NEW1_014" type="MINION" cost="4" attack="4" health="4" />
+  <Card id="NEW1_016" type="MINION" cost="2" attack="1" health="1" />
+  <Card id="NEW1_017" type="MINION" cost="1" attack="1" health="2" />
+  <Card id="NEW1_018" type="MINION" cost="2" attack="2" health="3" />
+  <Card id="NEW1_019" type="MINION" cost="2" attack="3" health="2" />
+  <Card id="NEW1_020" type="MINION" cost="2" attack="3" health="2" />
+  <Card id="NEW1_021" type="MINION" cost="2" attack="0" health="7" />
+  <Card id="NEW1_022" type="MINION" cost="4" attack="3" health="3" />
+  <Card id="NEW1_023" type="MINION" cost="2" attack="3" health="2" />
+  <Card id="NEW1_024" type="MINION" cost="5" attack="5" health="4" />
+  <Card id="NEW1_025" type="MINION" cost="1" attack="1" health="2" />
+  <Card id="NEW1_026" type="MINION" cost="4" attack="3" health="5" />
+  <Card id="NEW1_026t" type="MINION" cost="0" attack="1" health="1" />
+  <Card id="NEW1_027" type="MINION" cost="3" attack="3" health="3" />
+  <Card id="NEW1_029" type="MINION" cost="2" attack="4" health="4" />
+  <Card id="NEW1_030" type="MINION" cost="10" attack="12" health="12" />
+  <Card id="NEW1_031" type="SPELL" cost="3" />
+  <Card id="NEW1_032" type="MINION" cost="3" attack="4" health="4" />
+  <Card id="NEW1_033" type="MINION" cost="3" attack="2" health="4" />
+  <Card id="NEW1_034" type="MINION" cost="3" attack="4" health="2" />
+  <Card id="NEW1_036" type="SPELL" cost="2" />
+  <Card id="NEW1_037" type="MINION" cost="2" attack="1" health="3" />
+  <Card id="NEW1_038" type="MINION" cost="8" attack="7" health="7" />
+  <Card id="NEW1_040" type="MINION" cost="6" attack="4" health="4" />
+  <Card id="NEW1_040t" type="MINION" cost="2" attack="2" health="2" />
+  <Card id="NEW1_041" type="MINION" cost="5" attack="3" health="5" />
+  <Card id="PRO_001" type="MINION" cost="5" attack="5" health="5" />
+  <Card id="PRO_001a" type="SPELL" cost="4" />
+  <Card id="PRO_001at" type="MINION" cost="1" attack="1" health="1" />
+  <Card id="PRO_001b" type="SPELL" cost="4" />
+  <Card id="PRO_001c" type="SPELL" cost="4" />
+  <Card id="ds1_whelptoken" type="MINION" cost="1" attack="1" health="1" />
+  <Card id="hexfrog" type="MINION" cost="0" attack="0" health="1" />
+  <Card id="skele11" type="MINION" cost="1" attack="1" health="1" />
+  <Card id="skele21" type="MINION" cost="1" attack="2" health="1" />
+  <Card id="tt_004" type="MINION" cost="3" attack="2" health="3" />
+  <Card id="tt_010" type="SPELL" cost="3" />
+  <Card id="tt_010a" type="MINION" cost="0" attack="1" health="3" />
+</CampaignStats>

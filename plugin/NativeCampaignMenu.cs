@@ -1,0 +1,201 @@
+#if ENGINE_SOURCE
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Xml;
+using SabberStoneCore.Campaigns;
+using SabberStoneCore.Enums;
+using EngineCard = SabberStoneCore.Model.Card;
+
+internal sealed class NativeCampaignMenu : IDisposable
+{
+    private enum Screen { Profiles, Home, Heroes, Deck, Collection, Shop, Pack, Craft, Card }
+    private const int PageSize = 5;
+    private readonly CampaignRules rules;
+    private readonly string folder;
+    private NativeCampaignProfile profile;
+    private Screen screen, cardBack;
+    private int page, cardBackPage;
+    private EngineCard card;
+    private IReadOnlyList<string> revealedPack;
+
+    internal sealed class Row
+    {
+        internal readonly string Id, Label;
+        internal readonly Action Action;
+        internal Row(string id, string label, Action action) { Id = id; Label = label; Action = action; }
+    }
+
+    internal bool Playing { get; private set; }
+    internal string Status { get; private set; }
+    internal string Title => screen switch
+    {
+        Screen.Profiles => "Классика 2014 · Профили",
+        Screen.Home => profile.Name,
+        Screen.Heroes => "Выбор класса",
+        Screen.Deck => CardName(profile.HeroId) + " · " + DeckCount,
+        Screen.Collection => "Коллекция · " + profile.Collection.Count,
+        Screen.Shop => "Бустеры · " + profile.UnopenedPacks,
+        Screen.Pack => "Карты из бустера",
+        Screen.Craft => "Крафт · " + profile.Dust + " пыли",
+        Screen.Card => CardName(card.Id),
+        _ => "Классика 2014"
+    };
+
+    private string DeckCount => profile.Deck.Values.Sum() + "/" + rules.DeckSize;
+
+    internal NativeCampaignMenu(CampaignRules rules, string rootProfile)
+    {
+        this.rules = rules;
+        folder = NativeCampaignProfile.Folder(rootProfile, rules);
+    }
+
+    internal IEnumerable<Row> Rows()
+    {
+        switch (screen)
+        {
+            case Screen.Profiles:
+                var slots = NativeCampaignProfile.List(folder);
+                foreach (var row in Pages(slots.Select(slot => new Row("profile." + slot.Id, slot.Error == null ? slot.Name : slot.Name + " · недоступен",
+                    slot.Error == null ? () => Enter(NativeCampaignProfile.Open(folder, rules, slot.Id)) : null)))) yield return row;
+                if (slots.Count < ProfileCatalog.MaximumSlots)
+                    yield return new Row("profile.new", "Создать профиль", () => Enter(NativeCampaignProfile.Create(folder, rules, NewName(slots), NewSeed())));
+                yield return new Row("quit", "Выход", () => UnityEngine.Application.Quit());
+                break;
+            case Screen.Home:
+                yield return new Row("play", "Матч с ботом", profile.HasCompleteDeck ? StartMatch : null);
+                yield return Navigate("deck", "Колода · " + DeckCount, Screen.Deck);
+                yield return Navigate("collection", "Коллекция", Screen.Collection);
+                yield return Navigate("shop", "Бустеры · " + profile.Gold + " золота", Screen.Shop);
+                yield return Navigate("craft", "Крафт · " + profile.Dust + " пыли", Screen.Craft);
+                yield return new Row("profile.change", "Сменить профиль", () => { Dispose(); Open(Screen.Profiles); });
+                break;
+            case Screen.Heroes:
+                foreach (var row in Pages(rules.HeroIds.Select(id => new Row("hero." + id, CardName(id),
+                    () => { profile.UseStarterDeck(id); Open(Screen.Deck); })))) yield return row;
+                yield return Navigate("back", "Назад", Screen.Deck);
+                break;
+            case Screen.Collection:
+            case Screen.Deck:
+            case Screen.Craft:
+                var owned = profile.Collection;
+                var deck = profile.Deck;
+                var available = rules.Cards.All.Where(item => item.Collectible && item.Type is CardType.MINION or CardType.SPELL or CardType.WEAPON);
+                if (screen == Screen.Collection) available = available.Where(item => owned.ContainsKey(item.Id));
+                if (screen == Screen.Craft) available = available.Where(item => rules.TryGetCraftCost(item.Id, out _));
+                if (screen == Screen.Deck) available = available.Where(item => owned.ContainsKey(item.Id) &&
+                    (item.Class == CardClass.NEUTRAL || item.Class == rules.Cards.FromId(profile.HeroId).Class));
+                foreach (var row in Pages(available.OrderBy(item => item.Cost).ThenBy(item => CardName(item.Id), StringComparer.CurrentCulture)
+                    .Select(item => new Row("card." + item.Id, CardRow(item, owned, deck), () => SelectCard(item))))) yield return row;
+                if (screen == Screen.Deck) yield return Navigate("hero", "Выбрать класс и стартовую колоду", Screen.Heroes);
+                yield return Navigate("back", "В профиль", Screen.Home);
+                break;
+            case Screen.Card:
+                if (cardBack == Screen.Deck)
+                {
+                    int count = Count(profile.Deck, card.Id);
+                    int maximum = card.Rarity == Rarity.LEGENDARY ? 1 : 2;
+                    bool canAdd = !profile.HasCompleteDeck && count < Math.Min(maximum, Count(profile.Collection, card.Id));
+                    yield return new Row("deck.add", "Добавить в колоду", canAdd ? () => profile.ChangeDeck(card.Id, 1) : null);
+                    yield return new Row("deck.remove", "Убрать из колоды", count > 0 ? () => profile.ChangeDeck(card.Id, -1) : null);
+                }
+                if (cardBack == Screen.Craft && rules.TryGetCraftCost(card.Id, out int cost))
+                    yield return new Row("craft.create", "Создать за " + cost + " пыли", profile.Dust >= cost ? () =>
+                    {
+                        profile.Craft(card.Id);
+                        Status = "В коллекции: " + Count(profile.Collection, card.Id);
+                    } : null);
+                yield return new Row("back", "Назад", () => { screen = cardBack; page = cardBackPage; });
+                break;
+            case Screen.Shop:
+                yield return new Row("pack.buy", "Купить за " + rules.PackPrice + " золота", profile.Gold >= rules.PackPrice ? profile.BuyPack : null);
+                yield return new Row("pack.open", "Открыть бустер", profile.UnopenedPacks > 0 ? () =>
+                {
+                    revealedPack = profile.OpenPack();
+                    Open(Screen.Pack);
+                } : null);
+                yield return Navigate("back", "В профиль", Screen.Home);
+                break;
+            case Screen.Pack:
+                for (int i = 0; i < revealedPack.Count; i++)
+                    yield return new Row("pack.card." + i, CardName(revealedPack[i]), null);
+                yield return Navigate("back", "К бустерам", Screen.Shop);
+                break;
+        }
+    }
+
+    private IEnumerable<Row> Pages(IEnumerable<Row> source)
+    {
+        var rows = source.ToArray();
+        page = Math.Min(page, Math.Max(0, (rows.Length - 1) / PageSize));
+        foreach (var row in rows.Skip(page * PageSize).Take(PageSize)) yield return row;
+        if (page > 0) yield return new Row("previous", "Предыдущая страница", () => page--);
+        if ((page + 1) * PageSize < rows.Length) yield return new Row("next", "Следующая страница", () => page++);
+    }
+
+    private void SelectCard(EngineCard selection)
+    {
+        card = selection;
+        cardBack = screen;
+        cardBackPage = page;
+        screen = Screen.Card;
+        Status = CardRow(card, profile.Collection, profile.Deck);
+    }
+
+    private string CardRow(EngineCard item, IReadOnlyDictionary<string, int> owned, IReadOnlyDictionary<string, int> deck)
+    {
+        string count = " ×" + Count(owned, item.Id);
+        if (screen == Screen.Deck || cardBack == Screen.Deck && screen == Screen.Card)
+            count = " · " + Count(deck, item.Id) + "/" + Count(owned, item.Id);
+        return item.Cost + " · " + CardName(item.Id) + count;
+    }
+
+    private static int Count(IReadOnlyDictionary<string, int> values, string id) => values.TryGetValue(id, out int count) ? count : 0;
+
+    private string CardName(string id)
+    {
+        var definition = DefLoader.Get().GetEntityDef(NativeMatch.TransportCardId(rules.Cards.ClientIdFor(id) ?? id));
+        return CardTextBuilder.GetDefaultCardName(definition) ?? id;
+    }
+
+    private Row Navigate(string id, string label, Screen destination) => new Row(id, label, () => Open(destination));
+    private void Open(Screen destination) { screen = destination; page = 0; }
+
+    private void Enter(NativeCampaignProfile opened)
+    {
+        profile = opened;
+        Open(Screen.Home);
+    }
+
+    private static int NewSeed() => Guid.NewGuid().GetHashCode() & int.MaxValue;
+
+    private static string NewName(IReadOnlyList<NativeCampaignProfile.Slot> slots)
+    {
+        var names = new HashSet<string>(slots.Select(slot => slot.Name), StringComparer.OrdinalIgnoreCase);
+        return Enumerable.Range(1, ProfileCatalog.MaximumSlots).Select(i => "Профиль " + i).First(name => !names.Contains(name));
+    }
+
+    private void StartMatch()
+    {
+        ClientBridge.StartCampaignMatch(profile, rules.OpponentIds[0], NewSeed(), message =>
+        {
+            Playing = false;
+            Status = message;
+            NativeProfileSelector.ResumeCampaign(this);
+        });
+        Playing = true;
+    }
+
+    internal void Execute(Row row)
+    {
+        Status = null;
+        try { row.Action?.Invoke(); }
+        catch (Exception error) when (error is InvalidOperationException || error is IOException || error is InvalidDataException ||
+            error is XmlException || error is UnauthorizedAccessException)
+        { Status = error.Message; }
+    }
+
+    public void Dispose() { profile?.Dispose(); profile = null; }
+}
+#endif

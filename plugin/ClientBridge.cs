@@ -74,37 +74,42 @@ internal static partial class ClientBridge
     }
 
     private static string reports;
+    private static bool campaignMode;
 
-    public static void Initialize(Harmony harmony, ManualLogSource logger, OfflineLaunchContext launch)
+    public static void Initialize(Harmony harmony, ManualLogSource logger, OfflineLaunchContext launch, bool campaign = false)
     {
         ClientBridge.launch = launch;
         reports = launch.Reports;
         log = logger;
         runId = launch.RunId;
+        campaignMode = campaign;
         harmony.Patch(AccessTools.Method(typeof(GameState), nameof(GameState.CanTargetCardsInHand)),
             postfix: new HarmonyMethod(typeof(ClientBridge), nameof(RefreshHandChoiceTargeting)));
         NativeBigCardWatchdog.Initialize(harmony);
         NativeSpellWatchdog.Initialize(harmony);
         NativeSigilGuard.Initialize(harmony, logger);
         NativeTurnBannerHold.Initialize(harmony, logger);
-        ProfileStartupStatus.ClearBound(reports);
-        NativeMatchmaking.Initialize(harmony, logger);
-        StartupTiming.Mark("bridge-matchmaking");
-        NativeUIProbe.Initialize(harmony, logger, launch.RunId, null, launch.Reports);
-        StartupTiming.Mark("bridge-ui-probe");
-        NativeGameplayRank.Initialize(harmony, logger);
-        StartupTiming.Mark("bridge-gameplay-rank");
-        NativeProfileSelector.Initialize(harmony, logger, launch);
-        StartupTiming.Mark("bridge-profile-selector");
-        // Install before a save is chosen so Start Legend #1 can freeze the current field's top rating at creation.
-        // A failed world still falls back to the deterministic legacy cap and never blocks a save from opening.
-        try { NpcWorldBoot.TryInstall(message => log.LogInfo(message)); }
-        catch (Exception error)
+        if (!campaignMode)
         {
-            log.LogError("npc-world boot crashed; using legacy opponents: " + error);
-            try { NpcWorldRuntime.Uninstall(); } catch (Exception) { }
+            ProfileStartupStatus.ClearBound(reports);
+            NativeMatchmaking.Initialize(harmony, logger);
+            StartupTiming.Mark("bridge-matchmaking");
+            NativeUIProbe.Initialize(harmony, logger, launch.RunId, null, launch.Reports);
+            StartupTiming.Mark("bridge-ui-probe");
+            NativeGameplayRank.Initialize(harmony, logger);
+            StartupTiming.Mark("bridge-gameplay-rank");
+            NativeProfileSelector.Initialize(harmony, logger, launch);
+            StartupTiming.Mark("bridge-profile-selector");
+            // Install before a save is chosen so Start Legend #1 can freeze the current field's top rating at creation.
+            // A failed world still falls back to the deterministic legacy cap and never blocks a save from opening.
+            try { NpcWorldBoot.TryInstall(message => log.LogInfo(message)); }
+            catch (Exception error)
+            {
+                log.LogError("npc-world boot crashed; using legacy opponents: " + error);
+                try { NpcWorldRuntime.Uninstall(); } catch (Exception) { }
+            }
+            StartupTiming.Mark("bridge-npc-world");
         }
-        StartupTiming.Mark("bridge-npc-world");
 #if STANDARD_PROOF
         OpenSaves();
         StartupTiming.Mark("bridge-save-bind");
@@ -357,8 +362,11 @@ internal static partial class ClientBridge
 
     public static void Update()
     {
-        ConfirmStartupAtHome();
-        NativeMatchmaking.Update();
+        if (!campaignMode)
+        {
+            ConfirmStartupAtHome();
+            NativeMatchmaking.Update();
+        }
         bool gameplay = SceneMgr.IsInitialized() && SceneMgr.Get()?.GetMode() == SceneMgr.Mode.GAMEPLAY;
         NativeBigCardWatchdog.Update(staged && requested && localConnected && gameplay && match?.Game != null,
             match?.HumanChoiceId >= 0 || match?.OpposingChoiceId >= 0, matchId, log);
@@ -385,14 +393,16 @@ internal static partial class ClientBridge
 #endif
         NativeConcedeStallRecovery.Update(staged && requested && localConnected && gameplay && match?.Game != null,
             match?.Game?.State == SabberStoneCore.Enums.State.COMPLETE, match?.HumanConceded ?? false, matchId, log);
-        if (OwnsAdventureMatch) ObserveAdventure(gameplay);
-        else LocalLadder.Observe(match, message => log.LogError(message));
-        NativeUIProbe.Update(ready);
+        if (OwnsCampaignMatch) ObserveCampaign(gameplay);
+        else if (OwnsAdventureMatch) ObserveAdventure(gameplay);
+        else if (!campaignMode) LocalLadder.Observe(match, message => log.LogError(message));
+        if (!campaignMode) NativeUIProbe.Update(ready);
         NativePlaytest.Update(match, runId);
         if (staged && !requested && Time.realtimeSinceStartup - stageTime > 90)
         {
             log.LogError("LOCAL_STAGE_TIMEOUT: native gameplay never requested match state");
-            if (OwnsAdventureMatch) InterruptAdventure();
+            if (OwnsCampaignMatch) EndCampaignMatch("The client did not start the campaign match.");
+            else if (OwnsAdventureMatch) InterruptAdventure();
             else
             {
                 LocalLadder.CancelUnstartedStage(message => log.LogError(message));
@@ -400,7 +410,7 @@ internal static partial class ClientBridge
             }
             return;
         }
-        if (ready || LocalLadder.Profile == null || !GameDbf.IsLoaded || !SceneMgr.IsInitialized() || SceneMgr.Get().LoadingScreen == null
+        if (campaignMode || ready || LocalLadder.Profile == null || !GameDbf.IsLoaded || !SceneMgr.IsInitialized() || SceneMgr.Get().LoadingScreen == null
             || SceneMgr.Get().GetMode() != SceneMgr.Mode.LOGIN || SceneMgr.Get().IsTransitioning()
             || DefLoader.Get() == null || !DefLoader.Get().HasLoadedEntityDefs() || GameMgr.Get() == null || Network.Get() == null) return;
         ready = true;
@@ -633,7 +643,7 @@ internal static partial class ClientBridge
         var manager = GameMgr.Get();
         Set(manager, "m_gameType", GameType.GT_VS_AI);
         Set(manager, "m_nextGameType", GameType.GT_VS_AI);
-        Set(manager, "m_nextFormatType", missionId == 0 ? NativeUIProbe.LocalDeckFormat : FormatType.FT_WILD);
+        Set(manager, "m_nextFormatType", missionId == 0 && !OwnsCampaignMatch ? NativeUIProbe.LocalDeckFormat : FormatType.FT_WILD);
         Set(manager, "m_nextMissionId", missionId);
         if (nativeMatchmaking) NativeMatchmaking.Begin();
         var transition = new JobDefinition("Offline.StageGame", StageGame(match, missionBoard), Array.Empty<IJobDependency>());
@@ -868,7 +878,24 @@ internal static partial class ClientBridge
         var era = SabberStoneCore.Campaigns.CampaignEraCatalog.Installed.Find(profile.CurrentEraId);
         if (era?.Content == null)
             throw new InvalidOperationException("No playable card catalog for campaign era " + profile.CurrentEraId);
-        return SabberStoneCore.Campaigns.CampaignCardCatalog.Load(era.Content.CardPoolId);
+        return SabberStoneCore.Campaigns.CampaignCardCatalog.Load(era.Content.CardPoolId, ResolveCampaignAssetId);
+    }
+
+    internal static int ResolveCampaignAssetId(string cardId, SabberStoneCore.Enums.CardType expectedType)
+    {
+        var loader = DefLoader.Get();
+        if (loader == null || !loader.HasLoadedEntityDefs())
+            throw new InvalidOperationException("The client card definitions are not ready.");
+        string nativeId = NativeMatch.TransportCardId(cardId);
+        if (!loader.GetAllEntityDefs().ContainsKey(nativeId)) return 0;
+        int dbId = GameUtils.TranslateCardIdToDbId(nativeId);
+        if (dbId <= 0 || GameUtils.TranslateDbIdToCardId(dbId) != nativeId) return 0;
+        var definition = loader.GetEntityDef(nativeId);
+        if (definition == null || definition.GetCardId() != nativeId) return 0;
+        var actualType = definition.GetCardType();
+        if ((int)actualType != (int)expectedType)
+            throw new InvalidDataException($"Campaign card {cardId} resolves to {nativeId} with type {actualType}, expected {expectedType}.");
+        return dbId;
     }
 
     private static SabberStoneCore.Campaigns.CampaignCardCatalog MatchCampaignCards =>
@@ -998,12 +1025,12 @@ internal static partial class ClientBridge
     private static bool SkipLocal() { return !staged; }
     private static bool SkipAccountPrompt() { return false; }
     private static bool AllowIdleThinkEmotes() { return OfflineProbe.IdleThinkEmotes.Value; }
-    private static bool SkipLocalRewards(EndGameScreen __instance) => !OwnsAdventureMatch && !NativeResultsUI.OwnsScreen(__instance);
+    private static bool SkipLocalRewards(EndGameScreen __instance) => !OwnsCampaignMatch && !OwnsAdventureMatch && !NativeResultsUI.OwnsScreen(__instance);
     private static bool ShowLocalResult(EndGameScreen __instance, ref bool ___m_netCacheReady,
         ref bool ___m_achievesReady, ref bool ___m_rewardsLoaded, ref bool ___m_shouldShowRankChange,
         ref bool ___m_shouldShowRankedCardBackProgress, ref bool ___m_shouldShowRewardXpGains)
     {
-        if (OwnsAdventureMatch)
+        if (OwnsCampaignMatch || OwnsAdventureMatch)
         {
             if (match?.Game?.State != SabberStoneCore.Enums.State.COMPLETE) return false;
             // ShowStandardFlowIfReady waits for these service callbacks before it exposes Continue.
@@ -1076,7 +1103,7 @@ internal static partial class ClientBridge
     public static void ConcedeLocal()
     {
         if (match?.Game == null || match.Game.State == SabberStoneCore.Enums.State.COMPLETE) return;
-        if (!OwnsAdventureMatch) LocalLadder.MarkConcede();
+        if (!OwnsCampaignMatch && !OwnsAdventureMatch) LocalLadder.MarkConcede();
         Concede?.Invoke();
     }
 
@@ -1253,7 +1280,8 @@ internal static partial class ClientBridge
             catch (Exception error)
             {
                 log.LogError("LOCAL_MATCH_START_FAILED " + error);
-                if (OwnsAdventureMatch) InterruptAdventure();
+                if (OwnsCampaignMatch) EndCampaignMatch("The campaign match could not start.");
+                else if (OwnsAdventureMatch) InterruptAdventure();
                 else
                 {
                     LocalLadder.CancelUnstartedStage(message => log.LogError(message));
@@ -1261,7 +1289,7 @@ internal static partial class ClientBridge
                 }
                 return false;
             }
-            if (!OwnsAdventureMatch)
+            if (!OwnsCampaignMatch && !OwnsAdventureMatch)
             {
                 LocalLadder.EngineStarted(message => log.LogError(message), match.FirstPlayer);
                 LocalLadder.NativeStarted();

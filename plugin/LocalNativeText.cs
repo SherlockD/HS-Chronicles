@@ -95,7 +95,7 @@ internal static class LocalNativeText
 
     private static EngineCard CampaignDefinition(CampaignCardCatalog catalog, string nativeId)
     {
-        if (catalog == null || string.IsNullOrEmpty(nativeId)) return null;
+        if (catalog == null || catalog.UsesClientIdentity || string.IsNullOrEmpty(nativeId)) return null;
         // A text request carries only the native ID. Use the client default when multiple cards share that ID.
         var definitions = campaignDefinitions.GetValue(catalog, current => current.All
             .GroupBy(card => NativeMatch.TransportCardId(card.Id), StringComparer.Ordinal)

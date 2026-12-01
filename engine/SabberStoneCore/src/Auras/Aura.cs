@@ -103,9 +103,12 @@ namespace SabberStoneCore.Auras
 		}
 
 		public Aura(AuraType type, string enchantmentId)
+			: this(type, Cards.FromId(enchantmentId)) { }
+
+		internal Aura(AuraType type, Card enchantment)
 		{
 			Type = type;
-			EnchantmentCard = Cards.FromId(enchantmentId);
+			EnchantmentCard = enchantment;
 		}
 
 		protected Aura(Aura prototype, IPlayable owner)

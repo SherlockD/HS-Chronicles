@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
@@ -8,6 +9,9 @@ using BepInEx;
 using BepInEx.Configuration;
 using HarmonyLib;
 using UnityEngine;
+#if ENGINE_SOURCE
+using SabberStoneCore.Campaigns;
+#endif
 
 #if SOLOSTONE_RELEASE
 [BepInPlugin("solostone.plugin", "SoloStone", "0.4.0")]
@@ -54,6 +58,11 @@ public sealed class OfflineProbe : BaseUnityPlugin
     private double previousUpdateEnd;
     private OfflineLaunchContext launchContext;
     private bool emptyCampaign;
+#if ENGINE_SOURCE
+    private CampaignEra previewEra;
+    private NativeCampaignMenu campaignMenu;
+    private string previewIdentity;
+#endif
 
     private void Awake()
     {
@@ -161,13 +170,11 @@ public sealed class OfflineProbe : BaseUnityPlugin
 #endif
 #if ENGINE_SOURCE
         // Later eras cannot serve as the starting era, even if they have packaged card resources.
-        var startingEra = SabberStoneCore.Campaigns.CampaignEraCatalog.Installed
-            .Find(SabberStoneCore.Campaigns.CampaignEraCatalog.FirstEraId);
-        emptyCampaign = startingEra?.Content == null ||
-            !SabberStoneCore.Campaigns.CampaignCardCatalog.IsInstalled(startingEra.Content.CardPoolId);
+        var startingEra = CampaignEraCatalog.Installed.Find(CampaignEraCatalog.FirstEraId);
+        emptyCampaign = !CampaignRules.IsInstalled(startingEra);
+        if (!emptyCampaign) previewEra = startingEra;
 #endif
         NativePlaytest.Root = Reports + @"\";
-        if (!emptyCampaign) ConfigureLoanerGroupPath(Root);
         StartupTiming.Mark("card-catalogs");
 #if !SOLOSTONE_INSTALLER || SOLOSTONE_TEST_HOOKS
         PlaytestQueue.KnobPath = Reports + @"\playtest-opponent";
@@ -257,6 +264,16 @@ public sealed class OfflineProbe : BaseUnityPlugin
             NativeProfileSelector.OpenEmptyCampaign(Logger, () => WriteLoadedMarker(identity));
             return;
         }
+#if ENGINE_SOURCE
+        if (previewEra != null)
+        {
+            previewIdentity = identity;
+            ClientBridge.Initialize(harmony, Logger, launch, campaign: true);
+            ClientChecks.ArmCardCheck(Time.realtimeSinceStartup);
+            return;
+        }
+#endif
+        ConfigureLoanerGroupPath(Root);
         LocalProfile.DeckRepairLog = message => Logger.LogInfo(message);
 #if !STANDARD_PROOF
         LocalProfileBackups.Log = message => diagnosticLog.LogWarning(message);
@@ -326,7 +343,16 @@ public sealed class OfflineProbe : BaseUnityPlugin
     {
         try
         {
+#if ENGINE_SOURCE
+            CampaignRules rules = null;
+            ClientChecks.Step step = ClientChecks.Tick(Time.realtimeSinceStartup, previewEra == null ? null : () =>
+            {
+                rules = CampaignRules.Load(previewEra, ClientBridge.ResolveCampaignAssetId);
+                return rules.Cards.All.Select(card => NativeMatch.TransportCardId(rules.Cards.ClientIdFor(card.Id) ?? card.Id)).ToArray();
+            });
+#else
             ClientChecks.Step step = ClientChecks.Tick(Time.realtimeSinceStartup);
+#endif
             if (step == ClientChecks.Step.Waiting) return;
             if (step != ClientChecks.Step.Passed)
             {
@@ -334,6 +360,16 @@ public sealed class OfflineProbe : BaseUnityPlugin
                 Application.Quit(step == ClientChecks.Step.Stuck ? ClientChecks.ExitStuck : ClientChecks.ExitBlocked);
                 return;
             }
+#if ENGINE_SOURCE
+            if (rules != null)
+            {
+                ClientChecks.ReleaseCardCheck();
+                SaveHold.Release();
+                campaignMenu = new NativeCampaignMenu(rules, launchContext.RootProfilePath);
+                NativeProfileSelector.OpenCampaign(Logger, campaignMenu, () => WriteLoadedMarker(previewIdentity));
+                return;
+            }
+#endif
 #if SOLOSTONE_RELEASE
             try { NativeUIProbe.AuditBeforeSave(); }
             catch (NativeCardMismatchException error)
@@ -415,6 +451,21 @@ public sealed class OfflineProbe : BaseUnityPlugin
         TickSaveHold();
         if (!enabled) return;
 #endif
+#if ENGINE_SOURCE
+        if (previewEra != null)
+        {
+            try
+            {
+                if (campaignMenu != null)
+                {
+                    NativeProfileSelector.Update();
+                    ClientBridge.Update();
+                }
+            }
+            catch (Exception error) { Fatal(error); }
+            return;
+        }
+#endif
         NativeReportUI.Update();
         if (startupMilestones) TraceStartupMilestones();
         double stage = DeckExperience.TraceStage("outside-update", previousUpdateEnd);
@@ -481,6 +532,9 @@ public sealed class OfflineProbe : BaseUnityPlugin
     private void OnGUI()
     {
         if (emptyCampaign) return;
+#if ENGINE_SOURCE
+        if (previewEra != null) return;
+#endif
         LocalLadder.Draw(); NativeBrandLabel.Draw(); NativeFpsCounter.Draw();
     }
     private void OnApplicationPause(bool paused)
@@ -488,6 +542,9 @@ public sealed class OfflineProbe : BaseUnityPlugin
         if (emptyCampaign) return;
         NativeSpellWatchdog.ApplicationPause(paused);
         ClientBridge.ChoiceApplicationPause(paused);
+#if ENGINE_SOURCE
+        if (previewEra != null) return;
+#endif
         if (paused) NativeCollectionStatus.FlushPendingSeen(true, true);
     }
     private void OnApplicationFocus(bool focused)
@@ -499,11 +556,17 @@ public sealed class OfflineProbe : BaseUnityPlugin
     private void OnApplicationQuit()
     {
         if (emptyCampaign) return;
+#if ENGINE_SOURCE
+        if (previewEra != null) return;
+#endif
         ClientBridge.CloseMatchJournal(); NativeFxTelemetry.CloseDisk(); NativeCollectionStatus.FlushPendingSeen(true, true);
     }
     private void OnDestroy()
     {
         if (emptyCampaign) return;
+#if ENGINE_SOURCE
+        if (previewEra != null) { campaignMenu?.Dispose(); return; }
+#endif
         DeckExperience.Shutdown(); NativeCollectionStatus.FlushPendingSeen(true, true); NativeTestControl.Shutdown(); LocalLadder.Shutdown();
     }
 }

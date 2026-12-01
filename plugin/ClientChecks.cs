@@ -106,7 +106,7 @@ internal static class ClientChecks
     internal static bool CardRecordsReady() =>
         GameDbf.IsLoaded && DefLoader.Get()?.HasLoadedEntityDefs() == true && GameDbf.GetIndex() != null;
 
-    internal static Step Tick(float now)
+    internal static Step Tick(float now, Func<IReadOnlyList<string>> selectPool = null)
     {
         if (!armed) return Step.Waiting;
         if (!CardRecordsReady())
@@ -119,7 +119,10 @@ internal static class ClientChecks
         armed = false;
         // GameDbfIndex answers null for an unknown id. DefLoader.GetEntityDef would raise a client fatal error for one.
         var index = GameDbf.GetIndex();
-        var pool = LocalCardCatalog.ActivePoolIds();
+        IReadOnlyList<string> pool;
+        try { pool = selectPool == null ? LocalCardCatalog.ActivePoolIds() : selectPool(); }
+        catch (Exception error) when (selectPool != null && (error is InvalidDataException || error is InvalidOperationException))
+        { return Refuse("campaign cards", error.Message); }
         if (plantedCard != null) pool = pool.Concat(new[] { plantedCard }).ToArray();
         if (pool.Count == 0) return Refuse("cards", "This SoloStone build has no card pool.");
         var missing = ClientBindings.MissingCards(pool, id => index.GetCardRecord(id) != null);

@@ -27,9 +27,12 @@ namespace SabberStoneCore.Tasks.SimpleTasks
 		///     Changes the attack attribute of the given entity.
 		/// </summary>
 		public SwapAttackHealthTask(EntityType entityType, string enchantmentId)
+			: this(entityType, Cards.FromId(enchantmentId)) { }
+
+		internal SwapAttackHealthTask(EntityType entityType, Card enchantmentCard)
 		{
 			Type = entityType;
-			_enchantmentCard = Cards.FromId(enchantmentId);
+			_enchantmentCard = enchantmentCard;
 		}
 
 		public EntityType Type { get; set; }

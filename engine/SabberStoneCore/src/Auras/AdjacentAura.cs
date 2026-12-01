@@ -35,11 +35,9 @@ namespace SabberStoneCore.Auras
 		/// <summary>Snapshot a source-owned attack magnitude when the aura activates.</summary>
         public AdjacentAura(GameTag attackAmountTag) { _attackAmountTag = attackAmountTag; }
 
-        public AdjacentAura(string enchantmentId)
-		{
-			EnchantmentCard = Cards.FromId(enchantmentId);
-			//_effects = EnchantmentCard.Power.Enchant.Effects;
-		}
+        public AdjacentAura(string enchantmentId) : this(Cards.FromId(enchantmentId)) { }
+
+        internal AdjacentAura(Card enchantment) => EnchantmentCard = enchantment;
 
 		private AdjacentAura(AdjacentAura prototype, Minion owner, bool cloning) : this()
 		{
