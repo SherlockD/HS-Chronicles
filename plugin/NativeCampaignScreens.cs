@@ -47,6 +47,8 @@ internal static class NativeCampaignScreens
         Patch(harmony, typeof(CollectionDeck), "SendChanges", nameof(SaveDeck));
         Patch(harmony, typeof(DeckTrayDeckListContent), "DeleteDeck", nameof(DeleteDeck));
         Patch(harmony, typeof(CollectionDeckTray), "DeleteEditingDeck", nameof(DeleteEditingDeck), args: new[] { typeof(bool) });
+        // The campaign saves the deletion before the client queues it. Leave the native tray's offline acknowledgement intact.
+        Patch(harmony, typeof(Network), "DeleteDeck", nameof(SkipTransport));
         Patch(harmony, typeof(CollectionManager), "AddTrialCardCounts", nameof(SkipRetailCollection));
         Patch(harmony, typeof(GameUtils), "GetCardSetFormat", nameof(EraSetFormat), args: new[] { typeof(TAG_CARD_SET) });
         Patch(harmony, typeof(GameUtils), "IsSetRotated", nameof(EraSetFlag), args: new[] { typeof(TAG_CARD_SET), typeof(DateTime) });
