@@ -13,6 +13,8 @@ internal sealed class NativeCampaignProfile : IDisposable
 {
     private readonly string path;
     private readonly FileStream lease;
+    private readonly Func<string, CampaignRules> resolveRules;
+    private readonly Dictionary<string, CampaignRules> previousRules = new Dictionary<string, CampaignRules>(StringComparer.Ordinal);
     private CampaignRun run;
     private EngineGame activeMatch;
 
@@ -23,6 +25,7 @@ internal sealed class NativeCampaignProfile : IDisposable
     internal int Gold => run.Gold;
     internal int Dust => run.Dust;
     internal int UnopenedPacks => run.UnopenedPacks;
+    internal string RankLabel => run.RankLabel;
     internal bool HasCompleteDeck => Deck.Values.Sum() == Rules.DeckSize;
     internal IReadOnlyDictionary<string, int> Collection => run.Collection;
 
@@ -31,10 +34,11 @@ internal sealed class NativeCampaignProfile : IDisposable
         internal string Id, Name, Error;
     }
 
-    private NativeCampaignProfile(string path)
+    private NativeCampaignProfile(string path, Func<string, CampaignRules> resolveRules = null)
     {
         SaveHold.Require("opening a campaign profile");
         this.path = path;
+        this.resolveRules = resolveRules;
         OfflineGuard.RejectReparsePoints(path);
         OfflineGuard.RejectReparsePoints(path + ".lock");
         lease = new FileStream(path + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
@@ -90,9 +94,16 @@ internal sealed class NativeCampaignProfile : IDisposable
 
     internal static NativeCampaignProfile Open(string folder, CampaignRules rules, string id)
     {
+        if (rules == null) throw new ArgumentNullException(nameof(rules));
+        return Open(folder, era => era == rules.EraId ? rules : null, id);
+    }
+
+    internal static NativeCampaignProfile Open(string folder, Func<string, CampaignRules> resolveRules, string id)
+    {
+        if (resolveRules == null) throw new ArgumentNullException(nameof(resolveRules));
         if (!Guid.TryParseExact(id, "N", out _)) throw new InvalidOperationException("Unknown campaign profile.");
-        var profile = new NativeCampaignProfile(Path.Combine(folder, id + ".xml"));
-        try { profile.Reload(rules); return profile; }
+        var profile = new NativeCampaignProfile(Path.Combine(folder, id + ".xml"), resolveRules);
+        try { profile.Reload(); return profile; }
         catch { profile.Dispose(); throw; }
     }
 
@@ -109,16 +120,21 @@ internal sealed class NativeCampaignProfile : IDisposable
         return root;
     }
 
-    private static CampaignRun ReadRun(CampaignRules rules, XmlElement element)
+    private CampaignRules ResolveRules(string era) => previousRules.TryGetValue(era, out var previous) ? previous : resolveRules?.Invoke(era);
+
+    private CampaignRun ReadRun(CampaignRules rules, XmlElement element)
     {
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes(element.OuterXml));
-        return CampaignRun.Read(rules, stream);
+        return CampaignRun.Read(rules, stream, resolvePackRules: ResolveRules);
     }
 
-    private void Reload(CampaignRules rules)
+    private void Reload()
     {
         var root = ReadRoot(path);
-        var next = ReadRun(rules, root["CampaignRun"]);
+        var savedRun = root["CampaignRun"];
+        string era = savedRun.GetAttribute("era");
+        var rules = ResolveRules(era) ?? throw new InvalidDataException("Campaign rules are unavailable for " + era);
+        var next = ReadRun(rules, savedRun);
         var deckElement = root["Deck"];
         string hero = deckElement.GetAttribute("hero");
         var cards = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -131,7 +147,7 @@ internal sealed class NativeCampaignProfile : IDisposable
         }
         next.ValidateDeck(hero, cards);
         Name = ProfileCatalog.ValidateName(root.GetAttribute("name"));
-        Adopt(next, hero, cards);
+        Adopt(next, hero, Freeze(cards));
         activeMatch = null;
     }
 
@@ -157,6 +173,28 @@ internal sealed class NativeCampaignProfile : IDisposable
     internal void BuyPack() => Mutate(next => { next.BuyPack(); return true; });
     internal IReadOnlyList<string> OpenPack() => Mutate(next => next.OpenPack());
     internal void Craft(string id) => Mutate(next => { next.Craft(id); return true; });
+    internal void Disenchant(string id) => Mutate(next =>
+    {
+        next.Disenchant(id);
+        next.ValidateDeck(HeroId, Deck);
+        return true;
+    });
+
+    internal bool CanAdvanceTo(CampaignRules rules) => run.CanAdvanceTo(rules);
+
+    internal void AdvanceTo(CampaignRules rules)
+    {
+        RequireIdle();
+        var current = Rules;
+        previousRules[current.EraId] = current;
+        run.AdvanceTo(rules, next =>
+        {
+            next.ValidateDeck(HeroId, Deck);
+            Commit(next, HeroId, Deck);
+        });
+    }
+
+    internal bool HasWonAdventure(CampaignEncounter encounter) => run.HasWonAdventure(encounter);
 
     private T Mutate<T>(Func<CampaignRun, T> operation)
     {
@@ -174,10 +212,17 @@ internal sealed class NativeCampaignProfile : IDisposable
         return activeMatch;
     }
 
-    internal int CompleteMatch(EngineGame game)
+    internal EngineGame StartAdventure(CampaignEncounter encounter, int seed, string opponentName = null)
+    {
+        RequireIdle();
+        activeMatch = run.StartAdventure(HeroId, Deck, encounter, seed, openingMulligan: true, opponentName: opponentName);
+        return activeMatch;
+    }
+
+    internal CampaignMatchReward CompleteMatch(EngineGame game)
     {
         if (game == null || !ReferenceEquals(game, activeMatch)) throw new InvalidOperationException("Unknown campaign match.");
-        int reward = run.SettleMatch(next => Commit(next, HeroId, Deck));
+        var reward = run.SettleMatchWithReward(next => Commit(next, HeroId, Deck));
         activeMatch = null;
         return reward;
     }
@@ -197,6 +242,7 @@ internal sealed class NativeCampaignProfile : IDisposable
     private void Commit(CampaignRun next, string heroId, IReadOnlyDictionary<string, int> cards)
     {
         SaveHold.Require("saving a campaign profile");
+        var savedDeck = Freeze(cards);
         using var data = new MemoryStream();
         next.Write(data);
         data.Position = 0;
@@ -216,7 +262,7 @@ internal sealed class NativeCampaignProfile : IDisposable
                     writer.WriteNode(runReader, true);
                     writer.WriteStartElement("Deck");
                     writer.WriteAttributeString("hero", heroId);
-                    foreach (var card in cards)
+                    foreach (var card in savedDeck)
                     {
                         writer.WriteStartElement("Card");
                         writer.WriteAttributeString("id", card.Key);
@@ -231,15 +277,18 @@ internal sealed class NativeCampaignProfile : IDisposable
             if (File.Exists(path)) File.Replace(temporary, path, null); else File.Move(temporary, path);
         }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
-        Adopt(next, heroId, cards);
+        Adopt(next, heroId, savedDeck);
     }
 
     private void Adopt(CampaignRun next, string heroId, IReadOnlyDictionary<string, int> cards)
     {
         run = next;
         HeroId = heroId;
-        Deck = new ReadOnlyDictionary<string, int>(cards.ToDictionary(row => row.Key, row => row.Value, StringComparer.Ordinal));
+        Deck = cards;
     }
+
+    private static IReadOnlyDictionary<string, int> Freeze(IReadOnlyDictionary<string, int> cards) =>
+        new ReadOnlyDictionary<string, int>(cards.ToDictionary(row => row.Key, row => row.Value, StringComparer.Ordinal));
 
     public void Dispose() => lease.Dispose();
 }

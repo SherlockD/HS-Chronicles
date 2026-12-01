@@ -38,6 +38,7 @@ namespace SabberStoneCore.Campaigns
                 "friendly-minion-damaged" => (TriggerType.TAKE_DAMAGE, TriggerSource.MINIONS, null),
                 "minion-damaged" => (TriggerType.TAKE_DAMAGE, TriggerSource.ALL_MINIONS, null),
                 "friendly-minion-summoned" => (TriggerType.AFTER_SUMMON, TriggerSource.MINIONS_EXCEPT_SELF, null),
+                "friendly-deathrattle-minion-summoned" => (TriggerType.AFTER_SUMMON, TriggerSource.MINIONS_EXCEPT_SELF, SelfCondition.IsDeathrattleMinion),
                 "friendly-race-summoned" when hasRace => (TriggerType.AFTER_SUMMON, TriggerSource.MINIONS_EXCEPT_SELF, SelfCondition.IsRace(race)),
                 "race-summoned" when hasRace => (TriggerType.AFTER_SUMMON, TriggerSource.ALL_MINIONS, SelfCondition.IsRace(race)),
                 "friendly-minion-died" => (TriggerType.DEATH, TriggerSource.MINIONS_EXCEPT_SELF, null),
@@ -51,6 +52,7 @@ namespace SabberStoneCore.Campaigns
             {
                 "draw" when amount > 0 => new DrawTask(amount),
                 "armor" when amount > 0 => new ArmorTask(amount),
+                "heal-source-full" => new HealFullTask(EntityType.SOURCE),
                 "buff-source" when dependency?.Power?.Enchant != null => new AddEnchantmentTask(dependency, EntityType.SOURCE),
                 "buff-random-other-ally" when dependency?.Power?.Enchant != null => ComplexTask.Create(
                     new RandomTask(1, EntityType.MINIONS_NOSOURCE), new AddEnchantmentTask(dependency, EntityType.STACK)),

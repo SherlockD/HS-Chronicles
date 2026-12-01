@@ -10,9 +10,10 @@ using EngineCard = SabberStoneCore.Model.Card;
 
 internal sealed class NativeCampaignMenu : IDisposable
 {
-    private enum Screen { Profiles, Home, Heroes, Deck, Collection, Shop, Pack, Craft, Card }
+    private enum Screen { Profiles, Home, Heroes, Deck, Collection, Shop, Pack, Craft, Card, Advance, Adventure }
     private const int PageSize = 5;
-    private readonly CampaignRules rules;
+    private readonly CampaignRules startingRules;
+    private readonly IReadOnlyDictionary<string, CampaignRules> installedRules;
     private readonly string folder;
     private NativeCampaignProfile profile;
     private Screen screen, cardBack;
@@ -31,8 +32,8 @@ internal sealed class NativeCampaignMenu : IDisposable
     internal string Status { get; private set; }
     internal string Title => screen switch
     {
-        Screen.Profiles => "Классика 2014 · Профили",
-        Screen.Home => profile.Name,
+        Screen.Profiles => "Историческая кампания · Профили",
+        Screen.Home => profile.Name + " · " + EraTitle(Rules.EraId),
         Screen.Heroes => "Выбор класса",
         Screen.Deck => CardName(profile.HeroId) + " · " + DeckCount,
         Screen.Collection => "Коллекция · " + profile.Collection.Count,
@@ -40,16 +41,24 @@ internal sealed class NativeCampaignMenu : IDisposable
         Screen.Pack => "Карты из бустера",
         Screen.Craft => "Крафт · " + profile.Dust + " пыли",
         Screen.Card => CardName(card.Id),
-        _ => "Классика 2014"
+        Screen.Advance => "Переход в следующую эпоху",
+        Screen.Adventure => "Приключение · " + EraTitle(Rules.EraId),
+        _ => "Историческая кампания"
     };
 
-    private string DeckCount => profile.Deck.Values.Sum() + "/" + rules.DeckSize;
+    private CampaignRules Rules => profile.Rules;
+    private string DeckCount => profile.Deck.Values.Sum() + "/" + Rules.DeckSize;
 
-    internal NativeCampaignMenu(CampaignRules rules, string rootProfile)
+    internal NativeCampaignMenu(IReadOnlyDictionary<string, CampaignRules> rules, string rootProfile)
     {
-        this.rules = rules;
-        folder = NativeCampaignProfile.Folder(rootProfile, rules);
+        installedRules = rules;
+        startingRules = rules[CampaignEraCatalog.FirstEraId];
+        folder = NativeCampaignProfile.Folder(rootProfile, startingRules);
     }
+
+    private CampaignRules FindRules(string id) => id != null && installedRules.TryGetValue(id, out var rules) ? rules : null;
+    private CampaignRules NextRules => FindRules(CampaignEraCatalog.Installed.Next(Rules.EraId)?.Id);
+    private static string EraTitle(string id) => CampaignEraCatalog.Installed.Find(id)?.Title ?? id;
 
     internal IEnumerable<Row> Rows()
     {
@@ -58,21 +67,46 @@ internal sealed class NativeCampaignMenu : IDisposable
             case Screen.Profiles:
                 var slots = NativeCampaignProfile.List(folder);
                 foreach (var row in Pages(slots.Select(slot => new Row("profile." + slot.Id, slot.Error == null ? slot.Name : slot.Name + " · недоступен",
-                    slot.Error == null ? () => Enter(NativeCampaignProfile.Open(folder, rules, slot.Id)) : null)))) yield return row;
+                    slot.Error == null ? () => Enter(NativeCampaignProfile.Open(folder, FindRules, slot.Id)) : null)))) yield return row;
                 if (slots.Count < ProfileCatalog.MaximumSlots)
-                    yield return new Row("profile.new", "Создать профиль", () => Enter(NativeCampaignProfile.Create(folder, rules, NewName(slots), NewSeed())));
+                    yield return new Row("profile.new", "Создать профиль", () => Enter(NativeCampaignProfile.Create(folder, startingRules, NewName(slots), NewSeed())));
                 yield return new Row("quit", "Выход", () => UnityEngine.Application.Quit());
                 break;
             case Screen.Home:
-                yield return new Row("play", "Матч с ботом", profile.HasCompleteDeck ? StartMatch : null);
+                yield return new Row("play", "Рейтинговый матч · " + profile.RankLabel, profile.HasCompleteDeck ? StartMatch : null);
+                if (Rules.Encounters.Count != 0) yield return Navigate("adventure", "Приключение", Screen.Adventure);
+                var next = NextRules;
+                if (next != null && profile.CanAdvanceTo(next))
+                    yield return Navigate("era.advance", "Следующая эпоха · " + EraTitle(next.EraId), Screen.Advance);
                 yield return Navigate("deck", "Колода · " + DeckCount, Screen.Deck);
                 yield return Navigate("collection", "Коллекция", Screen.Collection);
                 yield return Navigate("shop", "Бустеры · " + profile.Gold + " золота", Screen.Shop);
                 yield return Navigate("craft", "Крафт · " + profile.Dust + " пыли", Screen.Craft);
                 yield return new Row("profile.change", "Сменить профиль", () => { Dispose(); Open(Screen.Profiles); });
                 break;
+            case Screen.Advance:
+                var target = NextRules;
+                if (target != null && profile.CanAdvanceTo(target))
+                    yield return new Row("era.confirm", "Перейти · " + EraTitle(target.EraId), () =>
+                    {
+                        profile.AdvanceTo(target);
+                        Open(Screen.Home);
+                        Status = "Открыта эпоха «" + EraTitle(target.EraId) + "». Начат новый рейтинг.";
+                    });
+                yield return Navigate("back", "В профиль", Screen.Home);
+                break;
+            case Screen.Adventure:
+                foreach (var encounter in Rules.Encounters)
+                {
+                    string label = CardName(encounter.HeroId);
+                    if (profile.HasWonAdventure(encounter)) label += " · Пройдено";
+                    yield return new Row("encounter." + encounter.ScenarioId, label,
+                        profile.HasCompleteDeck ? () => StartAdventure(encounter) : null);
+                }
+                yield return Navigate("back", "В профиль", Screen.Home);
+                break;
             case Screen.Heroes:
-                foreach (var row in Pages(rules.HeroIds.Select(id => new Row("hero." + id, CardName(id),
+                foreach (var row in Pages(Rules.HeroIds.Select(id => new Row("hero." + id, CardName(id),
                     () => { profile.UseStarterDeck(id); Open(Screen.Deck); })))) yield return row;
                 yield return Navigate("back", "Назад", Screen.Deck);
                 break;
@@ -81,11 +115,11 @@ internal sealed class NativeCampaignMenu : IDisposable
             case Screen.Craft:
                 var owned = profile.Collection;
                 var deck = profile.Deck;
-                var available = rules.Cards.All.Where(item => item.Collectible && item.Type is CardType.MINION or CardType.SPELL or CardType.WEAPON);
+                var available = Rules.Cards.All.Where(item => item.Collectible && item.Type is CardType.MINION or CardType.SPELL or CardType.WEAPON);
                 if (screen == Screen.Collection) available = available.Where(item => owned.ContainsKey(item.Id));
-                if (screen == Screen.Craft) available = available.Where(item => rules.TryGetCraftCost(item.Id, out _));
+                if (screen == Screen.Craft) available = available.Where(item => Rules.TryGetCraftCost(item.Id, out _));
                 if (screen == Screen.Deck) available = available.Where(item => owned.ContainsKey(item.Id) &&
-                    (item.Class == CardClass.NEUTRAL || item.Class == rules.Cards.FromId(profile.HeroId).Class));
+                    (item.Class == CardClass.NEUTRAL || item.Class == Rules.Cards.FromId(profile.HeroId).Class));
                 foreach (var row in Pages(available.OrderBy(item => item.Cost).ThenBy(item => CardName(item.Id), StringComparer.CurrentCulture)
                     .Select(item => new Row("card." + item.Id, CardRow(item, owned, deck), () => SelectCard(item))))) yield return row;
                 if (screen == Screen.Deck) yield return Navigate("hero", "Выбрать класс и стартовую колоду", Screen.Heroes);
@@ -100,16 +134,23 @@ internal sealed class NativeCampaignMenu : IDisposable
                     yield return new Row("deck.add", "Добавить в колоду", canAdd ? () => profile.ChangeDeck(card.Id, 1) : null);
                     yield return new Row("deck.remove", "Убрать из колоды", count > 0 ? () => profile.ChangeDeck(card.Id, -1) : null);
                 }
-                if (cardBack == Screen.Craft && rules.TryGetCraftCost(card.Id, out int cost))
+                if (cardBack == Screen.Craft && Rules.TryGetCraftCost(card.Id, out int cost))
                     yield return new Row("craft.create", "Создать за " + cost + " пыли", profile.Dust >= cost ? () =>
                     {
                         profile.Craft(card.Id);
                         Status = "В коллекции: " + Count(profile.Collection, card.Id);
                     } : null);
+                if (cardBack == Screen.Collection && Rules.TryGetDisenchantValue(card.Id, out int refund))
+                    yield return new Row("card.disenchant", "Распылить за " + refund + " пыли",
+                        Count(profile.Collection, card.Id) > Count(profile.Deck, card.Id) ? () =>
+                        {
+                            profile.Disenchant(card.Id);
+                            Status = "Пыль: " + profile.Dust;
+                        } : null);
                 yield return new Row("back", "Назад", () => { screen = cardBack; page = cardBackPage; });
                 break;
             case Screen.Shop:
-                yield return new Row("pack.buy", "Купить за " + rules.PackPrice + " золота", profile.Gold >= rules.PackPrice ? profile.BuyPack : null);
+                yield return new Row("pack.buy", "Купить за " + Rules.PackPrice + " золота", profile.Gold >= Rules.PackPrice ? profile.BuyPack : null);
                 yield return new Row("pack.open", "Открыть бустер", profile.UnopenedPacks > 0 ? () =>
                 {
                     revealedPack = profile.OpenPack();
@@ -155,7 +196,7 @@ internal sealed class NativeCampaignMenu : IDisposable
 
     private string CardName(string id)
     {
-        var definition = DefLoader.Get().GetEntityDef(NativeMatch.TransportCardId(rules.Cards.ClientIdFor(id) ?? id));
+        var definition = DefLoader.Get().GetEntityDef(NativeMatch.TransportCardId(Rules.Cards.ClientIdFor(id) ?? id));
         return CardTextBuilder.GetDefaultCardName(definition) ?? id;
     }
 
@@ -178,13 +219,22 @@ internal sealed class NativeCampaignMenu : IDisposable
 
     private void StartMatch()
     {
-        ClientBridge.StartCampaignMatch(profile, rules.OpponentIds[0], NewSeed(), message =>
-        {
-            Playing = false;
-            Status = message;
-            NativeProfileSelector.ResumeCampaign(this);
-        });
+        int seed = NewSeed();
+        ClientBridge.StartCampaignMatch(profile, Rules.OpponentIds[seed % Rules.OpponentIds.Count], seed, ReturnFromMatch);
         Playing = true;
+    }
+
+    private void StartAdventure(CampaignEncounter encounter)
+    {
+        ClientBridge.StartCampaignAdventure(profile, encounter, CardName(encounter.HeroId), NewSeed(), ReturnFromMatch);
+        Playing = true;
+    }
+
+    private void ReturnFromMatch(string message)
+    {
+        Playing = false;
+        Status = message;
+        NativeProfileSelector.ResumeCampaign(this);
     }
 
     internal void Execute(Row row)

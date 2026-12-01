@@ -13,6 +13,9 @@ const string baseCard = "fixture_sentinel";
 const string copy = "fixture_copy";
 const string transform = "fixture_transform";
 
+CampaignProgressProof.Run();
+CampaignProfileFileProof.Run();
+
 Check(Cards.Count == 0 && !Cards.All.Any() && !Cards.AllStandard.Any(), "engine initializes without embedded current cards");
 Check(!CampaignCardCatalog.IsInstalled("fixture-not-installed"), "catalog availability checks do not load missing resources");
 Reject<InvalidDataException>(() => CampaignCardCatalog.Load("fixture-not-installed"), "missing declared catalog");
@@ -82,6 +85,7 @@ VerifyClassicBattlecries();
 VerifyClassicCombo();
 VerifyClassicTargetingAndForms();
 ClassicRulesProof.Run();
+NaxxCampaignCardsProof.Run();
 Console.WriteLine("Campaign engine checks passed.");
 
 static void VerifyAdditionalEffects()

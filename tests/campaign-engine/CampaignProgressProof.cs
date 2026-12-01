@@ -1,0 +1,202 @@
+using System.Text;
+using System.Xml.Linq;
+using SabberStoneCore.Campaigns;
+using SabberStoneCore.Enums;
+using SabberStoneCore.Model;
+using SabberStoneCore.Tasks.PlayerTasks;
+
+internal static class CampaignProgressProof
+{
+    private const string Hero = "fixture_trail_hero";
+    private const string Reward = "fixture_trail_reward";
+
+    internal static void Run()
+    {
+        using var eraData = Xml($"""
+            <CampaignEras schemaVersion="1">
+              <Era id="classic-2014" title="First" month="2014-06">
+                <Content rules="fixture-rules-early" cards="fixture-trail-early" collection="starter"
+                  economy="economy" heroes="heroes" opponents="opponents"/>
+              </Era>
+              <Era id="curse-of-naxxramas" title="Second" month="2014-07">
+                <Content rules="fixture-rules-later" cards="fixture-trail-later" collection="starter"
+                  economy="economy" heroes="heroes" opponents="opponents"><Adventure id="fixture-adventure"/></Content>
+                <Adventure id="fixture-adventure" title="The Crag">
+                  <Encounter scenario="42" version="1" board="1" hero="fixture_trail_boss" power="fixture_trail_power">
+                    <Card id="fixture_trail_amber" count="2"/><Card id="fixture_trail_birch" count="2"/>
+                    <Card id="fixture_trail_clay" count="1"/><Reward id="{Reward}" count="2"/>
+                  </Encounter>
+                </Adventure>
+              </Era>
+              <Era id="goblins-vs-gnomes" title="Third" month="2014-12">
+                <Content rules="fixture-rules-later" cards="fixture-trail-later" collection="starter"
+                  economy="economy" heroes="heroes" opponents="opponents"/>
+              </Era>
+            </CampaignEras>
+            """);
+        var catalog = CampaignEraCatalog.Read(eraData);
+        var classic = Rules(catalog.Eras[0], later: false);
+        var naxx = Rules(catalog.Eras[1], later: true);
+        var future = Rules(catalog.Eras[2], later: true);
+        var encounter = naxx.Encounters.Single();
+        var run = new CampaignRun(classic, 569, catalog);
+        var deck = run.DefaultDeck(Hero).Cards;
+        run.BuyPack();
+        run.Craft("fixture_trail_amber");
+
+        var legacy = Save(run);
+        legacy.SetAttributeValue("schemaVersion", "1");
+        legacy.Element("Ladder")!.Remove();
+        legacy.Element("LegendEras")!.Remove();
+        legacy.Element("AdventureWins")!.Remove();
+        legacy.Element("Packs")!.Elements().Single().RemoveAttributes();
+        run = Reload(classic, catalog, legacy);
+        Check(run.RankLabel == "Bronze 10" && run.UnopenedPacks == 1 && run.Gold == 900 && run.Dust == 60 &&
+            run.Collection["fixture_trail_amber"] == 3, "schema 1 loads with a new ladder and intact resources");
+        Check(!run.CanAdvanceTo(naxx), "Legend is required to unlock the immediate next era");
+        Reject<InvalidOperationException>(() => run.AdvanceTo(naxx), "transition before Legend");
+        Reject<InvalidOperationException>(() => run.StartAdventure(Hero, deck, encounter, 89), "encounter in a different era");
+
+        var match = run.StartMatch(Hero, deck, "fixture-opponent", 200);
+        Finish(match, won: true);
+        var beforeRankedCommit = run.RankLabel;
+        Reject<IOException>(() => run.SettleMatch(_ => throw new IOException()), "ranked save failure");
+        Check(run.Gold == 900 && run.RankLabel == beforeRankedCommit, "failed ranked commit restores gold and ladder");
+        Check(run.SettleMatch() == 10 && run.Gold == 910 && run.RankLabel != beforeRankedCommit, "retry settles the ranked result once");
+        for (int i = 0; i < 80 && run.RankLabel != "Legend"; i++)
+        {
+            Finish(run.StartMatch(Hero, deck, "fixture-opponent", 201 + i), won: true);
+            run.SettleMatch();
+        }
+        Check(run.RankLabel == "Legend", "ordinary ranked results can climb to Legend");
+        match = run.StartMatch(Hero, deck, "fixture-opponent", 300);
+        Check(!run.CanAdvanceTo(naxx), "a running ranked match pins the current rules");
+        Finish(match, won: false);
+        Check(run.SettleMatch() == 0 && run.RankLabel == "Legend", "Legend survives a loss");
+
+        var beforeAdvance = Save(run);
+        run = Reload(classic, catalog, beforeAdvance);
+        Check(run.CanAdvanceTo(naxx) && !run.CanAdvanceTo(future), "restart keeps the unlock for the immediate next era");
+        Reject<IOException>(() => run.AdvanceTo(naxx, _ => throw new IOException()), "era transition save failure");
+        Check(run.CanAdvanceTo(naxx) && XNode.DeepEquals(beforeAdvance, Save(run)), "failed transition retains the old era and ladder");
+
+        XElement persisted = null;
+        run.AdvanceTo(naxx, next => persisted = Save(next));
+        Reject<InvalidDataException>(() => Reload(classic, catalog, persisted), "new save opened with Classic rules");
+        Reject<InvalidDataException>(() => Reload(naxx, catalog, persisted), "missing historical pack rules");
+        run = Reload(naxx, catalog, persisted, classic);
+        Check(run.RankLabel == "Bronze 10" && run.Rules == naxx && !run.CanAdvanceTo(future), "reload opens the new era with a fresh ladder");
+        Check(persisted.Element("LegendEras")!.Elements().Single().Attribute("id")!.Value == classic.EraId,
+            "the previous Legend milestone survives activation");
+        foreach (string attribute in new[] { "seed", "gold", "dust", "packSequence" })
+            Check((string)beforeAdvance.Attribute(attribute) == (string)persisted.Attribute(attribute),
+                "era transition preserves " + attribute);
+        Check(XNode.DeepEquals(beforeAdvance.Element("Collection"), persisted.Element("Collection")) &&
+            XNode.DeepEquals(beforeAdvance.Element("Packs"), persisted.Element("Packs")), "era transition preserves collection and sealed draws");
+        foreach (Action<XElement> corrupt in new Action<XElement>[]
+        {
+            pack => pack.Elements().Last().Remove(),
+            pack => pack.Elements().First().SetAttributeValue("id", Reward),
+            pack => pack.SetAttributeValue("rulesHash", "changed"),
+            pack => pack.SetAttributeValue("era", future.EraId)
+        })
+        {
+            var invalid = new XElement(persisted);
+            corrupt(invalid.Element("Packs")!.Elements().Single());
+            Reject<InvalidDataException>(() => Reload(naxx, catalog, invalid, classic), "tampered sealed pack");
+        }
+        run.ValidateDeck(Hero, deck);
+        Check(run.OpenPack().SequenceEqual(Enumerable.Repeat("fixture_trail_amber", 5)), "old pack retains its original contents and size");
+        run.BuyPack();
+        Check((string)Save(run).Attribute("packSequence") == "2" &&
+            run.OpenPack().SequenceEqual(Enumerable.Repeat("fixture_trail_birch", 3)), "next pack uses the new rules and continues the purchase sequence");
+        Reject<InvalidOperationException>(() => run.AdvanceTo(naxx), "second activation of the same era");
+        Reject<InvalidOperationException>(() => run.AdvanceTo(classic), "return to a completed era");
+
+        var beforeAdventure = Save(run);
+        match = run.StartAdventure(Hero, deck, encounter, 320);
+        Check(match.CampaignCards == naxx.Cards && match.Player2.Hero.Card.Id == "fixture_trail_boss" &&
+            match.Player2.Hero.HeroPower.Card.Id == "fixture_trail_power", "adventure pins the active era and starts with its authored boss");
+        Finish(match, won: false);
+        var reward = run.SettleMatchWithReward();
+        Check(reward.Gold == 0 && reward.CardId == null && !run.HasWonAdventure(encounter) &&
+            XNode.DeepEquals(beforeAdventure, Save(run)), "adventure loss grants nothing and leaves the ladder unchanged");
+
+        Finish(run.StartAdventure(Hero, deck, encounter, 321), won: true);
+        Reject<IOException>(() => run.SettleMatchWithReward(_ => throw new IOException()), "adventure save failure");
+        Check(!run.HasWonAdventure(encounter) && !run.Collection.ContainsKey(Reward), "failed adventure commit rolls back both reward and victory");
+        reward = run.SettleMatchWithReward(next => persisted = Save(next));
+        Check(reward.Gold == 0 && reward.CardId == Reward && reward.Copies == 2, "first victory grants both copies exactly once");
+        Reject<InvalidOperationException>(() => run.SettleMatchWithReward(), "processed adventure result");
+        run = Reload(naxx, catalog, persisted);
+        Check(run.HasWonAdventure(encounter) && run.Collection[Reward] == 2 &&
+            XNode.DeepEquals(beforeAdventure.Element("Ladder"), persisted.Element("Ladder")), "first victory and copies survive reload without moving the ladder");
+        Finish(run.StartAdventure(Hero, deck, encounter, 322), won: true);
+        reward = run.SettleMatchWithReward();
+        Check(reward.CardId == null && reward.Copies == 0 && XNode.DeepEquals(persisted, Save(run)), "replaying a victory gives no duplicate reward");
+    }
+
+    private static CampaignRules Rules(CampaignEra era, bool later)
+    {
+        using var cardsData = Xml($$"""
+            {"schemaVersion":1,"meta":"{{era.Content.CardPoolId}}","coin":"fixture_trail_coin","cards":[
+              {"id":"{{Hero}}","dbf":95001,"name":"Scout","tags":[[202,3],[199,4],[45,30],[380,95002]]},
+              {"id":"fixture_trail_power","dbf":95002,"name":"Watch","tags":[[202,10],[199,4],[48,2],[2,1]],"effect":"temporary-mana"},
+              {"id":"fixture_trail_coin","dbf":95003,"name":"Voucher","tags":[[202,5],[199,12],[2,1]],"effect":"temporary-mana"},
+              {"id":"fixture_trail_amber","dbf":95004,"name":"Amber","tags":[[202,4],[199,12],[321,1],[48,1],[47,2],[45,2],[183,1]]},
+              {"id":"fixture_trail_birch","dbf":95005,"name":"Birch","tags":[[202,4],[199,12],[321,1],[48,2],[47,2],[45,2],[183,1]]},
+              {"id":"fixture_trail_clay","dbf":95006,"name":"Clay","tags":[[202,4],[199,12],[321,1],[48,3],[47,2],[45,2],[183,1]]},
+              {"id":"fixture_trail_boss","dbf":95007,"name":"Warden","tags":[[202,3],[199,4],[45,30],[380,95002]]},
+              {"id":"{{Reward}}","dbf":95008,"name":"Thistle","tags":[[202,4],[199,12],[321,1],[48,2],[47,2],[45,2],[183,1]]}
+            ]}
+            """);
+        var cards = CampaignCardCatalog.Read(era.Content.CardPoolId, cardsData);
+        const string deck = """
+            <Card id="fixture_trail_amber" count="2"/><Card id="fixture_trail_birch" count="2"/>
+            <Card id="fixture_trail_clay" count="1"/>
+            """;
+        using var rulesData = Xml($"""
+            <CampaignRules schemaVersion="1" id="{era.Content.RulesId}" deckSize="5">
+              <Heroes id="heroes"><Hero id="{Hero}"/></Heroes>
+              <Collection id="starter">{deck}</Collection>
+              <Economy id="economy" startingGold="1000" startingDust="100" winGold="10">
+                <Pack gold="100" size="{(later ? 3 : 5)}"><Card id="{(later ? "fixture_trail_birch" : "fixture_trail_amber")}"/></Pack>
+                <Craft id="fixture_trail_amber" dust="40" refund="5"/>
+              </Economy>
+              <Opponents id="opponents"><Opponent id="fixture-opponent" name="Scout" hero="{Hero}">{deck}</Opponent></Opponents>
+            </CampaignRules>
+            """);
+        return CampaignRules.Read(era, cards, rulesData);
+    }
+
+    private static MemoryStream Xml(string contents) => new(Encoding.UTF8.GetBytes(contents));
+
+    private static XElement Save(CampaignRun run)
+    {
+        using var stream = new MemoryStream();
+        run.Write(stream);
+        stream.Position = 0;
+        return XElement.Load(stream);
+    }
+
+    private static CampaignRun Reload(CampaignRules rules, CampaignEraCatalog catalog, XElement save, CampaignRules previous = null)
+    {
+        using var stream = Xml(save.ToString(SaveOptions.DisableFormatting));
+        return CampaignRun.Read(rules, stream, catalog, era => era == previous?.EraId ? previous : null);
+    }
+
+    private static void Finish(Game game, bool won) => Check(game.Process(ConcedeTask.Any(won ? game.Player2 : game.Player1)) &&
+        game.State == State.COMPLETE && game.Player1.PlayState == (won ? PlayState.WON : PlayState.LOST), "game reaches the requested outcome");
+
+    private static void Reject<T>(Action attempt, string name) where T : Exception
+    {
+        try { attempt(); }
+        catch (T) { return; }
+        throw new InvalidOperationException("Accepted " + name);
+    }
+
+    private static void Check(bool condition, string name)
+    {
+        if (!condition) throw new InvalidOperationException(name);
+    }
+}

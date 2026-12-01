@@ -1,7 +1,10 @@
 #if ENGINE_SOURCE
 using System;
 using System.Linq;
+using SabberStoneCore.Campaigns;
 using UnityEngine;
+using EngineGame = SabberStoneCore.Model.Game;
+using EnginePlayState = SabberStoneCore.Enums.PlayState;
 using EngineState = SabberStoneCore.Enums.State;
 
 internal static partial class ClientBridge
@@ -11,9 +14,10 @@ internal static partial class ClientBridge
         internal NativeCampaignProfile Profile;
         internal NativeMatch Native;
         internal Action<string> Return;
+        internal CampaignEncounter Encounter;
         internal EndGameScreen EndScreen;
         internal float RetryAt;
-        internal int? Reward;
+        internal string Result;
         internal string ReturnMessage;
     }
 
@@ -22,18 +26,34 @@ internal static partial class ClientBridge
 
     internal static void StartCampaignMatch(NativeCampaignProfile profile, string opponent, int seed, Action<string> onReturn)
     {
+        if (!profile.Rules.OpponentIds.Contains(opponent))
+            throw new InvalidOperationException("The opponent is unavailable in this era.");
+        StartCampaignGame(profile, seed, () => profile.StartMatch(opponent, seed), onReturn, null);
+    }
+
+    internal static void StartCampaignAdventure(NativeCampaignProfile profile, CampaignEncounter encounter, string opponentName,
+        int seed, Action<string> onReturn)
+    {
+        if (!profile.Rules.Encounters.Contains(encounter))
+            throw new InvalidOperationException("The encounter is unavailable in this era.");
+        StartCampaignGame(profile, seed, () => profile.StartAdventure(encounter, seed, opponentName), onReturn, encounter);
+    }
+
+    private static void StartCampaignGame(NativeCampaignProfile profile, int seed, Func<EngineGame> start,
+        Action<string> onReturn, CampaignEncounter encounter)
+    {
         if (!campaignMode || staged || GameMgr.Get() == null || Network.Get() == null || !SceneMgr.IsInitialized() || SceneMgr.Get().IsTransitioning())
             throw new InvalidOperationException("The campaign match is not ready.");
-        if (!profile.HasCompleteDeck || !profile.Rules.OpponentIds.Contains(opponent))
-            throw new InvalidOperationException("Choose a legal deck and opponent before starting a match.");
-        match = new NativeMatch(Send, profile.Rules.Cards, seed, () => profile.StartMatch(opponent, seed));
+        if (!profile.HasCompleteDeck)
+            throw new InvalidOperationException("Choose a complete deck before starting a match.");
+        match = new NativeMatch(Send, profile.Rules.Cards, seed, start);
         match.MatchId = matchId = Guid.NewGuid().ToString("N");
-        campaign = new CampaignMatch { Profile = profile, Native = match, Return = onReturn };
+        campaign = new CampaignMatch { Profile = profile, Native = match, Return = onReturn, Encounter = encounter };
         npcFailed = false;
         try
         {
             ConfigureNativeMatch();
-            QueueLocalGame(false, null, 0, 0);
+            QueueLocalGame(false, null, encounter?.ScenarioId ?? 0, encounter?.BoardId ?? 0);
         }
         catch
         {
@@ -54,16 +74,24 @@ internal static partial class ClientBridge
         }
         if (session.Native.Game?.State == EngineState.COMPLETE)
         {
-            if (!session.Reward.HasValue && Time.realtimeSinceStartup >= session.RetryAt)
+            if (session.Result == null && Time.realtimeSinceStartup >= session.RetryAt)
             {
-                try { session.Reward = session.Profile.CompleteMatch(session.Native.Game); }
+                try
+                {
+                    var game = session.Native.Game;
+                    var reward = session.Profile.CompleteMatch(game);
+                    session.Result = session.Encounter == null ? "Золото за матч: " + reward.Gold
+                        : reward.Copies > 0 ? "Первая победа. Карты добавлены в коллекцию: " + reward.Copies
+                        : game.Player1.PlayState == EnginePlayState.WON ? "Победа. Награда уже получена."
+                        : "Бой завершён. Босса можно вызвать снова.";
+                }
                 catch (Exception error)
                 {
                     session.RetryAt = Time.realtimeSinceStartup + 2;
                     log.LogError("CAMPAIGN_SAVE_FAILED " + error);
                 }
             }
-            if (!gameplay && npcGameplaySeen && session.Reward.HasValue) EndCampaignMatch("Золото за матч: " + session.Reward.Value);
+            if (!gameplay && npcGameplaySeen && session.Result != null) EndCampaignMatch(session.Result);
         }
         else if (npcFailed || staged && !localConnected || npcGameplaySeen && !gameplay)
             EndCampaignMatch("Матч прерван.");
@@ -98,7 +126,7 @@ internal static partial class ClientBridge
         if (campaign.EndScreen == screen && campaign.Native.Game?.State == EngineState.COMPLETE)
         {
             ObserveCampaign(true);
-            if (campaign.Reward.HasValue) EndCampaignMatch("Золото за матч: " + campaign.Reward.Value);
+            if (campaign?.Result is string result) EndCampaignMatch(result);
         }
         return false;
     }

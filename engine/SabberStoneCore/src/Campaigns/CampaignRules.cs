@@ -36,6 +36,7 @@ namespace SabberStoneCore.Campaigns
         public IReadOnlyDictionary<string, int> Starter { get; }
         public IReadOnlyList<string> HeroIds { get; }
         public IReadOnlyList<string> OpponentIds { get; }
+        public IReadOnlyList<CampaignEncounter> Encounters { get; }
 
         private CampaignRules(CampaignEra era, CampaignCardCatalog cards, XElement root)
         {
@@ -111,6 +112,38 @@ namespace SabberStoneCore.Campaigns
             }
             if (_opponents.Count == 0) throw Invalid("The rules require at least one opponent.");
             OpponentIds = Array.AsReadOnly(_opponents.Keys.ToArray());
+
+            Encounters = Array.AsReadOnly(era.Adventures.Where(adventure => era.Content.AdventureIds.Contains(adventure.Id))
+                .SelectMany(adventure => adventure.Encounters).ToArray());
+            if (Encounters.Select(encounter => encounter.ScenarioId).Distinct().Count() != Encounters.Count)
+                throw Invalid("Duplicate encounter scenario in " + EraId);
+            foreach (var encounter in Encounters) ResolveEncounter(encounter);
+        }
+
+        internal (Card Hero, IReadOnlyList<Card> Deck) ResolveEncounter(CampaignEncounter encounter)
+        {
+            if (encounter == null || !Encounters.Contains(encounter))
+                throw new InvalidOperationException("The encounter is unavailable in " + EraId);
+            var hero = Cards.FromId(encounter.HeroId);
+            var power = Cards.FromId(encounter.HeroPowerId);
+            if (hero?.Type != CardType.HERO || hero.Health <= 0 || HeroIds.Contains(hero.Id) ||
+                power?.Type != CardType.HERO_POWER || hero[GameTag.HERO_POWER] != power.AssetId || power.Power?.PowerTask == null)
+                throw Invalid("Invalid boss or hero power for scenario " + encounter.ScenarioId);
+            if (encounter.Deck.Values.Sum(count => (long)count) != DeckSize ||
+                encounter.Dependencies.Any(id => Cards.FromId(id) == null))
+                throw Invalid("Incomplete deck or dependencies for scenario " + encounter.ScenarioId);
+            var deck = new List<Card>(DeckSize);
+            foreach (var row in encounter.Deck)
+            {
+                var card = Cards.FromId(row.Key);
+                if (!IsDeckCard(card) || !card.Implemented || row.Value > DeckCopyLimit(card))
+                    throw Invalid("Invalid boss deck card " + row.Key);
+                deck.AddRange(Enumerable.Repeat(card, row.Value));
+            }
+            var reward = Cards.FromId(encounter.RewardCardId);
+            if (!IsDeckCard(reward) || encounter.RewardCopies > DeckCopyLimit(reward))
+                throw Invalid("Invalid first victory reward for scenario " + encounter.ScenarioId);
+            return (hero, deck.AsReadOnly());
         }
 
         private static string ResourceName(CampaignEra era) => "SabberStoneCore.Resources.CampaignRules." + era.Content.RulesId + ".xml";
@@ -135,6 +168,12 @@ namespace SabberStoneCore.Campaigns
             }
             cost = 0;
             return false;
+        }
+
+        public bool TryGetDisenchantValue(string id, out int refund)
+        {
+            refund = id != null && _craft.TryGetValue(id, out var price) ? price.Refund : 0;
+            return refund > 0;
         }
 
         public static CampaignRules Read(CampaignEra era, CampaignCardCatalog cards, Stream stream)

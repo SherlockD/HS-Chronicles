@@ -3,8 +3,10 @@
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
+    <DefineConstants>$(DefineConstants);ENGINE_SOURCE</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../engine/SabberStoneCore/SabberStoneCore.csproj" />
+    <Compile Include="../../plugin/NativeCampaignProfile.cs" Link="NativeCampaignProfile.cs" />
   </ItemGroup>
 </Project>

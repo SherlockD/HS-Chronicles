@@ -69,6 +69,8 @@ namespace SabberStoneCore.Campaigns
                         TriggerSource.MINIONS),
                 "classic-trigger:durability-on-any-secret" when card.Type == CardType.WEAPON && enchantment?.Power?.Enchant != null =>
                     On(TriggerType.SECRET_REVEALED, new AddEnchantmentTask(enchantment, EntityType.SOURCE)),
+                "classic-trigger:durability-on-friendly-secret" when card.Type == CardType.WEAPON && enchantment?.Power?.Enchant != null =>
+                    On(TriggerType.SECRET_REVEALED, new AddEnchantmentTask(enchantment, EntityType.SOURCE), TriggerSource.FRIENDLY),
                 "classic-trigger:durability-enchantment" when card.Type == CardType.ENCHANTMENT && amount > 0 =>
                     new Power { Enchant = new Enchant(GameTag.DURABILITY, EffectOperator.ADD, amount) },
                 "classic-trigger:turn-start-half-chance-draw" when card.Type == CardType.MINION =>
@@ -124,15 +126,7 @@ namespace SabberStoneCore.Campaigns
                     new Power { PowerTask = new AddEnchantmentTask(enchantment, EntityType.CONTROLLER) },
                 "classic-trigger:make-enemy-spells-free-next-turn" when card.Type == CardType.MINION &&
                     card[GameTag.BATTLECRY] == 1 && enchantment?.Power?.Aura != null =>
-                    new Power
-                    {
-                        PowerTask = new CustomTask((game, controller, source, target, stack) =>
-                        {
-                            var opponent = controller.Opponent;
-                            var instance = Enchantment.GetInstance(opponent, (IPlayable)source, opponent, enchantment);
-                            enchantment.Power.Aura.Activate(instance);
-                        })
-                    },
+                    new Power { PowerTask = ApplyOpponentControllerAura(enchantment) },
                 "classic-trigger:free-spells-next-turn" when card.Type == CardType.ENCHANTMENT =>
                     new Power
                     {
@@ -199,6 +193,14 @@ namespace SabberStoneCore.Campaigns
 
         private static Power On(TriggerType timing, ISimpleTask task, TriggerSource source = TriggerSource.ALL, bool eitherTurn = false) =>
             new Power { Trigger = new Trigger(timing) { TriggerSource = source, SingleTask = task, EitherTurn = eitherTurn } };
+
+        internal static ISimpleTask ApplyOpponentControllerAura(Card enchantment) =>
+            new CustomTask((game, controller, source, target, stack) =>
+            {
+                var opponent = controller.Opponent;
+                var instance = Enchantment.GetInstance(opponent, (IPlayable)source, opponent, enchantment);
+                enchantment.Power.Aura.Activate(instance);
+            });
 
         private static Power StatBuffUntilDestroyed(TriggerType timing, int attack, int health, bool eitherTurn)
         {

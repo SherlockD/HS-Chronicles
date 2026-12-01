@@ -29,8 +29,8 @@ internal static class AdventureEncounterProof
     internal static void Run()
     {
         Check(!AdventureEncounter.TryResolve(273, out var absent, out var reason) && absent == null
-            && reason.Contains("30-card") && reason.Contains("NAX1_04") && reason.Contains("NAX1_05")
-            && !reason.Contains("NAX1_03"), "bundled encounter identifies missing rules and deck: " + reason);
+            && reason.Contains("NAX1_04") && !reason.Contains("30-card"),
+            "campaign encounter needs the active era catalog for its implemented deck and power: " + reason);
         Check(!AdventureEncounter.TryResolve(-1, out absent, out reason) && absent == null && reason.Contains("-1"),
             "unregistered scenario");
         const string deck = "<Card id='CS2_182' count='30'/>";

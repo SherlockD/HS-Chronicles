@@ -2,6 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
+#if CAMPAIGN_ENGINE_LADDER
+namespace SabberStoneCore.Campaigns
+{
+#endif
+
 // Retail ranked rules on a linear star index, fed by a hidden rating.
 // Spec: docs/superpowers/specs/2026-10-24-ladder-rules-design.md. Pure: no profile, Unity or native types.
 public enum LadderOutcome { Win, Loss, Tie }
@@ -228,6 +233,9 @@ public static class LadderRules
     private static int Clamp(int value, int min, int max) => Math.Max(min, Math.Min(max, value));
 }
 
+#if CAMPAIGN_ENGINE_LADDER
+}
+#else
 // #37 Standard Casual (owner 2026-10-28): a hidden matchmaking rating, never shown and never read by the ladder. Seeded from
 // the ranked hidden rating at the first Casual game, then moved by Elo on Casual results only. Ties change nothing, as on
 // the ladder; an abandoned Casual match is a loss.
@@ -262,3 +270,4 @@ public static class CasualRules
     }
     private static double Clamp(double rating) => Math.Max(MinRating, Math.Min(MaxRating, rating));
 }
+#endif

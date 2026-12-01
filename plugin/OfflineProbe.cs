@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -344,11 +345,13 @@ public sealed class OfflineProbe : BaseUnityPlugin
         try
         {
 #if ENGINE_SOURCE
-            CampaignRules rules = null;
+            Dictionary<string, CampaignRules> rules = null;
             ClientChecks.Step step = ClientChecks.Tick(Time.realtimeSinceStartup, previewEra == null ? null : () =>
             {
-                rules = CampaignRules.Load(previewEra, ClientBridge.ResolveCampaignAssetId);
-                return rules.Cards.All.Select(card => NativeMatch.TransportCardId(rules.Cards.ClientIdFor(card.Id) ?? card.Id)).ToArray();
+                rules = CampaignEraCatalog.Installed.Eras.Where(CampaignRules.IsInstalled)
+                    .ToDictionary(era => era.Id, era => CampaignRules.Load(era, ClientBridge.ResolveCampaignAssetId), StringComparer.Ordinal);
+                return rules.Values.SelectMany(eraRules => eraRules.Cards.All.Select(card =>
+                    NativeMatch.TransportCardId(eraRules.Cards.ClientIdFor(card.Id) ?? card.Id))).Distinct(StringComparer.Ordinal).ToArray();
             });
 #else
             ClientChecks.Step step = ClientChecks.Tick(Time.realtimeSinceStartup);

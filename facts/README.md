@@ -44,7 +44,9 @@ The bundled `data/campaign/<catalog>-stats.xml` supplies authoritative numeric p
 
 To test client identity mode in `HsSim campaign`, pass a local `client-ids.json` as the last argument. It is a JSON object mapping each `clientId` or unaliased campaign string ID to a numeric ID. The simulator displays string IDs for these cards. This lookup file supplies numeric IDs for headless tests.
 
-Build the Classic 2014 preview with `dotnet build plugin/OfflineProbe.csproj -c Release -p:CampaignPreview=true`. This build embeds `classic-2014.json` and the matching content and rules from `data/campaign/`. The preview uses its own campaign profiles and the installed client's card definitions.
+Build the campaign preview with `dotnet build plugin/OfflineProbe.csproj -c Release -p:CampaignPreview=true`. It packages the Classic 2014 and Curse of Naxxramas catalogs with their content and rules from `data/campaign/`. The preview uses its own campaign profiles and the installed client's card definitions. Reaching Legend in Classic unlocks the transition in the same profile. Naxxramas uses snapshot `1.2.0.6485`, with the Classic pack pool, 29 new craftable cards and the first adventure reward.
+
+Run the packaged preview checks with `dotnet run --project tests/campaign-engine/CampaignEngineTests.csproj -c Release -p:CampaignPreview=true`. These checks exercise the historical card rules, profile transition and reuse of the saved hero, deck and unopened packs.
 
 For translated catalogs with their own text, add `<catalog>.<locale>.json`. A translation is keyed to the English text of the same version. The plugin uses English when a translation is missing or stale.
 

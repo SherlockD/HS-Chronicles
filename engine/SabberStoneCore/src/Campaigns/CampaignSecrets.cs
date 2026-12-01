@@ -56,6 +56,21 @@ namespace SabberStoneCore.Campaigns
                             return list;
                         }))
                 },
+                "secret-copy-friendly-minion-on-death" when amount > 0 => new Trigger(TriggerType.DEATH)
+                {
+                    TriggerSource = TriggerSource.MINIONS,
+                    SingleTask = ComplexTask.Create(
+                        new ConditionTask(EntityType.SOURCE, SelfCondition.IsHandFull),
+                        ComplexTask.False(ComplexTask.Secret(new CopyTask(EntityType.TARGET, Zone.HAND, amount))))
+                },
+                "secret-buff-friendly-minion-on-death" when dependency?.Power?.Enchant != null => new Trigger(TriggerType.DEATH)
+                {
+                    TriggerSource = TriggerSource.MINIONS,
+                    SingleTask = ComplexTask.Create(
+                        new ConditionTask(EntityType.SOURCE, new SelfCondition(source => source.Controller.BoardZone.AnyInteractable())),
+                        ComplexTask.True(ComplexTask.Secret(new RandomTask(1, EntityType.MINIONS),
+                            new AddEnchantmentTask(dependency, EntityType.STACK))))
+                },
                 "secret-copy-played-minion" => OnEnemyMinionPlayed(
                     WithBoardSpace(new SummonCopyTask(EntityType.EVENT_SOURCE))),
                 "secret-prevent-fatal-damage" when dependency?.Power?.Enchant is { IsOneTurnEffect: true } enchant &&

@@ -65,7 +65,7 @@ namespace SabberStoneCore.Campaigns
             var children = row.Elements().ToArray();
             if (children.Any(child => child.Name != "Encounter"))
                 throw new InvalidDataException("Invalid adventure declaration for " + Id);
-            var encounters = children.Select(child => new CampaignEncounter(child)).ToArray();
+            var encounters = children.Select(child => new CampaignEncounter(Id, child)).ToArray();
             if (encounters.Select(encounter => encounter.ScenarioId).Distinct().Count() != encounters.Length)
                 throw new InvalidDataException("Duplicate encounter in " + Id);
             Encounters = Array.AsReadOnly(encounters);
@@ -74,16 +74,20 @@ namespace SabberStoneCore.Campaigns
 
     public sealed class CampaignEncounter
     {
+        public string AdventureId { get; }
         public int ScenarioId { get; }
         public int DefinitionVersion { get; }
         public int BoardId { get; }
         public string HeroId { get; }
         public string HeroPowerId { get; }
+        public string RewardCardId { get; }
+        public int RewardCopies { get; }
         public IReadOnlyDictionary<string, int> Deck { get; }
         public IReadOnlyList<string> Dependencies { get; }
 
-        internal CampaignEncounter(XElement row)
+        internal CampaignEncounter(string adventureId, XElement row)
         {
+            AdventureId = adventureId;
             ScenarioId = Positive(row, "scenario");
             DefinitionVersion = Positive(row, "version");
             BoardId = Positive(row, "board");
@@ -97,6 +101,12 @@ namespace SabberStoneCore.Campaigns
                 if (child.HasElements) throw new InvalidDataException("Invalid encounter entry " + id);
                 if (child.Name == "Card" && deck.TryAdd(id, Positive(child, "count"))) continue;
                 if (child.Name == "Requires" && !dependencies.Contains(id)) { dependencies.Add(id); continue; }
+                if (child.Name == "Reward" && RewardCardId == null)
+                {
+                    RewardCardId = id;
+                    RewardCopies = Positive(child, "count");
+                    continue;
+                }
                 throw new InvalidDataException("Unknown or repeated encounter entry " + id);
             }
             Deck = new System.Collections.ObjectModel.ReadOnlyDictionary<string, int>(deck);
@@ -163,14 +173,13 @@ namespace SabberStoneCore.Campaigns
     {
         public const string FirstEraId = "classic-2014";
         private const string ResourceName = "SabberStoneCore.Resources.CampaignEras.xml";
-        private const string PreviewResource = "SabberStoneCore.Resources.CampaignPreviewContent.xml";
         private static readonly Regex IdPattern = new Regex(@"\A[a-z0-9]+(?:-[a-z0-9]+)*\z");
         private static readonly Lazy<CampaignEraCatalog> Embedded = new Lazy<CampaignEraCatalog>(() =>
         {
             var assembly = typeof(CampaignEraCatalog).Assembly;
             using (var stream = assembly.GetManifestResourceStream(ResourceName))
-            using (var preview = assembly.GetManifestResourceStream(PreviewResource))
-                return Read(stream ?? throw new InvalidDataException("Missing campaign era catalog."), preview);
+                return Read(stream ?? throw new InvalidDataException("Missing campaign era catalog."),
+                    id => assembly.GetManifestResourceStream("SabberStoneCore.Resources.CampaignPreviewContent." + id + ".xml"));
         });
 
         public static CampaignEraCatalog Installed => Embedded.Value;
@@ -221,7 +230,7 @@ namespace SabberStoneCore.Campaigns
 
         public static CampaignEraCatalog Read(Stream stream) => Read(stream, null);
 
-        private static CampaignEraCatalog Read(Stream stream, Stream preview)
+        private static CampaignEraCatalog Read(Stream stream, Func<string, Stream> openPreview)
         {
             using (var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit }))
             {
@@ -230,14 +239,19 @@ namespace SabberStoneCore.Campaigns
                     || root.Elements().Any(row => row.Name != "Era"))
                     throw new InvalidDataException("Invalid campaign era catalog schema.");
 
-                if (preview != null)
+                if (openPreview != null)
                 {
-                    using var previewReader = XmlReader.Create(preview, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit });
-                    var content = XElement.Load(previewReader);
-                    var firstEra = root.Elements().FirstOrDefault();
-                    if (content.Name != "Content" || (string)firstEra?.Attribute("id") != FirstEraId)
-                        throw new InvalidDataException("Invalid preview content for " + FirstEraId);
-                    firstEra.Add(content);
+                    foreach (var row in root.Elements("Era"))
+                    {
+                        string id = Identifier(row, "id");
+                        using var preview = openPreview(id);
+                        if (preview == null) continue;
+                        using var previewReader = XmlReader.Create(preview, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit });
+                        var content = XElement.Load(previewReader);
+                        if (content.Name != "Content" || row.Element("Content") != null)
+                            throw new InvalidDataException("Invalid preview content for " + id);
+                        row.Add(content);
+                    }
                 }
 
                 return new CampaignEraCatalog(root.Elements().Select(row => new CampaignEra(row)).ToArray());

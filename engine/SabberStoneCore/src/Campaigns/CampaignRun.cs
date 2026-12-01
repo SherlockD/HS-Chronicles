@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Xml;
@@ -16,18 +17,26 @@ namespace SabberStoneCore.Campaigns
     public sealed class CampaignRun
     {
         private readonly object _gate = new object();
+        private readonly CampaignEraCatalog _eras;
         private readonly int _seed;
+        private readonly HashSet<string> _legendEras = new HashSet<string>(StringComparer.Ordinal);
+        private readonly HashSet<(string EraId, string AdventureId, int ScenarioId)> _adventureWins =
+            new HashSet<(string, string, int)>();
         private Dictionary<string, int> _owned;
-        private readonly Queue<string[]> _packs = new Queue<string[]>();
+        private readonly Queue<SealedPack> _packs = new Queue<SealedPack>();
         private int _gold;
         private int _dust;
         private int _packSequence;
+        private CampaignRules _rules;
+        private LadderPosition _ladder = LadderRules.Fresh();
         private Game _match;
+        private CampaignEncounter _encounter;
 
-        public CampaignRules Rules { get; }
+        public CampaignRules Rules { get { lock (_gate) return _rules; } }
         public int Gold { get { lock (_gate) return _gold; } }
         public int Dust { get { lock (_gate) return _dust; } }
         public int UnopenedPacks { get { lock (_gate) return _packs.Count; } }
+        public string RankLabel { get { lock (_gate) return LadderRules.RankName(_ladder.StarIndex); } }
 
         public IReadOnlyDictionary<string, int> Collection
         {
@@ -38,14 +47,49 @@ namespace SabberStoneCore.Campaigns
             }
         }
 
-        public CampaignRun(CampaignRules rules, int seed)
+        public CampaignRun(CampaignRules rules, int seed, CampaignEraCatalog eras = null)
         {
-            Rules = rules ?? throw new ArgumentNullException(nameof(rules));
+            _rules = rules ?? throw new ArgumentNullException(nameof(rules));
             if (seed < 0) throw new ArgumentOutOfRangeException(nameof(seed));
+            _eras = eras ?? CampaignEraCatalog.Installed;
             _seed = seed;
             _gold = rules.StartingGold;
             _dust = rules.StartingDust;
             _owned = new Dictionary<string, int>(rules.Starter, StringComparer.Ordinal);
+        }
+
+        public bool CanAdvanceTo(CampaignRules rules)
+        {
+            lock (_gate)
+            {
+                var next = _eras.Next(_rules.EraId);
+                return _match == null && rules != null && _legendEras.Contains(_rules.EraId) &&
+                    next?.Content != null && next.Id == rules.EraId &&
+                    next.Content.RulesId == rules.RulesId && next.Content.CardPoolId == rules.Cards.Id;
+            }
+        }
+
+        public void AdvanceTo(CampaignRules rules, Action<CampaignRun> commit = null)
+        {
+            lock (_gate)
+            {
+                if (!CanAdvanceTo(rules)) throw new InvalidOperationException("The next campaign era is not available.");
+                if (_owned.Keys.Any(id => !rules.CanOwn(id)) || rules.FindDeck(_owned).HeroId == null ||
+                    _packs.Any(pack => pack.Cards.Any(id => !rules.CanOwn(id))))
+                    throw new InvalidOperationException("The next campaign era cannot load this collection and its unopened packs.");
+
+                var previousRules = _rules;
+                var previousLadder = _ladder;
+                _rules = rules;
+                _ladder = LadderRules.Fresh();
+                try { commit?.Invoke(this); }
+                catch { _rules = previousRules; _ladder = previousLadder; throw; }
+            }
+        }
+
+        public bool HasWonAdventure(CampaignEncounter encounter)
+        {
+            lock (_gate) return encounter != null && _adventureWins.Contains(AdventureKey(encounter));
         }
 
         public void BuyPack()
@@ -57,7 +101,7 @@ namespace SabberStoneCore.Campaigns
                 var random = new Util.DeepCloneableRandom(((long)_seed << 32) | (uint)next);
                 var cards = Enumerable.Range(0, Rules.PackSize)
                     .Select(_ => Rules.PackPool[random.Next(Rules.PackPool.Count)]).ToArray();
-                _packs.Enqueue(cards);
+                _packs.Enqueue(new SealedPack(_rules, cards));
                 _packSequence = next;
                 _gold -= Rules.PackGold;
             }
@@ -68,7 +112,7 @@ namespace SabberStoneCore.Campaigns
             lock (_gate)
             {
                 if (_packs.Count == 0) throw new InvalidOperationException("No unopened packs.");
-                var cards = _packs.Peek();
+                var cards = _packs.Peek().Cards;
                 var updated = new Dictionary<string, int>(_owned, StringComparer.Ordinal);
                 foreach (string id in cards) updated[id] = checked(Count(updated, id) + 1);
                 _owned = updated;
@@ -129,27 +173,45 @@ namespace SabberStoneCore.Campaigns
             lock (_gate)
             {
                 if (_match != null) throw new InvalidOperationException("Settle the current match first.");
-                var cards = ResolveOwnedDeck(heroId, deck, requireComplete: true);
-                var hero = Rules.Hero(heroId);
-                var opponent = Rules.OpponentById(opponentId);
-                var game = new Game(new GameConfig
-                {
-                    CampaignCards = Rules.Cards,
-                    Player1HeroCard = hero,
-                    Player1HeroClass = hero.Class,
-                    Player1Deck = cards,
-                    Player2Name = opponent.Name,
-                    Player2HeroCard = opponent.Hero,
-                    Player2HeroClass = opponent.Hero.Class,
-                    Player2Deck = opponent.Deck.ToList(),
-                    RandomSeed = seed,
-                    SkipMulligan = !openingMulligan,
-                    Logging = false
-                });
-                game.StartGame();
-                _match = game;
-                return game;
+                var opponent = _rules.OpponentById(opponentId);
+                return StartMatch(heroId, deck, opponent.Hero, opponent.Deck, opponent.Name, seed, openingMulligan, null);
             }
+        }
+
+        public Game StartAdventure(string heroId, IReadOnlyDictionary<string, int> deck, CampaignEncounter encounter,
+            int seed, bool openingMulligan = false, string opponentName = null)
+        {
+            lock (_gate)
+            {
+                if (_match != null) throw new InvalidOperationException("Settle the current match first.");
+                var (hero, cards) = _rules.ResolveEncounter(encounter);
+                return StartMatch(heroId, deck, hero, cards, opponentName ?? encounter.HeroId, seed, openingMulligan, encounter);
+            }
+        }
+
+        private Game StartMatch(string heroId, IReadOnlyDictionary<string, int> deck, Card opponentHero,
+            IReadOnlyList<Card> opponentDeck, string opponentName, int seed, bool openingMulligan, CampaignEncounter encounter)
+        {
+            var cards = ResolveOwnedDeck(heroId, deck, requireComplete: true);
+            var hero = _rules.Hero(heroId);
+            var game = new Game(new GameConfig
+            {
+                CampaignCards = _rules.Cards,
+                Player1HeroCard = hero,
+                Player1HeroClass = hero.Class,
+                Player1Deck = cards,
+                Player2Name = opponentName,
+                Player2HeroCard = opponentHero,
+                Player2HeroClass = opponentHero.Class,
+                Player2Deck = opponentDeck.ToList(),
+                RandomSeed = seed,
+                SkipMulligan = !openingMulligan,
+                Logging = false
+            });
+            game.StartGame();
+            _match = game;
+            _encounter = encounter;
+            return game;
         }
 
         public bool StepOpponent()
@@ -171,18 +233,61 @@ namespace SabberStoneCore.Campaigns
             }
         }
 
-        public int SettleMatch(Action<CampaignRun> commit = null)
+        public int SettleMatch(Action<CampaignRun> commit = null) => SettleMatchWithReward(commit).Gold;
+
+        public CampaignMatchReward SettleMatchWithReward(Action<CampaignRun> commit = null)
         {
             lock (_gate)
             {
                 if (_match?.State != State.COMPLETE) throw new InvalidOperationException("No completed match to settle.");
-                int award = _match.Player1.PlayState == PlayState.WON ? Math.Min(Rules.WinGold, int.MaxValue - _gold) : 0;
                 var completed = _match;
-                _gold += award;
+                var encounter = _encounter;
+                var previousLadder = _ladder;
+                var previousCollection = _owned;
+                var outcome = completed.Player1.PlayState == PlayState.WON ? LadderOutcome.Win :
+                    completed.Player1.PlayState == PlayState.TIED ? LadderOutcome.Tie : LadderOutcome.Loss;
+                int gold = 0;
+                string cardId = null;
+                int copies = 0;
+                bool reachedLegend = false;
+                bool firstAdventureWin = false;
+                if (encounter == null)
+                {
+                    if (outcome == LadderOutcome.Win) gold = Math.Min(_rules.WinGold, int.MaxValue - _gold);
+                    var step = LadderRules.Apply(_ladder, outcome, LadderRules.RatingForIndex(_ladder.StarIndex));
+                    _ladder = step.After;
+                    if (step.LegendReachedNow) reachedLegend = _legendEras.Add(_rules.EraId);
+                }
+                else if (outcome == LadderOutcome.Win && !_adventureWins.Contains(AdventureKey(encounter)))
+                {
+                    cardId = encounter.RewardCardId;
+                    copies = encounter.RewardCopies;
+                    if (copies != 0)
+                    {
+                        _owned = new Dictionary<string, int>(_owned, StringComparer.Ordinal)
+                        {
+                            [cardId] = checked(Count(_owned, cardId) + copies)
+                        };
+                    }
+                    firstAdventureWin = _adventureWins.Add(AdventureKey(encounter));
+                }
+
+                _gold += gold;
                 _match = null;
+                _encounter = null;
                 try { commit?.Invoke(this); }
-                catch { _match = completed; _gold -= award; throw; }
-                return award;
+                catch
+                {
+                    _match = completed;
+                    _encounter = encounter;
+                    _gold -= gold;
+                    _ladder = previousLadder;
+                    _owned = previousCollection;
+                    if (reachedLegend) _legendEras.Remove(_rules.EraId);
+                    if (firstAdventureWin) _adventureWins.Remove(AdventureKey(encounter));
+                    throw;
+                }
+                return new CampaignMatchReward(gold, cardId, copies);
             }
         }
 
@@ -192,6 +297,7 @@ namespace SabberStoneCore.Campaigns
             {
                 if (match == null || !ReferenceEquals(match, _match)) throw new InvalidOperationException("Unknown campaign match.");
                 _match = null;
+                _encounter = null;
             }
         }
 
@@ -201,7 +307,7 @@ namespace SabberStoneCore.Campaigns
             lock (_gate)
             {
                 if (_match != null) throw new InvalidOperationException("Settle the current match before saving progress.");
-                new XDocument(new XElement("CampaignRun", new XAttribute("schemaVersion", 1),
+                new XDocument(new XElement("CampaignRun", new XAttribute("schemaVersion", 2),
                     new XAttribute("era", Rules.EraId), new XAttribute("rules", Rules.RulesId),
                     new XAttribute("rulesHash", Rules.Hash),
                     new XAttribute("catalog", Rules.Cards.Pools.Hash), new XAttribute("seed", _seed),
@@ -209,11 +315,24 @@ namespace SabberStoneCore.Campaigns
                     new XElement("Collection", _owned.OrderBy(row => row.Key, StringComparer.Ordinal).Select(row =>
                         new XElement("Card", new XAttribute("id", row.Key), new XAttribute("count", row.Value)))),
                     new XElement("Packs", _packs.Select(pack =>
-                        new XElement("Pack", pack.Select(id => new XElement("Card", new XAttribute("id", id)))))))).Save(stream);
+                        new XElement("Pack", new XAttribute("era", pack.EraId), new XAttribute("rules", pack.RulesId),
+                            new XAttribute("rulesHash", pack.RulesHash),
+                            pack.Cards.Select(id => new XElement("Card", new XAttribute("id", id)))))),
+                    new XElement("Ladder", new XAttribute("rulesVersion", LadderRules.RuleVersion),
+                        new XAttribute("stars", _ladder.StarIndex), new XAttribute("bestStars", _ladder.BestStarIndex),
+                        new XAttribute("multiplier", _ladder.Multiplier), new XAttribute("streak", _ladder.StreakWins),
+                        new XAttribute("placementGames", _ladder.PlacementGames), new XAttribute("rating", _ladder.Rating)),
+                    new XElement("LegendEras", _legendEras.OrderBy(id => id, StringComparer.Ordinal).Select(id =>
+                        new XElement("Era", new XAttribute("id", id)))),
+                    new XElement("AdventureWins", _adventureWins.OrderBy(win => win.EraId, StringComparer.Ordinal)
+                        .ThenBy(win => win.AdventureId, StringComparer.Ordinal).ThenBy(win => win.ScenarioId).Select(win =>
+                            new XElement("Encounter", new XAttribute("era", win.EraId),
+                                new XAttribute("adventure", win.AdventureId), new XAttribute("scenario", win.ScenarioId)))))).Save(stream);
             }
         }
 
-        public static CampaignRun Read(CampaignRules rules, Stream stream)
+        public static CampaignRun Read(CampaignRules rules, Stream stream, CampaignEraCatalog eras = null,
+            Func<string, CampaignRules> resolvePackRules = null)
         {
             if (rules == null) throw new ArgumentNullException(nameof(rules));
             if (stream == null) throw new ArgumentNullException(nameof(stream));
@@ -221,14 +340,17 @@ namespace SabberStoneCore.Campaigns
             using (var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit,
                 MaxCharactersInDocument = 8 * 1024 * 1024 }))
                 root = XDocument.Load(reader).Root;
-            if (root == null || root.Name != "CampaignRun" || (string)root.Attribute("schemaVersion") != "1" ||
+            string version = (string)root?.Attribute("schemaVersion");
+            bool legacy = version == "1";
+            string[] sections = legacy ? new[] { "Collection", "Packs" } :
+                new[] { "Collection", "Packs", "Ladder", "LegendEras", "AdventureWins" };
+            if (root == null || root.Name != "CampaignRun" || !legacy && version != "2" ||
                 (string)root.Attribute("era") != rules.EraId || (string)root.Attribute("rules") != rules.RulesId ||
                 (string)root.Attribute("rulesHash") != rules.Hash || (string)root.Attribute("catalog") != rules.Cards.Pools.Hash ||
-                root.Elements().Count() != 2 ||
-                root.Elements("Collection").Count() != 1 || root.Elements("Packs").Count() != 1)
+                root.Elements().Count() != sections.Length || sections.Any(name => root.Elements(name).Count() != 1))
                 throw new InvalidDataException("The profile is incompatible with the selected era.");
 
-            var run = new CampaignRun(rules, CampaignRules.Number(root, "seed", 0))
+            var run = new CampaignRun(rules, CampaignRules.Number(root, "seed", 0), eras)
             {
                 _gold = CampaignRules.Number(root, "gold", 0),
                 _dust = CampaignRules.Number(root, "dust", 0),
@@ -245,18 +367,106 @@ namespace SabberStoneCore.Campaigns
             if (rules.FindDeck(run._owned).HeroId == null) throw new InvalidDataException("Profile cannot build a legal deck.");
             foreach (var pack in root.Element("Packs").Elements())
             {
-                if (pack.Name != "Pack" || pack.Elements().Count() != rules.PackSize ||
-                    pack.Elements().Any(row => row.Name != "Card" || row.HasElements))
+                if (pack.Name != "Pack" || pack.Elements().Any(row => row.Name != "Card" || row.HasElements))
                     throw new InvalidDataException("Invalid unopened pack.");
+                string era = legacy ? rules.EraId : CampaignRules.Required(pack, "era");
+                if (!run.IsCurrentOrEarlierEra(era)) throw new InvalidDataException("Invalid unopened pack era.");
+                var origin = era == rules.EraId ? rules : resolvePackRules?.Invoke(era);
+                if (origin?.EraId != era || !legacy && ((string)pack.Attribute("rules") != origin.RulesId ||
+                    (string)pack.Attribute("rulesHash") != origin.Hash))
+                    throw new InvalidDataException("Invalid unopened pack rules.");
                 var ids = pack.Elements("Card").Select(row => CampaignRules.Required(row, "id")).ToArray();
-                if (ids.Any(id => !rules.PackPool.Contains(id))) throw new InvalidDataException("Unopened pack has an invalid card.");
-                run._packs.Enqueue(ids);
+                // A saved pack contains the draws from the pool that was active when it was bought.
+                if (ids.Length != origin.PackSize || ids.Any(id => !origin.PackPool.Contains(id) || !rules.CanOwn(id)))
+                    throw new InvalidDataException("Unopened pack has an invalid size or card.");
+                run._packs.Enqueue(new SealedPack(origin, ids));
             }
             if (run._packs.Count > run._packSequence) throw new InvalidDataException("Invalid pack sequence.");
+            if (!legacy) run.ReadProgress(root);
             return run;
         }
 
+        private void ReadProgress(XElement root)
+        {
+            var ladder = root.Element("Ladder");
+            if (ladder.HasElements || (string)ladder.Attribute("rulesVersion") != LadderRules.RuleVersion.ToString(CultureInfo.InvariantCulture) ||
+                !double.TryParse((string)ladder.Attribute("rating"), NumberStyles.Float, CultureInfo.InvariantCulture, out double rating))
+                throw new InvalidDataException("Invalid campaign ladder position.");
+            int stars = CampaignRules.Number(ladder, "stars", 0, LadderRules.LegendIndex);
+            try
+            {
+                _ladder = LadderRules.Validate(new LadderPosition
+                {
+                    StarIndex = stars,
+                    BestStarIndex = CampaignRules.Number(ladder, "bestStars", stars, LadderRules.LegendIndex),
+                    Multiplier = CampaignRules.Number(ladder, "multiplier", 1, LadderRules.MaximumMultiplier),
+                    StreakWins = CampaignRules.Number(ladder, "streak", 0),
+                    PlacementGames = CampaignRules.Number(ladder, "placementGames", 0, LadderRules.PlacementLength),
+                    Rating = rating,
+                    LegendReached = stars == LadderRules.LegendIndex
+                });
+            }
+            catch (ArgumentException error) { throw new InvalidDataException("Invalid campaign ladder position.", error); }
+
+            foreach (var row in root.Element("LegendEras").Elements())
+            {
+                string era = CampaignRules.Required(row, "id");
+                if (row.Name != "Era" || row.HasElements || !IsCurrentOrEarlierEra(era) || !_legendEras.Add(era))
+                    throw new InvalidDataException("Invalid campaign Legend milestone.");
+            }
+            if (_legendEras.Contains(_rules.EraId) != _ladder.LegendReached)
+                throw new InvalidDataException("The campaign ladder and Legend milestone disagree.");
+
+            foreach (var row in root.Element("AdventureWins").Elements())
+            {
+                string era = CampaignRules.Required(row, "era");
+                string adventure = CampaignRules.Required(row, "adventure");
+                int scenario = CampaignRules.Number(row, "scenario", 1);
+                var registered = _eras.FindAdventure(adventure);
+                if (row.Name != "Encounter" || row.HasElements || !IsCurrentOrEarlierEra(era) || registered?.EraId != era ||
+                    !registered.Encounters.Any(encounter => encounter.ScenarioId == scenario) ||
+                    !_adventureWins.Add((era, adventure, scenario)))
+                    throw new InvalidDataException("Invalid campaign adventure win.");
+            }
+        }
+
+        private bool IsCurrentOrEarlierEra(string eraId) => _rules.EraId == eraId ||
+            _eras.Eras.SkipWhile(era => era.Id != eraId).Any(era => era.Id == _rules.EraId);
+
+        private (string EraId, string AdventureId, int ScenarioId) AdventureKey(CampaignEncounter encounter) =>
+            (_rules.EraId, encounter.AdventureId, encounter.ScenarioId);
+
         private static int Count(IReadOnlyDictionary<string, int> counts, string id) =>
             counts.TryGetValue(id, out int count) ? count : 0;
+
+        private readonly struct SealedPack
+        {
+            internal string EraId { get; }
+            internal string RulesId { get; }
+            internal string RulesHash { get; }
+            internal string[] Cards { get; }
+
+            internal SealedPack(CampaignRules origin, string[] cards)
+            {
+                EraId = origin.EraId;
+                RulesId = origin.RulesId;
+                RulesHash = origin.Hash;
+                Cards = cards;
+            }
+        }
+    }
+
+    public readonly struct CampaignMatchReward
+    {
+        public int Gold { get; }
+        public string CardId { get; }
+        public int Copies { get; }
+
+        internal CampaignMatchReward(int gold, string cardId, int copies)
+        {
+            Gold = gold;
+            CardId = cardId;
+            Copies = copies;
+        }
     }
 }

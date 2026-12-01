@@ -115,7 +115,8 @@ namespace SabberStoneCore.Campaigns
                     throw new InvalidDataException("Unsupported campaign rule tag " + tag.Key + " (" + card.Id + ")");
 
             if (CampaignRandomEffects.Bind(card, effectId, FromId) || CampaignClassicStatsEffects.Bind(card, effectId, FromId) ||
-                CampaignClassicTriggerEffects.Bind(card, effectId, FromId) || CampaignClassicSpellEffects.Bind(card, effectId, FromId)) return;
+                CampaignClassicTriggerEffects.Bind(card, effectId, FromId) || CampaignClassicSpellEffects.Bind(card, effectId, FromId) ||
+                CampaignNaxxEffects.Bind(card, effectId, FromId)) return;
 
             int amount = card[GameTag.TAG_SCRIPT_DATA_NUM_1];
             int secondaryAmount = card[GameTag.TAG_SCRIPT_DATA_NUM_2];

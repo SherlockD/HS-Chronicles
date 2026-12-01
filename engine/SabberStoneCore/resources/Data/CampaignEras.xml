@@ -5,7 +5,22 @@
     <Adventure id="curse-of-naxxramas" title="Проклятие Наксрамаса" titleEn="Curse of Naxxramas">
       <Encounter scenario="273" version="1" board="5" hero="NAX1_01" power="NAX1_04">
         <Requires id="NAX1_03" />
-        <Requires id="NAX1_05" />
+        <Card id="CS2_189" count="2" />
+        <Card id="EX1_010" count="2" />
+        <Card id="FP1_002" count="2" />
+        <Card id="FP1_007" count="2" />
+        <Card id="EX1_096" count="2" />
+        <Card id="CS2_125" count="2" />
+        <Card id="NEW1_023" count="2" />
+        <Card id="CS2_122" count="2" />
+        <Card id="FP1_005" count="2" />
+        <Card id="FP1_009" count="2" />
+        <Card id="CS2_147" count="2" />
+        <Card id="EX1_048" count="2" />
+        <Card id="FP1_012" count="2" />
+        <Card id="EX1_097" count="2" />
+        <Card id="CS2_155" count="2" />
+        <Reward id="FP1_002" count="2" />
       </Encounter>
     </Adventure>
   </Era>
