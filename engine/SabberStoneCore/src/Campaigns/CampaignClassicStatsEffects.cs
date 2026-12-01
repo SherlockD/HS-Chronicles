@@ -64,6 +64,7 @@ namespace SabberStoneCore.Campaigns
                     power = new Power { PowerTask = BuffSource(enchantment, source => amount * source.Controller.HandZone.Count) };
                     break;
                 case "buff-by-weapon-attack" when battlecry && enchant == ScriptEnchants.AddAttackScriptTag:
+                    card.PoweredUpWhen(LegacyPoweredUpRules.WeaponEquipped);
                     power = new Power { PowerTask = BuffSource(enchantment, WeaponAttack) };
                     break;
                 case "trade-divine-shields-for-stats" when battlecry && amount > 0 && enchant == ScriptEnchants.AddAttackHealthScriptTag:

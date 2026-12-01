@@ -16,6 +16,9 @@ namespace SabberStoneCore.Campaigns
 {
     internal static class CampaignClassicSpellEffects
     {
+        private static bool CanUpgradeHeroPower(IPlayable source) =>
+            source.Controller.Hero.HeroPower.Card.Id == source.Card.Entourage[0];
+
         internal static bool Bind(Card card, string recipe, Func<string, Card> resolve)
         {
             int amount = card[GameTag.TAG_SCRIPT_DATA_NUM_1];
@@ -120,6 +123,7 @@ namespace SabberStoneCore.Campaigns
                 case "replace-or-upgrade-hero-power" when spell && !card.RequiresTarget && card.Entourage.Length == 2 &&
                     resolve(card.Entourage[0]) is { Type: CardType.HERO_POWER } first &&
                     resolve(card.Entourage[1]) is { Type: CardType.HERO_POWER } upgrade && first != upgrade:
+                    card.PoweredUpWhen(CanUpgradeHeroPower);
                     card.Power = new Power { PowerTask = ComplexTask.Create(
                         new ConditionTask(EntityType.SOURCE, new SelfCondition(source =>
                             source.Controller.Hero.HeroPower.Card == first || source.Controller.Hero.HeroPower.Card == upgrade)),

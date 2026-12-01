@@ -86,7 +86,7 @@ namespace SabberStoneCore.Campaigns
                 var pool = Children(row, "Card").Select(card => Required(card, "id")).ToArray();
                 if (pool.Length == 0 || pool.Distinct(StringComparer.Ordinal).Count() != pool.Length || pool.Any(card => !CanOwn(card)))
                     throw Invalid("The pack pool contains missing, uncollectible or repeated cards.");
-                packs.Add(new PackOffer(id, name, gold, size, pool));
+                packs.Add(new PackOffer(id, name, gold, size, pool.Select(Cards.FromId).ToArray()));
             }
             PackOffers = packs.AsReadOnly();
 
@@ -315,14 +315,19 @@ namespace SabberStoneCore.Campaigns
             public int Gold { get; }
             internal int Size { get; }
             internal IReadOnlyList<string> Pool { get; }
+            internal IReadOnlyDictionary<Rarity, string[]> ByRarity { get; }
+            internal bool HasNormalRarities => Size > 1 && ByRarity.ContainsKey(Rarity.COMMON)
+                && ByRarity.ContainsKey(Rarity.RARE) && ByRarity.ContainsKey(Rarity.EPIC) && ByRarity.ContainsKey(Rarity.LEGENDARY);
 
-            internal PackOffer(string id, string name, int gold, int size, string[] pool)
+            internal PackOffer(string id, string name, int gold, int size, Card[] pool)
             {
                 Id = id;
                 Name = name;
                 Gold = gold;
                 Size = size;
-                Pool = Array.AsReadOnly(pool);
+                Pool = Array.AsReadOnly(pool.Select(card => card.Id).ToArray());
+                ByRarity = pool.GroupBy(card => card.Rarity)
+                    .ToDictionary(group => group.Key, group => group.Select(card => card.Id).ToArray());
             }
         }
 

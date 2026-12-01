@@ -18,6 +18,8 @@ namespace SabberStoneCore.Campaigns
     /// <summary>Local profile progress and match entry points for an era with a validated rules bundle.</summary>
     public sealed class CampaignRun
     {
+        public const int MaxPackPurchase = 50;
+
         private readonly object _gate = new object();
         private readonly CampaignEraCatalog _eras;
         private readonly int _seed;
@@ -26,6 +28,7 @@ namespace SabberStoneCore.Campaigns
             new HashSet<(string, string, int)>();
         private Dictionary<string, int> _owned;
         private readonly Queue<SealedPack> _packs = new Queue<SealedPack>();
+        private readonly Dictionary<string, PackOdds> _packOdds = new Dictionary<string, PackOdds>(StringComparer.Ordinal);
         private int _gold;
         private int _dust;
         private int _packSequence;
@@ -108,22 +111,70 @@ namespace SabberStoneCore.Campaigns
         }
 
         public void BuyPack() => BuyPack(null);
+        public void BuyPack(string offerId) => BuyPack(offerId, 1);
 
-        public void BuyPack(string offerId)
+        public void BuyPack(string offerId, int quantity)
         {
             lock (_gate)
             {
                 var offers = Rules.PackOffers;
                 var offer = (offerId == null && offers.Count == 1 ? offers[0] : offers.SingleOrDefault(pack => pack.Id == offerId))
                     ?? throw new InvalidOperationException("Choose an available pack offer.");
-                if (_gold < offer.Gold) throw new InvalidOperationException("Not enough gold for a pack.");
-                int next = checked(_packSequence + 1);
-                var random = new Util.DeepCloneableRandom(((long)_seed << 32) | (uint)next);
-                var cards = Enumerable.Range(0, offer.Size)
-                    .Select(_ => offer.Pool[random.Next(offer.Pool.Count)]).ToArray();
-                _packs.Enqueue(new SealedPack(_rules, offer.Id, cards));
-                _packSequence = next;
-                _gold -= offer.Gold;
+                if (quantity < 1 || quantity > MaxPackPurchase) throw new ArgumentOutOfRangeException(nameof(quantity));
+                if (quantity > _gold / offer.Gold) throw new InvalidOperationException("Not enough gold for these packs.");
+                int last = checked(_packSequence + quantity);
+                // Classic remains the same booster when Naxxramas and Goblins vs Gnomes become available.
+                string oddsKey = offer.Id ?? "classic";
+                _packOdds.TryGetValue(oddsKey, out var odds);
+                var sealedPacks = new SealedPack[quantity];
+                for (int i = 0; i < quantity; i++)
+                {
+                    int sequence = _packSequence + i + 1;
+                    var random = new Util.DeepCloneableRandom(((long)_seed << 32) | (uint)sequence);
+                    var cards = RollPack(offer, random, ref odds);
+                    sealedPacks[i] = new SealedPack(_rules, offer.Id, cards);
+                }
+                foreach (var pack in sealedPacks) _packs.Enqueue(pack);
+                if (offer.HasNormalRarities) _packOdds[oddsKey] = odds;
+                _packSequence = last;
+                _gold -= offer.Gold * quantity;
+            }
+        }
+
+        private static string[] RollPack(CampaignRules.PackOffer offer, Util.DeepCloneableRandom random, ref PackOdds odds)
+        {
+            if (!offer.HasNormalRarities)
+                return Enumerable.Range(0, offer.Size).Select(_ => offer.Pool[random.Next(offer.Pool.Count)]).ToArray();
+
+            var rarities = PackRarityRules.Roll(offer.Size, random.Next, odds.SinceLegendary, odds.SinceEpic,
+                odds.Packs == PackRarityRules.FirstLegendaryLimit - 1 && odds.Packs == odds.SinceLegendary);
+            var cards = new List<string>(offer.Size);
+            foreach (var rarity in rarities)
+            {
+                var bucket = offer.ByRarity[rarity];
+                int cap = rarity == Rarity.LEGENDARY ? 1 : 2;
+                var available = bucket.Where(id => cards.Count(card => card == id) < cap).ToArray();
+                if (available.Length == 0) available = bucket;
+                cards.Add(available[random.Next(available.Length)]);
+            }
+            odds = new PackOdds(odds.Packs + 1, rarities.Contains(Rarity.LEGENDARY) ? 0 : odds.SinceLegendary + 1,
+                rarities.Contains(Rarity.EPIC) ? 0 : odds.SinceEpic + 1);
+            for (int i = cards.Count - 1; i > 0; i--)
+            {
+                int j = random.Next(i + 1);
+                (cards[i], cards[j]) = (cards[j], cards[i]);
+            }
+            return cards.ToArray();
+        }
+
+        private readonly struct PackOdds
+        {
+            internal readonly int Packs, SinceLegendary, SinceEpic;
+            internal PackOdds(int packs, int sinceLegendary, int sinceEpic)
+            {
+                Packs = packs;
+                SinceLegendary = sinceLegendary;
+                SinceEpic = sinceEpic;
             }
         }
 
@@ -205,15 +256,19 @@ namespace SabberStoneCore.Campaigns
             }
         }
 
-        public Game StartRankedMatch(string heroId, IReadOnlyDictionary<string, int> deck, int seed, bool openingMulligan = false)
+        public Game StartRankedMatch(string heroId, IReadOnlyDictionary<string, int> deck, int seed, bool openingMulligan = false,
+            string opponentName = null)
         {
             lock (_gate)
             {
                 if (_match != null) throw new InvalidOperationException("Settle the current match first.");
                 if (_rules.LadderOpponents == null)
-                    return StartMatch(heroId, deck, _rules.OpponentIds[(int)((uint)seed % (uint)_rules.OpponentIds.Count)], seed, openingMulligan);
+                {
+                    var fallback = _rules.OpponentById(_rules.OpponentIds[(int)((uint)seed % (uint)_rules.OpponentIds.Count)]);
+                    return StartMatch(heroId, deck, fallback.Hero, fallback.Deck, opponentName ?? fallback.Name, seed, openingMulligan, null);
+                }
                 var opponent = _rules.LadderOpponents.Pick(_ladder.StarIndex, seed);
-                var match = StartMatch(heroId, deck, opponent.Hero, opponent.Cards, opponent.Name, seed, openingMulligan, null);
+                var match = StartMatch(heroId, deck, opponent.Hero, opponent.Cards, opponentName ?? opponent.Name, seed, openingMulligan, null);
                 _rankedOpponent = opponent;
                 return match;
             }
@@ -406,7 +461,7 @@ namespace SabberStoneCore.Campaigns
             lock (_gate)
             {
                 if (_match != null) throw new InvalidOperationException("Settle the current match before saving progress.");
-                new XDocument(new XElement("CampaignRun", new XAttribute("schemaVersion", 3),
+                new XDocument(new XElement("CampaignRun", new XAttribute("schemaVersion", 4),
                     new XAttribute("era", Rules.EraId), new XAttribute("rules", Rules.RulesId),
                     new XAttribute("rulesHash", Rules.Hash),
                     new XAttribute("catalog", Rules.Cards.ProfileCatalogHash), new XAttribute("seed", _seed),
@@ -417,6 +472,9 @@ namespace SabberStoneCore.Campaigns
                         new XElement("Pack", new XAttribute("era", pack.EraId), new XAttribute("rules", pack.RulesId),
                             new XAttribute("rulesHash", pack.RulesHash), pack.OfferId == null ? null : new XAttribute("offer", pack.OfferId),
                             pack.Cards.Select(id => new XElement("Card", new XAttribute("id", id)))))),
+                    new XElement("PackOdds", _packOdds.OrderBy(row => row.Key, StringComparer.Ordinal).Select(row =>
+                        new XElement("Offer", new XAttribute("id", row.Key), new XAttribute("packs", row.Value.Packs),
+                            new XAttribute("legendary", row.Value.SinceLegendary), new XAttribute("epic", row.Value.SinceEpic)))),
                     new XElement("Ladder", new XAttribute("rulesVersion", LadderRules.RuleVersion),
                         new XAttribute("stars", _ladder.StarIndex), new XAttribute("bestStars", _ladder.BestStarIndex),
                         new XAttribute("multiplier", _ladder.Multiplier), new XAttribute("streak", _ladder.StreakWins),
@@ -443,7 +501,8 @@ namespace SabberStoneCore.Campaigns
             bool legacy = version == "1";
             string[] sections = legacy ? new[] { "Collection", "Packs" } :
                 new[] { "Collection", "Packs", "Ladder", "LegendEras", "AdventureWins" };
-            if (root == null || root.Name != "CampaignRun" || !legacy && version != "2" && version != "3" ||
+            if (version == "4") sections = sections.Append("PackOdds").ToArray();
+            if (root == null || root.Name != "CampaignRun" || !legacy && version != "2" && version != "3" && version != "4" ||
                 (string)root.Attribute("era") != rules.EraId || (string)root.Attribute("rules") != rules.RulesId ||
                 (string)root.Attribute("rulesHash") != rules.Hash || (string)root.Attribute("catalog") != rules.Cards.ProfileCatalogHash ||
                 root.Elements().Count() != sections.Length || sections.Any(name => root.Elements(name).Count() != 1))
@@ -482,9 +541,27 @@ namespace SabberStoneCore.Campaigns
                 run._packs.Enqueue(new SealedPack(origin, offer.Id, ids));
             }
             if (run._packs.Count > run._packSequence) throw new InvalidDataException("Invalid pack sequence.");
+            if (version == "4") run.ReadPackOdds(root.Element("PackOdds"));
             if (!legacy) run.ReadProgress(root);
             if (version == "2") run.MigrateAdventureRewards();
             return run;
+        }
+
+        private void ReadPackOdds(XElement root)
+        {
+            long total = 0;
+            foreach (var row in root.Elements())
+            {
+                string id = CampaignEraCatalog.Identifier(row, "id");
+                int packs = CampaignRules.Number(row, "packs", 1, _packSequence);
+                int legendary = CampaignRules.Number(row, "legendary", 0, Math.Min(packs, PackRarityRules.LegendaryLimit - 1));
+                int epic = CampaignRules.Number(row, "epic", 0, Math.Min(packs, PackRarityRules.EpicLimit - 1));
+                total += packs;
+                if (row.Name != "Offer" || row.HasElements || total > _packSequence ||
+                    packs == legendary && packs >= PackRarityRules.FirstLegendaryLimit ||
+                    !_packOdds.TryAdd(id, new PackOdds(packs, legendary, epic)))
+                    throw new InvalidDataException("Invalid pack rarity counters.");
+            }
         }
 
         private void ReadProgress(XElement root)

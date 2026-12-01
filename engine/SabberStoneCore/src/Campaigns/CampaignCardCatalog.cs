@@ -426,6 +426,7 @@ namespace SabberStoneCore.Campaigns
                     amount > 0 && secondaryAmount > amount && card.RequiresTarget:
                     bool checksBeast = effectId == "spell-damage-with-friendly-beast";
                     var condition = checksBeast ? LegacyPoweredUpRules.Beast : LegacyPoweredUpRules.LowHealth;
+                    card.PoweredUpWhen(checksBeast ? LegacyPoweredUpRules.ControlsBeast : LegacyPoweredUpRules.MortalStrike);
                     task = ComplexTask.Create(new ConditionTask(checksBeast ? EntityType.SOURCE : EntityType.HERO, condition),
                         ComplexTask.True(new DamageTask(secondaryAmount, EntityType.TARGET, spellDmg: true)),
                         ComplexTask.False(new DamageTask(amount, EntityType.TARGET, spellDmg: true)));
@@ -583,6 +584,7 @@ namespace SabberStoneCore.Campaigns
                 case "improve-or-equip-weapon" when card.Type == CardType.SPELL && !card.RequiresTarget &&
                     card.Entourage.Length == 2 && FromId(card.Entourage[0]).Power?.Enchant != null &&
                     FromId(card.Entourage[1]).Type == CardType.WEAPON:
+                    card.PoweredUpWhen(LegacyPoweredUpRules.WeaponEquipped);
                     task = ComplexTask.Create(new ConditionTask(EntityType.SOURCE, SelfCondition.IsWeaponEquiped),
                         ComplexTask.True(new AddEnchantmentTask(FromId(card.Entourage[0]), EntityType.WEAPON)),
                         ComplexTask.False(new WeaponTask(FromId(card.Entourage[1]))));

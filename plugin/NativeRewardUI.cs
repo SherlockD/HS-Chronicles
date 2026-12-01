@@ -610,8 +610,13 @@ internal static class NativeRewardUI
     {
         Camera camera = RewardCamera(out string candidates)
             ?? throw new InvalidOperationException("End-game reward camera unavailable (" + candidates + ").");
-        Transform box = candidate.GetPackageData(1)?.FirstOrDefault()?.m_TargetBone
+        Transform referenceBox = candidate.GetPackageData(1)?.FirstOrDefault()?.m_TargetBone
             ?? throw new InvalidOperationException("Native reward prefab has no single-box layout.");
+        var targets = candidate.GetPackageData(rewards.Count).Select(box => V(box.m_TargetBone.position)).ToArray();
+        // The native layout later moves Done to the centre of multiple boxes. Use the single-box vertical spacing
+        // to scale the actual layout, which keeps both boxes centred around the gameplay camera's anchor.
+        LocalVec centre = targets.Aggregate(new LocalVec(), (sum, point) => sum + point) * (1.0 / targets.Length);
+        LocalVec done = centre + V(candidate.m_DoneButton.transform.position - referenceBox.position);
         Transform view = camera.transform;
         float near = camera.nearClipPlane, far = camera.farClipPlane;
         // Depth of the native end-game screen, which this camera already frames; else a safe slice of the frustum.
@@ -620,7 +625,7 @@ internal static class NativeRewardUI
         if (!(depth > near * 1.5f) || !(depth < far * 0.9f)) depth = near + (far - near) * 0.1f;
         double half = camera.orthographic ? camera.orthographicSize : depth * Math.Tan(camera.fieldOfView * Math.PI / 360);
         Transform root = candidate.transform;
-        LocalRewardPlacement placement = LocalRewardPlacement.Fit(new[] { V(box.position) }, V(candidate.m_DoneButton.transform.position),
+        LocalRewardPlacement placement = LocalRewardPlacement.Fit(targets, done,
             V(root.position), V(view.position), V(view.right), V(view.up), V(view.forward), depth, half);
         root.position = U(placement.Position);
         root.rotation = new Quaternion((float)placement.Qx, (float)placement.Qy, (float)placement.Qz, (float)placement.Qw) * root.rotation;
@@ -1095,7 +1100,8 @@ internal static class NativeRewardUI
         bool unexpected = LocalRewardPresentation.UnexpectedDestroy(true, phase);
         display = null;
         if (unexpected) Fallback("Native reward display closed before completion.", false);
-        else if (phase == LocalRewardPhase.Closing && campaignDone != null) FinishCampaignRewards(false);
+        else if (phase == LocalRewardPhase.Closing && campaignDone != null)
+            FinishCampaignRewards(openedMask == (1 << rewards.Count) - 1);
         else if (phase == LocalRewardPhase.Closing && CurrentReceipt(matchId))
         {
             generation++;

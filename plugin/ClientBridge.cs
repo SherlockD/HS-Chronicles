@@ -89,11 +89,11 @@ internal static partial class ClientBridge
         NativeSpellWatchdog.Initialize(harmony);
         NativeSigilGuard.Initialize(harmony, logger);
         NativeTurnBannerHold.Initialize(harmony, logger);
+        NativeMatchmaking.Initialize(harmony, logger);
         if (campaignMode) NativeRewardUI.InitializeBoxes(harmony, logger);
         if (!campaignMode)
         {
             ProfileStartupStatus.ClearBound(reports);
-            NativeMatchmaking.Initialize(harmony, logger);
             StartupTiming.Mark("bridge-matchmaking");
             NativeUIProbe.Initialize(harmony, logger, launch.RunId, null, launch.Reports);
             StartupTiming.Mark("bridge-ui-probe");
@@ -363,10 +363,10 @@ internal static partial class ClientBridge
 
     public static void Update()
     {
+        NativeMatchmaking.Update();
         if (!campaignMode)
         {
             ConfirmStartupAtHome();
-            NativeMatchmaking.Update();
         }
         bool gameplay = SceneMgr.IsInitialized() && SceneMgr.Get()?.GetMode() == SceneMgr.Mode.GAMEPLAY;
         NativeBigCardWatchdog.Update(staged && requested && localConnected && gameplay && match?.Game != null,
@@ -1112,6 +1112,10 @@ internal static partial class ClientBridge
 
     private static IEnumerator<IAsyncJobResult> StageGame(NativeMatch pendingMatch, int missionBoard)
     {
+        // Give the matchmaking popup time to paint before starting synchronous board preparation.
+        if (OwnsCampaignMatch && NativeMatchmaking.Visible)
+            while (ReferenceEquals(match, pendingMatch) && Time.realtimeSinceStartup < stageTime + 0.6f)
+                yield return null;
         if (!ReferenceEquals(match, pendingMatch)) yield break;
         int board = 1;
         int forced = 0, selected = 0;

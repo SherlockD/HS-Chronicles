@@ -37,8 +37,8 @@ public static class FairPackRules
     public const string ManifestHash = "7ce9533f2bd8ae14d49eec7d392a9224db134bdf592a027da80caf8838dc0611";
 
     // Calibration v1: per-slot integer weights / 1e9, including hard pity in measured rates.
-    internal const int LegendaryWeight = 9505953, EpicWeight = 41688853, RareWeight = 200000000;
-    internal const int WeightTotal = 1000000000;
+    internal const int LegendaryWeight = PackRarityRules.LegendaryWeight, EpicWeight = PackRarityRules.EpicWeight,
+        RareWeight = PackRarityRules.RareWeight, WeightTotal = PackRarityRules.WeightTotal;
     internal const int GoldenCommonWeight = 15000000, GoldenRareWeight = 20000000,
         GoldenEpicWeight = 50000000, GoldenLegendaryWeight = 120000000, SignatureWeight = 166666667;
     private static readonly Lazy<PackCatalogue> Catalogue = new Lazy<PackCatalogue>(() => {
@@ -73,18 +73,10 @@ public static class FairPackRules
             throw new ArgumentException("Invalid fair-pack counters.", nameof(before));
         Pool pool = GetPool(packType, ruleVersion);
         var rng = new PackRandom(packSeed, packSequence, packType);
-        var rarities = new Rarity[5];
         // Roll every rarity before card identity: collection history cannot affect rarity RNG consumption.
-        for (int i = 0; i < rarities.Length; i++)
-        {
-            int roll = rng.Below(WeightTotal);
-            rarities[i] = roll < LegendaryWeight ? Rarity.LEGENDARY
-                : roll < LegendaryWeight + EpicWeight ? Rarity.EPIC
-                : i == 0 || roll < LegendaryWeight + EpicWeight + RareWeight ? Rarity.RARE : Rarity.COMMON;
-        }
-        if ((before.PacksSinceLegendary == 39 || (!before.FirstLegendaryReceived && before.PacksOpened == 9))
-            && !rarities.Contains(Rarity.LEGENDARY)) Guarantee(rarities, Rarity.LEGENDARY);
-        if (before.PacksSinceEpic == 9 && !rarities.Contains(Rarity.EPIC)) Guarantee(rarities, Rarity.EPIC);
+        // PackRandom is a value type. Capture the variable to advance the same stream used for card identity.
+        var rarities = PackRarityRules.Roll(5, limit => rng.Below(limit), before.PacksSinceLegendary, before.PacksSinceEpic,
+            !before.FirstLegendaryReceived && before.PacksOpened == PackRarityRules.FirstLegendaryLimit - 1);
 
         var result = new List<string>(5);
         var candidates = new string[pool.MaxRarityCount];
@@ -136,13 +128,6 @@ public static class FairPackRules
             premiums.Add(premium);
         }
         return new FairPackDraw { CardIds = result, Premiums = premiums, After = after };
-    }
-
-    private static void Guarantee(Rarity[] rarities, Rarity rarity)
-    {
-        // Replace a low rarity first; if all five are the other high rarity, four still survive.
-        int slot = Array.FindIndex(rarities, r => r == Rarity.COMMON || r == Rarity.RARE);
-        rarities[slot < 0 ? 0 : slot] = rarity;
     }
 
     private static Pool GetPool(string packType, int version) => Catalogue.Value.GetPool(packType, version);

@@ -16,6 +16,11 @@ internal static partial class NativeMatchmaking
     private static float shownAt, readyAt;
     public static bool Visible => active;
 
+    internal static void Cancel()
+    {
+        if (active) Fallback("local match cancelled");
+    }
+
     public static void Initialize(Harmony harmony, ManualLogSource logger)
     {
         log = logger;
@@ -126,6 +131,9 @@ internal static partial class NativeMatchmaking
             Fallback("native popup timed out; local match remains pending");
             return;
         }
+        if (readyAt < 0 && SceneMgr.IsInitialized() && SceneMgr.Get().GetMode() == SceneMgr.Mode.GAMEPLAY &&
+            !SceneMgr.Get().IsTransitioning())
+            GameplayLoaded(popup);
         // Native Death/reveal runs for 3.5 seconds after scene readiness. Preserve it even on slow loads.
         if (popup.IsShown() && CanHide()) popup.Hide();
     }

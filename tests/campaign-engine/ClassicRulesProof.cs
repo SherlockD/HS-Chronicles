@@ -1823,12 +1823,27 @@ internal static partial class ClassicRulesProof
     private static void VerifyClassicDamageModifiers(CampaignCardCatalog catalog)
     {
         var kill = Start(catalog, CardClass.HUNTER);
+        var killCommand = Add(kill.Player1, catalog, "EX1_539");
+        Summon(kill.Player2, catalog, "CS2_172");
+        Check(PoweredUp.HasCondition(killCommand.Card) && !PoweredUp.IsMet(killCommand),
+            "an opposing Beast does not activate the Kill Command highlight");
+        var friendlyBeast = Summon(kill.Player1, catalog, "CS2_172");
+        Check(PoweredUp.IsMet(killCommand), "a friendly Beast activates the Kill Command highlight");
+        kill.Player1.BoardZone.Remove(friendlyBeast);
+        Check(!PoweredUp.IsMet(killCommand), "the Kill Command highlight clears when the last friendly Beast leaves");
+        kill.Player1.HandZone.Remove(killCommand);
         Cast(kill, catalog, "EX1_539", kill.Player2.Hero);
         Summon(kill.Player1, catalog, "CS2_172");
         Cast(kill, catalog, "EX1_539", kill.Player2.Hero);
         Check(kill.Player2.Hero.Damage == 8, "Kill Command deals three, or five with a friendly Beast");
 
         var mortal = Start(catalog, CardClass.WARRIOR);
+        var mortalStrike = Add(mortal.Player1, catalog, "EX1_408");
+        mortal.Player1.Hero.Damage = 17;
+        Check(!PoweredUp.IsMet(mortalStrike), "Mortal Strike is not highlighted at thirteen Health");
+        mortal.Player1.Hero.Damage = 18;
+        Check(PoweredUp.IsMet(mortalStrike), "Mortal Strike is highlighted at twelve Health");
+        mortal.Player1.HandZone.Remove(mortalStrike);
         mortal.Player1.Hero.Damage = 17;
         Cast(mortal, catalog, "EX1_408", mortal.Player2.Hero);
         mortal.Player1.Hero.Damage = 18;

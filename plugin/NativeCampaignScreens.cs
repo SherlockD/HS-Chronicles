@@ -24,10 +24,11 @@ internal static class NativeCampaignScreens
     private static HashSet<TAG_CARD_SET> eraSets = new HashSet<TAG_CARD_SET>();
     private static Dictionary<int, int> boosters = new Dictionary<int, int>();
     private static bool publishing, openingPack, tournamentInitialized;
+    internal static bool OpeningPack => PackScene && openingPack;
 
     private static NativeCampaignProfile Profile => NativeCampaignHub.Profile;
     private static bool PackScene => SceneMgr.Get()?.GetMode() == SceneMgr.Mode.PACKOPENING;
-    private static bool CollectionScene => SceneMgr.Get()?.GetMode() == SceneMgr.Mode.COLLECTIONMANAGER;
+    internal static bool CollectionScene => SceneMgr.Get()?.GetMode() == SceneMgr.Mode.COLLECTIONMANAGER;
     private static bool TournamentScene => SceneMgr.Get()?.GetMode() == SceneMgr.Mode.TOURNAMENT;
     private static bool EraDeckScene => CollectionScene || TournamentScene;
 
@@ -39,8 +40,7 @@ internal static class NativeCampaignScreens
         deckCreated = AccessTools.Method(typeof(CollectionManager), "OnDeckCreated", new[] { typeof(NetCache.DeckHeader), typeof(int?) })
             ?? throw new MissingMethodException(nameof(CollectionManager), "OnDeckCreated");
         Patch(harmony, typeof(Options), "GetBoolImpl", nameof(CollectionSeen), args: new[] { typeof(Option), typeof(bool).MakeByRefType() });
-        Patch(harmony, typeof(CraftingUI), "IsCraftingEventForCardActive", nameof(CraftingEvent),
-            args: new[] { typeof(string), typeof(TAG_PREMIUM), typeof(bool).MakeByRefType() });
+        NativeCrafting.InitializeCampaign(harmony, logger);
         Patch(harmony, typeof(DeckPickerTrayDisplay), "OnPlayGameButtonReleased", nameof(Play), args: new[] { typeof(UIEvent) });
         Patch(harmony, typeof(CollectionManager), "AreAllDeckContentsReady", nameof(DecksReady));
         Patch(harmony, typeof(CollectionManager), "SendCreateDeck", nameof(CreateDeck));
@@ -397,11 +397,22 @@ internal static class NativeCampaignScreens
         }
     }
 
-    private static bool CraftingEvent(string __0, TAG_PREMIUM __1, ref bool __2, ref bool __result)
+    internal static string CampaignCollectionId(string native) =>
+        string.IsNullOrEmpty(native) || !campaignByNative.TryGetValue(native, out string id) ? null : id;
+
+    internal static void RefreshCraftedCard(string native)
     {
-        __2 = false;
-        __result = __1 == TAG_PREMIUM.NORMAL && pool.Contains(__0);
-        return false;
+        int owned = Profile.Collection.Where(row => CollectionCardId(row.Key) == native).Sum(row => row.Value);
+        var manager = CollectionManager.Get();
+        int delta = owned - manager.GetNumCopiesInCollection(native, TAG_PREMIUM.NORMAL);
+        if (delta != 0)
+            manager.OnCardsModified(new List<CollectionManager.CardModification> {
+                new CollectionManager.CardModification {
+                    cardID = native, premium = TAG_PREMIUM.NORMAL, count = Math.Abs(delta), seenBefore = true,
+                    modificationType = delta > 0 ? CollectionManager.CardModification.ModificationType.Add
+                        : CollectionManager.CardModification.ModificationType.Remove
+                }
+            });
     }
 
     internal static void OpenPacks()

@@ -1872,6 +1872,7 @@ M	Assembly-CSharp	LuckyDrawButton	SetButtonEnabledAndVisible	*
 M	Assembly-CSharp	LuckyDrawButton	ShowLuckyDraw	*
 M	Assembly-CSharp	LuckyDrawButtonController	Show	*
 M	Assembly-CSharp	MassDisenchant	BlockUI	*
+M	Assembly-CSharp	MassDisenchant	ExecuteMassDisenchant	System.Void()
 M	Assembly-CSharp	MassDisenchant	Get	MassDisenchant()
 M	Assembly-CSharp	MassDisenchant	UpdateContents	*
 M	Assembly-CSharp	MatchingPopupDisplay	Hide	*
@@ -2548,6 +2549,7 @@ M	Assembly-CSharp	StoreButton	OnButtonOver	(UIEvent)
 M	Assembly-CSharp	StoreButton	OnButtonOver	*
 M	Assembly-CSharp	StoreButton	OnEnable	*
 M	Assembly-CSharp	StoreButton	OnStoreStatusChanged	(System.Boolean)
+M	Assembly-CSharp	StoreButton	Unload	System.Void()
 M	Assembly-CSharp	StoreButton	UpdateState	*
 M	Assembly-CSharp	StoreManager	BlockStoreInterface	System.Void()
 M	Assembly-CSharp	StoreManager	FireStatusChangedEventIfNeeded	*

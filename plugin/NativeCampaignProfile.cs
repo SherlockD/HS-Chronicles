@@ -293,14 +293,24 @@ internal sealed class NativeCampaignProfile : IDisposable
         Commit(run, HeroId, cards);
     }
 
-    internal void BuyPack(string offerId = null) => Mutate(next => { next.BuyPack(offerId); return true; });
+    internal void BuyPack(string offerId = null, int quantity = 1) => Mutate(next => { next.BuyPack(offerId, quantity); return true; });
     internal IReadOnlyList<string> OpenPack(Func<string, string, bool> select = null) => Mutate(next => next.OpenPack(select));
-    internal void Craft(string id) => Mutate(next => { next.Craft(id); return true; });
-    internal void Disenchant(string id) => Mutate(next =>
+    internal void Craft(string id) => ChangeCollection(id, 1, disenchant: false);
+    internal void Disenchant(string id) => ChangeCollection(id, 1, disenchant: true);
+
+    internal void ChangeCollection(string id, int count, bool disenchant) => Mutate(next =>
     {
-        next.Disenchant(id);
-        next.ValidateDeck(HeroId, Deck);
-        foreach (var deck in savedDecks) next.ValidateDeck(deck.Hero, deck.Cards);
+        if (count < 1) throw new ArgumentOutOfRangeException(nameof(count));
+        for (int i = 0; i < count; i++)
+        {
+            if (disenchant) next.Disenchant(id);
+            else next.Craft(id);
+        }
+        if (disenchant)
+        {
+            next.ValidateDeck(HeroId, Deck);
+            foreach (var deck in savedDecks) next.ValidateDeck(deck.Hero, deck.Cards);
+        }
         return true;
     });
 
@@ -353,11 +363,11 @@ internal sealed class NativeCampaignProfile : IDisposable
 
     internal CampaignLadderDeck RankedOpponent => run.RankedOpponent;
 
-    internal EngineGame StartRankedMatch(int seed, SavedDeck deck)
+    internal EngineGame StartRankedMatch(int seed, SavedDeck deck, string opponentName = null)
     {
         RequireIdle();
         if (!savedDecks.Contains(deck)) throw new InvalidOperationException("Выберите сохранённую колоду.");
-        activeMatch = run.StartRankedMatch(deck.Hero, deck.Cards, seed, openingMulligan: true);
+        activeMatch = run.StartRankedMatch(deck.Hero, deck.Cards, seed, openingMulligan: true, opponentName: opponentName);
         return activeMatch;
     }
 

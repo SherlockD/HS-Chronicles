@@ -1,5 +1,6 @@
 using System.Xml.Linq;
 using SabberStoneCore.Campaigns;
+using SabberStoneCore.Enums;
 using SabberStoneCore.Tasks.PlayerTasks;
 
 internal static class CampaignProfileFileProof
@@ -20,6 +21,7 @@ internal static class CampaignProfileFileProof
         var classic = CampaignRules.Load(first, ResolveAsset);
         var naxx = CampaignRules.Load(second, ResolveAsset);
         CheckLadder(classic, naxx);
+        CheckPacks(classic);
         CampaignRules ResolveRules(string id) => id == classic.EraId ? classic : id == naxx.EraId ? naxx : null;
 
         string folder = Path.Combine(Path.GetTempPath(), "hs-campaign-profile-" + Guid.NewGuid().ToString("N"));
@@ -37,9 +39,9 @@ internal static class CampaignProfileFileProof
                 var gameWithPersonalDeck = profile.StartSavedMatch(classic.OpponentIds[0], 49, profile.SavedDecks.Single());
                 Check(gameWithPersonalDeck != null, "a complete personal deck starts its own match");
                 profile.CancelMatch();
-                var ranked = profile.StartRankedMatch(49, profile.SavedDecks.Single());
+                var ranked = profile.StartRankedMatch(49, profile.SavedDecks.Single(), "Toastomancer");
                 var selected = profile.RankedOpponent;
-                Check(selected != null && ranked.Player2.Name == selected.Name &&
+                Check(selected != null && ranked.Player2.Name == "Toastomancer" &&
                     ranked.Player2.DeckZone.Concat(ranked.Player2.HandZone).Count(card => card.Card.Id != "GAME_005") == 30,
                     "a saved deck queues into the selected Classic ladder opponent");
                 var kept = CampaignPilot.Mulligan(selected.Plan, ranked.Player2, profile.Ladder.StarIndex);
@@ -47,6 +49,7 @@ internal static class CampaignProfileFileProof
                     "campaign pilot retains only offered opening cards");
                 profile.CancelMatch();
                 Check(profile.RankedOpponent == null, "cancel clears the current opponent plan");
+                CheckCrafting(profile);
                 for (int seed = 0; seed < 80 && !profile.CanAdvanceTo(naxx); seed++)
                 {
                     var game = profile.StartMatch(classic.OpponentIds[0], seed);
@@ -81,6 +84,7 @@ internal static class CampaignProfileFileProof
             var legacy = XDocument.Load(path);
             var savedRun = legacy.Root.Element("CampaignRun");
             savedRun.SetAttributeValue("schemaVersion", "2");
+            savedRun.Element("PackOdds")!.Remove();
             foreach (var encounter in naxx.Encounters.Take(3))
                 savedRun.Element("AdventureWins").Add(new XElement("Encounter", new XAttribute("era", naxx.EraId),
                     new XAttribute("adventure", encounter.AdventureId), new XAttribute("scenario", encounter.ScenarioId)));
@@ -98,7 +102,7 @@ internal static class CampaignProfileFileProof
                     !migrated.Collection.ContainsKey("FP1_027"), "migration preserves progress and grants only earned rewards");
             }
 
-            Check((string)XDocument.Load(path).Root.Element("CampaignRun").Attribute("schemaVersion") == "3",
+            Check((string)XDocument.Load(path).Root.Element("CampaignRun").Attribute("schemaVersion") == "4",
                 "migration is saved when opening the profile");
             using var reopened = NativeCampaignProfile.Open(folder, ResolveRules, id);
             Check(reopened.Collection["FP1_002"] == 2 && reopened.Collection["FP1_017"] == 3 &&
@@ -110,6 +114,60 @@ internal static class CampaignProfileFileProof
             if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
         }
         Console.WriteLine("Campaign profile file checks passed.");
+    }
+
+    private static void CheckCrafting(NativeCampaignProfile profile)
+    {
+        string id = profile.Rules.Cards.All.First(card => profile.Rules.TryGetCraftCost(card.Id, out int cost)
+            && cost == 40 && !profile.Collection.ContainsKey(card.Id)).Id;
+        int dust = profile.Dust;
+        try { profile.ChangeCollection(id, 2, disenchant: false); throw new Exception("Two crafts should fail."); }
+        catch (InvalidOperationException) { }
+        Check(profile.Dust == dust && !profile.Collection.ContainsKey(id), "an unaffordable craft batch commits nothing");
+        profile.Craft(id);
+        Check(profile.Dust == dust - 40 && profile.Collection[id] == 1, "crafting spends dust and adds the copy");
+        profile.Disenchant(id);
+        Check(profile.Rules.TryGetDisenchantValue(id, out int refund) && profile.Dust == dust - 40 + refund
+            && !profile.Collection.ContainsKey(id), "disenchanting removes the copy and credits the configured dust");
+    }
+
+    private static void CheckPacks(CampaignRules rules)
+    {
+        const int packCount = 2000;
+        using var started = new MemoryStream();
+        new CampaignRun(rules, 48).Write(started);
+        started.Position = 0;
+        var saved = XDocument.Load(started);
+        saved.Root!.SetAttributeValue("gold", packCount * rules.PackPrice);
+        using var credited = new MemoryStream();
+        saved.Save(credited);
+        credited.Position = 0;
+        var run = CampaignRun.Read(rules, credited);
+        run.BuyPack(null, 9);
+        using var reopened = new MemoryStream();
+        run.Write(reopened);
+        reopened.Position = 0;
+        run = CampaignRun.Read(rules, reopened);
+        run.BuyPack(null, 1);
+        while (run.UnopenedPacks < packCount)
+            run.BuyPack(null, Math.Min(packCount - run.UnopenedPacks, CampaignRun.MaxPackPurchase));
+        Check(run.Gold == 0 && run.UnopenedPacks == packCount, "bulk purchases charge exactly once per pack");
+        try { run.BuyPack(null, 2); throw new Exception("Unaffordable packs should fail."); }
+        catch (InvalidOperationException) { }
+        Check(run.Gold == 0 && run.UnopenedPacks == packCount, "a rejected purchase does not add partial packs");
+
+        int legendary = 0, epic = 0, sinceLegendary = 0, sinceEpic = 0;
+        for (int i = 0; i < packCount; i++)
+        {
+            var cards = run.OpenPack().Select(id => rules.Cards.FromId(id).Rarity).ToArray();
+            Check(cards.Length == 5 && cards.Any(rarity => rarity >= Rarity.RARE), "each Classic pack contains five cards and a rare or better");
+            if (cards.Contains(Rarity.LEGENDARY)) { legendary++; sinceLegendary = 0; }
+            else sinceLegendary++;
+            if (cards.Contains(Rarity.EPIC)) { epic++; sinceEpic = 0; }
+            else sinceEpic++;
+            Check((i < 9 || legendary > 0) && sinceLegendary < 40 && sinceEpic < 10, "rarity guarantees survive saving and bulk purchases");
+        }
+        Check(legendary >= 75 && legendary <= 155 && epic >= 365 && epic <= 505, "Classic rarity rates match the calibrated distribution");
     }
 
     private static void CheckLadder(CampaignRules classic, CampaignRules naxx)

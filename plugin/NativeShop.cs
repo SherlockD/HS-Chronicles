@@ -565,6 +565,7 @@ internal static class NativeShop
     private static float began, openBegan, purchaseBegan, purchaseWindowAt = float.NegativeInfinity;
     private static long sequence;
     private static string purchaseFailure;
+    private static Action campaignCommit, campaignProjection;
     private static ProductDataService products;
     private static PurchaseAuthWindow auth;
     private static Transaction transaction;
@@ -609,6 +610,42 @@ internal static class NativeShop
     internal static string ControllerContext => NativeShopPurchase.CatalogueVersion + ":" + transaction?.ID + ":" + resultShown + ":" + committed
         + ":" + (localConfirmation?.m_id ?? "") + ":" + (kitQuestion?.m_id ?? "") + ":" + opening;
     internal static bool PresentationBusy => opening || confirmation != null || auth != null || transaction != null || kitQuestion != null;
+
+#if ENGINE_SOURCE
+    internal static void InitializeCampaignPurchases(Harmony harmony, ManualLogSource logger)
+    {
+        log = logger;
+        var callbacks = new HashSet<string> { nameof(Acknowledge), nameof(SuccessJob), nameof(SuccessShown), nameof(FailureShown) };
+        foreach (var row in ReflectionBindings.Where(row => callbacks.Contains(row[4])))
+            Hook(harmony, row[1], row[2], row[4], row[5] == "postfix");
+    }
+
+    internal static void StartCampaignPurchase(StoreManager store, BuyProductEventArgs request, Action commit, Action project)
+    {
+        if (PresentationBusy || NativeShopClicks.PackCoolingDown(Time.realtimeSinceStartup, purchaseWindowAt)) return;
+        try
+        {
+            products = ServiceManager.Get<IProductDataService>() as ProductDataService
+                ?? throw new InvalidOperationException("The product catalog is unavailable.");
+            sequence = Math.Max(DateTime.UtcNow.Ticks, checked(sequence + 1));
+            campaignCommit = commit;
+            campaignProjection = project;
+            StartPurchase(store, request.PmtProductId, request.Quantity);
+        }
+        catch
+        {
+            RecoverUI();
+            throw;
+        }
+    }
+
+    internal static void UpdateCampaignPurchase()
+    {
+        if (campaignCommit == null) return;
+        try { TickPurchaseWait(); }
+        catch (Exception error) { Refuse("campaign purchase: " + error); RecoverUI(); }
+    }
+#endif
 
     internal static void Initialize(Harmony harmony, ManualLogSource logger)
     {
@@ -1481,10 +1518,12 @@ internal static class NativeShop
     }
     // After a purchase the open pack page's stepper still holds the limit of the old balance: the client's own
     // RefreshQuantity asks GetMaxBulkPurchaseCount again (PackBuyCap) and clamps the count to it.
-    private static void RefreshPackStepperAfterPurchase()
+    private static void RefreshPackStepperAfterPurchase(bool campaign)
     {
         var page = Shop.Get()?.ProductPageController?.CurrentProductPage;
-        if (page == null || !page.IsOpen || !LocalPack(page.GetSelectedVariant(), out _) && !LocalPackSelection(page.GetSelectedVariant())) return;
+        if (page == null || !page.IsOpen) return;
+        var product = page.GetSelectedVariant();
+        if (!campaign && !LocalPack(product, out _) && !LocalPackSelection(product)) return;
         foreach (var stepper in page.GetComponentsInChildren<AdjustBuyingAmount>(false)) Call(stepper, "RefreshQuantity");
     }
     private static bool LocalPack(ProductDataModel product, out LocalShopProduct local)
@@ -2892,19 +2931,10 @@ internal static class NativeShop
             if (EvaluatePrerequisite() != null) throw new InvalidOperationException("Local shop prerequisites unavailable."); // Uncached: the per-frame memo may be stale.
             // The ledger expects the pre-kit price; the native quote may be the after-kit amount (ValidProduct above).
             purchasePrice = fullPrice;
-            purchaseQuantity = quantity;
             purchaseKit = kitId;
-            auth = ShopWindowController.Get().GetWindow<PurchaseAuthWindow>()
-                ?? throw new InvalidOperationException("Purchase auth unavailable.");
-            purchaseFailure = null;
             sequence = NativeShopPurchase.NextTransactionId(Profile, sequence, DateTime.UtcNow.Ticks);
-            transaction = new Transaction(sequence, __0.PmtProductId, PegasusShared.BattlePayProvider.BP_PROVIDER_BLIZZARD);
             collectionPurchase = collection;
-            committed = successSent = resultShown = false; purchaseBegan = Time.realtimeSinceStartup;
-            Write(__instance, "m_pendingProductPurchaseArgs", new BuyProductEventArgs(__0.PmtProductId, CurrencyType.GOLD, quantity, true));
-            Write(__instance, "m_activeTransaction", transaction); EnumValue(__instance, "Status", "WAIT_BLIZZARD_CHECKOUT");
-            Call(__instance, "SetCanTapOutConfirmationUI", true); __instance.BlockStoreInterface();
-            Trace("buy start transaction " + transaction.ID);
+            StartPurchase(__instance, __0.PmtProductId, quantity);
         }
         catch (Exception error) {
             Refuse("buy: " + (error.InnerException ?? error).Message);
@@ -2923,10 +2953,28 @@ internal static class NativeShop
         }
         return false;
     }
+
+    private static void StartPurchase(StoreManager store, long product, int quantity)
+    {
+        auth = ShopWindowController.Get().GetWindow<PurchaseAuthWindow>()
+            ?? throw new InvalidOperationException("Purchase auth unavailable.");
+        purchaseFailure = null;
+        purchaseQuantity = quantity;
+        transaction = new Transaction(sequence, product, PegasusShared.BattlePayProvider.BP_PROVIDER_BLIZZARD);
+        committed = successSent = resultShown = false;
+        purchaseBegan = Time.realtimeSinceStartup;
+        Write(store, "m_pendingProductPurchaseArgs", new BuyProductEventArgs(product, CurrencyType.GOLD, quantity, true));
+        Write(store, "m_activeTransaction", transaction);
+        EnumValue(store, "Status", "WAIT_BLIZZARD_CHECKOUT");
+        Call(store, "SetCanTapOutConfirmationUI", true);
+        store.BlockStoreInterface();
+        Trace("buy start transaction " + transaction.ID);
+    }
+
     private static void TickPurchaseWait()
     {
         if (transaction == null) return;
-        if (!Enabled) { RecoverUI(); return; }
+        if (!Enabled && campaignCommit == null) { RecoverUI(); return; }
         if (Time.realtimeSinceStartup - purchaseBegan >= Timeout)
         {
             if (resultShown) Acknowledge(StoreManager.Get(), committed, transaction);
@@ -2944,6 +2992,7 @@ internal static class NativeShop
     {
         if (auth == null || !auth.IsLoaded) return;
         var store = StoreManager.Get();
+        var current = transaction;
         if (!auth.IsShown)
         {
             auth.InitializeOnce((success, tx) => Acknowledge(store, success, tx), () => RecoverUI(), () => {
@@ -2952,6 +3001,7 @@ internal static class NativeShop
             });
             auth.Show(transaction, false);
         }
+        if (transaction != current) return;
         if (purchaseFailure != null)
         {
             successSent = true;
@@ -2962,36 +3012,55 @@ internal static class NativeShop
         {
             try
             {
-                if (!Enabled || !ready || Profile.Pending != null
-                    || NativeShopPurchase.Blocker(Profile, NativeShopPurchase.Product(transaction.PMTProductID.GetValueOrDefault())) != null
-                    || LocalLadder.Screen == "Playing" || LocalLadder.Screen == "Starting")
-                    throw new InvalidOperationException("local purchase context changed while loading");
-                purchaseReceipt = purchases.Commit(Profile, transaction.ID, transaction.PMTProductID.GetValueOrDefault(), "XSH", purchaseQuantity, purchasePrice, purchaseKit);
-                committed = true;
-                // A bought theme is equipped by the ledger; its notice follows the purchase window (Tick).
-                if (purchaseReceipt.Granted.HubTheme != null) themeNoticeAfterPurchase = purchaseReceipt.Granted.HubTheme;
-                Trace("commit ok transaction " + transaction.ID + " gold " + Profile.Gold + " packs " + Profile.UnopenedPacks
-                    + (purchaseReceipt.KitId == null ? "" : " kit " + purchaseReceipt.KitId + " paid " + purchaseReceipt.GoldPaid));
+                if (campaignCommit != null)
+                {
+                    campaignCommit();
+                    committed = true;
+                }
+                else
+                {
+                    if (!Enabled || !ready || Profile.Pending != null
+                        || NativeShopPurchase.Blocker(Profile, NativeShopPurchase.Product(transaction.PMTProductID.GetValueOrDefault())) != null
+                        || LocalLadder.Screen == "Playing" || LocalLadder.Screen == "Starting")
+                        throw new InvalidOperationException("local purchase context changed while loading");
+                    purchaseReceipt = purchases.Commit(Profile, transaction.ID, transaction.PMTProductID.GetValueOrDefault(),
+                        "XSH", purchaseQuantity, purchasePrice, purchaseKit);
+                    committed = true;
+                    // A bought theme is equipped by the ledger; its notice follows the purchase window (Tick).
+                    if (purchaseReceipt.Granted.HubTheme != null) themeNoticeAfterPurchase = purchaseReceipt.Granted.HubTheme;
+                    Trace("commit ok transaction " + transaction.ID + " gold " + Profile.Gold + " packs " + Profile.UnopenedPacks
+                        + (purchaseReceipt.KitId == null ? "" : " kit " + purchaseReceipt.KitId + " paid " + purchaseReceipt.GoldPaid));
+                }
             }
             catch (Exception error)
             {
-                RecoverStep("purchase refresh", () => { RefreshWallet(); RefreshPrices(); products.UpdateProductStatus(); });
+                if (campaignCommit == null)
+                    RecoverStep("purchase refresh", () => { RefreshWallet(); RefreshPrices(); products.UpdateProductStatus(); });
                 Call(store, "HandleCommercePurchaseFailure", (error.InnerException ?? error).Message);
                 successSent = true; Refuse("commit failed: " + (error.InnerException ?? error).Message); return;
             }
         }
         try
         {
-            NativeUIProbe.RefreshShopPurchase(purchaseReceipt);
-            RefreshWallet(); RefreshPrices(); products.UpdateProductStatus();
+            bool campaign = campaignCommit != null;
+            if (campaign)
+            {
+                campaignProjection();
+                RefreshPurchaseWallet(campaign);
+            }
+            else
+            {
+                NativeUIProbe.RefreshShopPurchase(purchaseReceipt);
+                RefreshWallet(); RefreshPrices(); products.UpdateProductStatus();
+            }
             var success = Method(typeof(StoreManager), "HandlePurchaseSuccess");
             var constructor = (ConstructorInfo)bindings["Blizzard.Commerce.TransactionData..ctor"].Value;
             object productId = Method("Blizzard.Commerce.ProductId", "CreateFrom").Invoke(null, new object[] { transaction.PMTProductID.GetValueOrDefault() });
             object data = constructor.Invoke(new[] { productId, "XSH", (object)(uint)purchaseQuantity, true });
             successSent = true; // Native completion may fire callbacks synchronously; never schedule it twice.
             success.Invoke(store, new[] { null, (object)transaction, "", data });
-            RefreshWallet();
-            Trace("projected purchase " + purchaseReceipt.Sequence);
+            RefreshPurchaseWallet(campaign);
+            Trace("projected purchase " + (campaign ? "campaign" : purchaseReceipt.Sequence.ToString()));
         }
         catch (Exception error)
         {
@@ -3001,14 +3070,14 @@ internal static class NativeShop
     }
     private static void SuccessShown(Transaction __0, bool __result)
     {
-        if (Isolated && __result && transaction != null && __0?.ID == transaction.ID)
+        if ((Isolated || campaignCommit != null) && __result && transaction != null && __0?.ID == transaction.ID)
         { resultShown = true; purchaseWindowAt = Time.realtimeSinceStartup; Trace("success shown transaction " + transaction.ID); }
     }
     private static void FailureShown(Transaction __0, bool __result)
-    { if (Isolated && __result && transaction != null && __0?.ID == transaction.ID) resultShown = true; }
+    { if ((Isolated || campaignCommit != null) && __result && transaction != null && __0?.ID == transaction.ID) resultShown = true; }
     private static bool SuccessJob(Transaction __0, ref IEnumerator<IAsyncJobResult> __result)
     {
-        if (!Isolated) return true;
+        if (!Isolated && campaignCommit == null) return true;
         __result = ShowSuccess(__0); return false;
     }
     private static IEnumerator<IAsyncJobResult> ShowSuccess(Transaction purchase)
@@ -3020,7 +3089,7 @@ internal static class NativeShop
                 if (Time.realtimeSinceStartup - purchaseBegan > Timeout) throw new InvalidOperationException("success window timed out");
                 if (auth != null && auth.IsLoaded && auth.IsShown)
                 {
-                    RefreshWallet();
+                    RefreshPurchaseWallet(campaignCommit != null);
                     Call(StoreManager.Get(), "SetCanTapOutConfirmationUI", false);
                     auth.CompletePurchaseSuccess(purchase);
                 }
@@ -3029,9 +3098,24 @@ internal static class NativeShop
             yield return null;
         }
     }
+
+    private static void RefreshPurchaseWallet(bool campaign)
+    {
+#if ENGINE_SOURCE
+        if (campaign)
+        {
+            var profile = NativeCampaignHub.Profile;
+            if (profile != null) PublishCampaignCurrency(profile.Gold, profile.Dust);
+            return;
+        }
+#endif
+        RefreshWallet();
+    }
+
     private static bool Acknowledge(StoreManager __instance, bool __0, Transaction __1)
     {
-        if (!Isolated) return true;
+        bool campaign = campaignCommit != null;
+        if (!Isolated && !campaign) return true;
         try
         {
             if (transaction == null || __1 == null || __1.ID != transaction.ID || __1.PMTProductID != transaction.PMTProductID)
@@ -3044,6 +3128,7 @@ internal static class NativeShop
             EnumValue(__instance, "Status", "READY");
             var completedAuth = auth;
             transaction = null; auth = null; collectionPurchase = null;
+            campaignCommit = campaignProjection = null;
             try { callback?.DynamicInvoke(bundle, PaymentMethod.VIRTUAL_CURRENCY); }
             finally
             {
@@ -3052,7 +3137,7 @@ internal static class NativeShop
                 finally { __instance.UnblockStoreInterface(); }
             }
             // The pack page stays open under the window: its stepper re-reads the limit from the new balance (review 2026-11-16).
-            if (__0) RecoverStep("pack stepper refresh", RefreshPackStepperAfterPurchase);
+            if (__0) RecoverStep("pack stepper refresh", () => RefreshPackStepperAfterPurchase(campaign));
             Trace("ack transaction " + __1.ID + " success " + __0);
         }
         catch (Exception error) { Fail("ack", error); RecoverUI(); }
@@ -3064,6 +3149,8 @@ internal static class NativeShop
         var pendingConfirmation = confirmation; confirmation = null;
         var pendingAuth = auth; auth = null;
         var pendingTransaction = transaction; transaction = null; collectionPurchase = null;
+        bool campaign = campaignCommit != null;
+        campaignCommit = campaignProjection = null;
         var pendingPopup = localConfirmation; localConfirmation = null;
         var pendingKit = kitQuestion; kitQuestion = null; kitHooked = null; kitProduct = null; kitRelease.Reset(); kits.Cancel(); purchaseKit = null;
         bool wasOpening = opening; opening = false;
@@ -3090,7 +3177,7 @@ internal static class NativeShop
                     object bundle = FindInfo(pendingTransaction.PMTProductID.GetValueOrDefault());
                     callback?.DynamicInvoke(bundle, PaymentMethod.VIRTUAL_CURRENCY);
                 });
-            if (wasOpening || !Enabled)
+            if (wasOpening || !Enabled && !campaign)
             {
                 RecoverStep("waiting store", () => Write(store, "m_waitingToShowStore", false));
                 RecoverStep("hide store", () => store.HideStore(ShopType.GENERAL_STORE));

@@ -49,6 +49,7 @@ internal static class CampaignProgressProof
         legacy.Element("Ladder")!.Remove();
         legacy.Element("LegendEras")!.Remove();
         legacy.Element("AdventureWins")!.Remove();
+        legacy.Element("PackOdds")!.Remove();
         legacy.Element("Packs")!.Elements().Single().RemoveAttributes();
         run = Reload(classic, catalog, legacy);
         Check(run.RankLabel == "Bronze 10" && run.UnopenedPacks == 1 && run.Gold == 900 && run.Dust == 60 &&

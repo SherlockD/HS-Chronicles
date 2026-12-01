@@ -7,6 +7,7 @@ using BepInEx.Logging;
 using System.Collections;
 using Blizzard.T5.Services;
 using HarmonyLib;
+using Hearthstone.DataModels;
 using Hearthstone.Store;
 using PegasusShared;
 using SabberStoneCore.Campaigns;
@@ -33,6 +34,11 @@ internal static class NativeCampaignShop
         Patch(typeof(StoreManager), "StartStoreBuy", nameof(Buy));
         Patch(typeof(ProductCatalog), "UpdateProductStatus", nameof(UpdateOffers));
         Patch(typeof(Network), "FlushVirtualCurrencyPending", nameof(BlockRetail));
+        NativeCampaignHub.Patch(harmony, typeof(ProductExtensions), "ProductSupportsQuantitySelect",
+            nameof(PackQuantitySelect), postfix: true, owner: typeof(NativeCampaignShop));
+        NativeCampaignHub.Patch(harmony, typeof(ProductExtensions), "GetMaxBulkPurchaseCount",
+            nameof(PackBuyCap), postfix: true, owner: typeof(NativeCampaignShop));
+        NativeShop.InitializeCampaignPurchases(harmony, logger);
 
         void Patch(Type type, string method, string hook) =>
             NativeCampaignHub.Patch(harmony, type, method, hook, owner: typeof(NativeCampaignShop));
@@ -122,7 +128,7 @@ internal static class NativeCampaignShop
         catalog = rules;
     }
 
-    private static bool StoreAvailable(ref bool __result) { __result = catalog != null; return false; }
+    private static bool StoreAvailable(ref bool __result) { __result = Profile != null; return false; }
     private static bool LoadStore(StoreManager __instance, ShopType __0) => NativeShop.LoadCampaignStore(__instance, __0);
     private static bool BlockRetail() => false;
     private static bool NoRetailInit(ref IEnumerator __result)
@@ -142,19 +148,35 @@ internal static class NativeCampaignShop
         return false;
     }
 
-    private static bool Buy(BuyProductEventArgs __0)
+    private static void PackQuantitySelect(ProductDataModel __0, ref bool __result)
+    {
+        if (__0 != null && offers.ContainsKey(__0.PmtId)) __result = true;
+    }
+
+    private static void PackBuyCap(ProductDataModel __0, ref int __result)
+    {
+        if (__0 != null && Profile != null && offers.TryGetValue(__0.PmtId, out var offer))
+            __result = Math.Max(1, Math.Min(CampaignRun.MaxPackPurchase, Profile.Gold / offer.Gold));
+    }
+
+    private static bool Buy(StoreManager __instance, BuyProductEventArgs __0)
     {
         if (ReferenceEquals(lastPurchase, __0) || Shop.Get()?.IsOpen() != true || Profile?.Rules != catalog || __0 == null ||
-            __0.PaymentCurrency != CurrencyType.GOLD || __0.Quantity != 1 || !offers.TryGetValue(__0.PmtProductId, out var offer))
+            __0.PaymentCurrency != CurrencyType.GOLD || __0.Quantity < 1 || __0.Quantity > CampaignRun.MaxPackPurchase ||
+            !offers.TryGetValue(__0.PmtProductId, out var offer))
             return false;
         lastPurchase = __0;
         var profile = Profile;
+        int quantity = __0.Quantity;
         try
         {
-            profile.BuyPack(offer.Id);
-            NativeShop.PublishCampaignCurrency(profile.Gold, profile.Dust);
-            NativeCampaignScreens.PublishBoosters();
-            log.LogInfo("CAMPAIGN_NATIVE pack bought");
+            NativeShop.StartCampaignPurchase(__instance, __0, () =>
+            {
+                if (!ReferenceEquals(profile, Profile) || profile.Rules != catalog || Shop.Get()?.IsOpen() != true)
+                    throw new InvalidOperationException("The campaign shop changed before the purchase completed.");
+                profile.BuyPack(offer.Id, quantity);
+                log.LogInfo("CAMPAIGN_NATIVE packs bought quantity=" + quantity);
+            }, NativeCampaignScreens.PublishBoosters);
         }
         catch (Exception error) when (error is InvalidOperationException || error is IOException || error is UnauthorizedAccessException)
         {

@@ -14,6 +14,9 @@ namespace SabberStoneCore.Campaigns
 {
     internal static class CampaignRandomEffects
     {
+        private static bool EnoughEnemies(IPlayable source) =>
+            source.Controller.Opponent.BoardZone.CountInteractable() >= source.Card[GameTag.TAG_SCRIPT_DATA_NUM_1];
+
         internal static bool Bind(Card card, string recipe, Func<string, Card> resolve)
         {
             int amount = card[GameTag.TAG_SCRIPT_DATA_NUM_1];
@@ -28,8 +31,8 @@ namespace SabberStoneCore.Campaigns
                         ComplexTask.False(new TransformTask(forms[1], EntityType.STACK)));
                     break;
                 case "control-random-minion-if-enough-enemies" when amount > 0:
-                    task = ComplexTask.Conditional(new SelfCondition(source =>
-                            source.Controller.Opponent.BoardZone.CountInteractable() >= amount),
+                    card.PoweredUpWhen(EnoughEnemies);
+                    task = ComplexTask.Conditional(new SelfCondition(EnoughEnemies),
                         ComplexTask.Create(new RandomTask(1, EntityType.OP_MINIONS), new ControlTask(EntityType.STACK)));
                     break;
                 case "transform-into-target-copy" when card.Type == CardType.MINION && card.RequiresTargetIfAvailable:

@@ -38,6 +38,126 @@ internal static class NativeCrafting
         }
     }
 
+#if ENGINE_SOURCE
+    internal static void InitializeCampaign(Harmony harmony, ManualLogSource logger)
+    {
+        log = logger;
+        Prefix(harmony, typeof(CraftingManager), "GetCardValue", nameof(CampaignPrice),
+            typeof(string), typeof(TAG_PREMIUM), typeof(CardValueDbfRecord).MakeByRefType());
+        Prefix(harmony, typeof(CraftingManager), "CanCraftCardRightNow", nameof(CampaignCanCraft));
+        Prefix(harmony, typeof(FixedRewardsMgr), "CanCraftCard", nameof(CampaignPermission));
+        Prefix(harmony, typeof(CraftingUI), "IsCraftingEventForCardActive", nameof(CampaignEvent),
+            typeof(string), typeof(TAG_PREMIUM), typeof(bool).MakeByRefType());
+        Prefix(harmony, typeof(CraftingManager), "TellServerAboutWhatUserDid", nameof(CloseCampaignCard));
+        Prefix(harmony, typeof(Network), "CraftingTransaction", nameof(BlockCampaignTransport));
+        Prefix(harmony, typeof(Network), "MassDisenchant", nameof(BlockCampaignTransport));
+        Prefix(harmony, typeof(MassDisenchant), "ExecuteMassDisenchant", nameof(BlockCampaignTransport));
+        Prefix(harmony, typeof(MassDisenchant), "UpdateContents", nameof(CampaignMassPreview));
+        Prefix(harmony, typeof(CraftingUI), "DoDisenchant", nameof(CampaignCanDisenchant));
+        InstallLoginHooks(harmony);
+        PatchMissingCardSet(harmony);
+    }
+
+    private static NativeCampaignProfile CampaignProfile => NativeCampaignHub.Profile;
+    private static bool CampaignCrafting => CampaignProfile != null && NativeCampaignScreens.CollectionScene;
+    private static bool BlockCampaignTransport() => false;
+
+    private static void CampaignMassPreview(ref List<CollectibleCard> __0) => __0 = new List<CollectibleCard>();
+
+    private static bool CampaignEligible(string native, TAG_PREMIUM premium) => CampaignCrafting
+        && premium == TAG_PREMIUM.NORMAL
+        && CampaignProfile.Rules.TryGetCraftCost(NativeCampaignScreens.CampaignCollectionId(native), out _);
+
+    private static bool CampaignPrice(string __0, TAG_PREMIUM __1, ref CardValueDbfRecord __2, ref NetCache.CardValue __result)
+    {
+        if (!CampaignCrafting) return true;
+        __2 = null;
+        var rules = CampaignProfile.Rules;
+        string id = NativeCampaignScreens.CampaignCollectionId(__0);
+        int buy = 0, sell = 0;
+        bool priced = false;
+        if (__1 == TAG_PREMIUM.NORMAL)
+        {
+            priced = rules.TryGetCraftCost(id, out buy);
+            rules.TryGetDisenchantValue(id, out sell);
+        }
+        __result = priced || __1 != TAG_PREMIUM.NORMAL
+            ? new NetCache.CardValue { BaseBuyValue = buy, BaseSellValue = sell, OverrideEvent = EventTimingType.SPECIAL_EVENT_NEVER }
+            : null;
+        return false;
+    }
+
+    private static bool CampaignCanCraft(EntityDef __0, TAG_PREMIUM __1, ref CraftingManager.CanCraftCardResult __result)
+    {
+        if (!CampaignCrafting || CampaignEligible(__0?.GetCardId(), __1)) return true;
+        __result = CraftingManager.CanCraftCardResult.NotCraftable;
+        return false;
+    }
+
+    private static bool CampaignPermission(string __0, TAG_PREMIUM __1, ref bool __result)
+    {
+        if (!CampaignCrafting) return true;
+        __result = CampaignEligible(__0, __1);
+        return false;
+    }
+
+    private static bool CampaignEvent(string __0, TAG_PREMIUM __1, ref bool __2, ref bool __result)
+    {
+        __2 = false;
+        return CampaignPermission(__0, __1, ref __result);
+    }
+
+    private static bool CampaignCanDisenchant()
+    {
+        if (!CampaignCrafting) return true;
+        var manager = CraftingManager.Get();
+        var pending = manager?.GetPendingClientTransaction();
+        if (pending?.GetLastTransactionWasDisenchant() == false && pending.NormalCreateCount > 0) return true;
+        return manager != null && manager.GetShownCardInfo(out EntityDef card, out TAG_PREMIUM premium)
+            && CampaignEligible(card?.GetCardId(), premium)
+            && CampaignProfile.Rules.TryGetDisenchantValue(NativeCampaignScreens.CampaignCollectionId(card.GetCardId()), out _);
+    }
+
+    private static bool CloseCampaignCard(CraftingManager __instance)
+    {
+        if (CampaignProfile == null) return true;
+        var pending = __instance.GetPendingClientTransaction();
+        if (pending?.HasPendingTransactions() != true) return true;
+        bool saved = false;
+        string native = pending.CardID;
+        try
+        {
+            if (!TryReadBatch(pending, out var direction, out int count, out var premium)
+                || !CampaignEligible(native, premium))
+                throw new InvalidOperationException("This campaign card cannot be crafted or disenchanted.");
+            bool disenchant = direction == CraftDirection.Disenchant;
+            string id = NativeCampaignScreens.CampaignCollectionId(native);
+            if (disenchant && !CampaignProfile.Rules.TryGetDisenchantValue(id, out _))
+                throw new InvalidOperationException("This campaign card cannot be disenchanted.");
+            CampaignProfile.ChangeCollection(id, count, disenchant);
+            saved = true;
+        }
+        catch (Exception error)
+        {
+            SafeStep("campaign refusal", () => ShowError(error.Message));
+        }
+        finally
+        {
+            bool refreshed = ClearPending(__instance);
+            if (!string.IsNullOrEmpty(native))
+                refreshed &= SafeStep("campaign collection", () => NativeCampaignScreens.RefreshCraftedCard(native));
+            refreshed &= SafeStep("campaign dust", () => {
+                NativeCampaignScreens.Publish(new NetCache.NetCacheArcaneDustBalance { Balance = CampaignProfile.Dust });
+                NativeShop.PublishCampaignCurrency(CampaignProfile.Gold, CampaignProfile.Dust);
+                __instance.UpdateBankText();
+            });
+            refreshed &= RefreshPage();
+            if (saved && !refreshed) SafeStep("campaign refresh error", ShowRefreshError);
+        }
+        return false;
+    }
+#endif
+
     internal static void Initialize(Harmony harmony, ManualLogSource logger, Action<object> publisher)
     {
         log = logger;
@@ -70,16 +190,21 @@ internal static class NativeCrafting
             prefix: new HarmonyMethod(typeof(NativeCrafting), nameof(BeforeClose)),
             postfix: new HarmonyMethod(typeof(NativeCrafting), nameof(AfterClose)),
             finalizer: new HarmonyMethod(typeof(NativeCrafting), nameof(CloseFailed)));
-        foreach (var target in new[] {
-            Required(typeof(CreateButton), "OnRelease"), Required(typeof(DisenchantButton), "OnRelease"),
-            Required(typeof(CraftingUI), "UpdateCraftingButtonsAndSoulboundText") })
-            harmony.Patch(target, transpiler: new HarmonyMethod(typeof(NativeCrafting), nameof(CraftingLogin)));
+        InstallLoginHooks(harmony);
         // FX uses temporary int/float currency text. Restore the long authoritative balance at unblock.
         harmony.Patch(Required(typeof(MassDisenchant), "BlockUI"),
             postfix: new HarmonyMethod(typeof(NativeCrafting), nameof(MassUnblocked)));
         // Cosmetic only (card-set label of cards without a set), so it is last and fails soft: a patch-time throw here
         // must never skip the required hooks above or the rest of NativeUIProbe.Initialize.
         PatchMissingCardSet(harmony);
+    }
+
+    private static void InstallLoginHooks(Harmony harmony)
+    {
+        foreach (var target in new[] {
+            Required(typeof(CreateButton), "OnRelease"), Required(typeof(DisenchantButton), "OnRelease"),
+            Required(typeof(CraftingUI), "UpdateCraftingButtonsAndSoulboundText") })
+            harmony.Patch(target, transpiler: new HarmonyMethod(typeof(NativeCrafting), nameof(CraftingLogin)));
     }
 
     private static void PatchMissingCardSet(Harmony harmony)
@@ -380,7 +505,11 @@ internal static class NativeCrafting
         return code;
     }
 
-    private static bool LoggedInForCrafting() => Enabled || Network.IsLoggedIn();
+    private static bool LoggedInForCrafting() => Enabled
+#if ENGINE_SOURCE
+        || CampaignCrafting
+#endif
+        || Network.IsLoggedIn();
 
     // Offline, EntityDef.GetCardSet() is INVALID for cards whose set comes only from server event timings (Core
     // reprints such as First Flame). GameDbf has no record for it, and the native soulbound text dereferenced that null

@@ -27,11 +27,27 @@ internal static partial class ClientBridge
     private static CampaignMatch campaign;
     internal static bool OwnsCampaignMatch => campaign != null;
 
+    private static readonly string[] CampaignOpponentsRu =
+    {
+        "ГномНаТабуретке", "МурлокБезЛужи", "Тостомант", "ХмельныйЭлементаль", "КротСПеченькой",
+        "ДворфНаПерерыве", "ЧайныйОгр", "ГоблинСКупоном", "ОркВТапочках", "БарсукСТопором",
+        "СэрКрошки", "ВорчливыйТотем", "ТролльВПанаме", "МагБезЧайника", "МокрыйФитиль"
+    };
+    private static readonly string[] CampaignOpponentsEn =
+    {
+        "StoolGnome", "PuddlelessMurloc", "Toastomancer", "HoppyElemental", "CookieMole",
+        "DwarfOnBreak", "TeaOgre", "CouponGoblin", "OrcInSlippers", "AxeBadger",
+        "SirCrumbs", "GrumpyTotem", "BucketHatTroll", "KettlelessMage", "SoggyFuse"
+    };
+    private static readonly System.Random CampaignNameRandom = new System.Random();
+
     internal static void StartCampaignMatch(NativeCampaignProfile profile, int seed, Action<string> onReturn,
         NativeCampaignProfile.SavedDeck deck)
     {
         bool complete = deck.Cards.Values.Sum() == profile.Rules.DeckSize;
-        StartCampaignGame(profile, complete, seed, () => profile.StartRankedMatch(seed, deck), onReturn, null);
+        var names = NativeLanguageOption.Running == "ruRU" ? CampaignOpponentsRu : CampaignOpponentsEn;
+        string alias = names[CampaignNameRandom.Next(names.Length)];
+        StartCampaignGame(profile, complete, seed, () => profile.StartRankedMatch(seed, deck, alias), onReturn, null);
     }
 
     internal static void StartCampaignAdventure(NativeCampaignProfile profile, CampaignEncounter encounter, string opponentName,
@@ -62,11 +78,12 @@ internal static partial class ClientBridge
         try
         {
             ConfigureNativeMatch();
-            QueueLocalGame(false, null, encounter?.ScenarioId ?? 0, encounter?.BoardId ?? 0);
+            QueueLocalGame(encounter == null, null, encounter?.ScenarioId ?? 0, encounter?.BoardId ?? 0);
         }
         catch
         {
             campaign = null;
+            NativeMatchmaking.Cancel();
             ClearLocalStage();
             throw;
         }
@@ -137,6 +154,7 @@ internal static partial class ClientBridge
             return;
         }
         session.Profile.CancelMatch();
+        NativeMatchmaking.Cancel();
         campaign = null;
         ClearLocalStage();
         session.Return(message);
