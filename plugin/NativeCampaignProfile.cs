@@ -17,7 +17,20 @@ internal sealed class NativeCampaignProfile : IDisposable
     private readonly Dictionary<string, CampaignRules> previousRules = new Dictionary<string, CampaignRules>(StringComparer.Ordinal);
     private CampaignRun run;
     private EngineGame activeMatch;
+    private IReadOnlyList<SavedDeck> savedDecks = Array.Empty<SavedDeck>();
+    private long nextDeckId = 100000;
+    internal const int MaximumDecks = 27;
 
+    internal sealed class SavedDeck
+    {
+        internal readonly long Id;
+        internal readonly string Name, Hero;
+        internal readonly IReadOnlyDictionary<string, int> Cards;
+        internal SavedDeck(long id, string name, string hero, IReadOnlyDictionary<string, int> cards)
+        { Id = id; Name = name; Hero = hero; Cards = Freeze(cards); }
+    }
+
+    internal string Id => Path.GetFileNameWithoutExtension(path);
     internal string Name { get; private set; }
     internal string HeroId { get; private set; }
     internal IReadOnlyDictionary<string, int> Deck { get; private set; }
@@ -26,9 +39,12 @@ internal sealed class NativeCampaignProfile : IDisposable
     internal int Dust => run.Dust;
     internal int UnopenedPacks => run.UnopenedPacks;
     internal int MigratedAdventureRewardCopies => run.MigratedAdventureRewardCopies;
+    internal SabberStoneCore.Campaigns.LadderPosition Ladder => run.Ladder;
     internal string RankLabel => run.RankLabel;
     internal bool HasCompleteDeck => Deck.Values.Sum() == Rules.DeckSize;
     internal IReadOnlyDictionary<string, int> Collection => run.Collection;
+    internal IReadOnlyList<SavedDeck> SavedDecks => savedDecks;
+    internal IReadOnlyList<(string EraId, string OfferId)> SealedPacks => run.SealedPacks;
 
     internal sealed class Slot
     {
@@ -47,6 +63,41 @@ internal sealed class NativeCampaignProfile : IDisposable
 
     internal static string Folder(string rootProfile, CampaignRules rules) =>
         Path.Combine(Path.GetDirectoryName(Path.GetFullPath(rootProfile)), "campaign-profiles", rules.EraId);
+
+    internal static string SelectedId(string folder)
+    {
+        SaveHold.Require("reading the selected campaign profile");
+        string selection = Path.Combine(folder, "selected-profile.txt");
+        OfflineGuard.RejectReparsePoints(selection);
+        var info = new FileInfo(selection);
+        if (!info.Exists) return null;
+        if (info.Length > 64) throw new InvalidDataException("Invalid campaign profile selection.");
+        string id = File.ReadAllText(selection).Trim();
+        if (!Guid.TryParseExact(id, "N", out _)) throw new InvalidDataException("Invalid campaign profile selection.");
+        return id;
+    }
+
+    internal static void Select(string folder, string id)
+    {
+        if (SelectedIdForWrite(folder) == id) return;
+        string selection = Path.Combine(folder, "selected-profile.txt");
+        string temporary = selection + ".tmp";
+        OfflineGuard.RejectReparsePoints(temporary);
+        using (var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
+        {
+            byte[] bytes = Encoding.ASCII.GetBytes(id);
+            stream.Write(bytes, 0, bytes.Length);
+            stream.Flush(true);
+        }
+        if (File.Exists(selection)) File.Replace(temporary, selection, null);
+        else File.Move(temporary, selection);
+    }
+
+    private static string SelectedIdForWrite(string folder)
+    {
+        try { return SelectedId(folder); }
+        catch (InvalidDataException) { return null; }
+    }
 
     internal static IReadOnlyList<Slot> List(string folder)
     {
@@ -116,7 +167,8 @@ internal sealed class NativeCampaignProfile : IDisposable
         document.Load(reader);
         var root = document.DocumentElement;
         if (root?.Name != "LocalCampaignProfile" || root.GetAttribute("version") != "1" ||
-            root.ChildNodes.OfType<XmlElement>().Count() != 2 || root["Deck"] == null || root["CampaignRun"] == null)
+            root["Deck"] == null || root["CampaignRun"] == null ||
+            root.ChildNodes.OfType<XmlElement>().Count() != (root["CustomDecks"] == null ? 2 : 3))
             throw new InvalidDataException("Invalid campaign profile.");
         return root;
     }
@@ -138,6 +190,42 @@ internal sealed class NativeCampaignProfile : IDisposable
         var next = ReadRun(rules, savedRun);
         var deckElement = root["Deck"];
         string hero = deckElement.GetAttribute("hero");
+        var cards = ReadDeckCards(deckElement);
+        next.ValidateDeck(hero, cards);
+        Name = ProfileCatalog.ValidateName(root.GetAttribute("name"));
+        var custom = root["CustomDecks"];
+        if (custom != null)
+        {
+            var drafts = new List<SavedDeck>();
+            foreach (var draft in custom.ChildNodes.OfType<XmlElement>())
+            {
+                if (draft.Name != "Deck" || !long.TryParse(draft.GetAttribute("id"), out long id) ||
+                    id <= 0 || drafts.Any(deck => deck.Id == id) || drafts.Count >= MaximumDecks)
+                    throw new InvalidDataException("Invalid campaign deck list.");
+                var deck = new SavedDeck(id, ValidateDeckName(draft.GetAttribute("name")),
+                    draft.GetAttribute("hero"), ReadDeckCards(draft));
+                next.ValidateDeck(deck.Hero, deck.Cards);
+                drafts.Add(deck);
+            }
+            savedDecks = drafts.AsReadOnly();
+            long firstUnused = drafts.Count == 0 ? 100000 : checked(drafts.Max(deck => deck.Id) + 1);
+            if (!long.TryParse(custom.GetAttribute("nextId"), out nextDeckId) || nextDeckId < firstUnused)
+                nextDeckId = firstUnused;
+        }
+        else
+        {
+            var starter = next.DefaultDeck(hero).Cards;
+            if (starter == null || starter.Count != cards.Count ||
+                cards.Any(row => !starter.TryGetValue(row.Key, out int count) || count != row.Value))
+                savedDecks = Array.AsReadOnly(new[] { new SavedDeck(nextDeckId++, Name, hero, cards) });
+        }
+        if (next.MigratedAdventureRewardCopies > 0) Commit(next, hero, cards);
+        else Adopt(next, hero, Freeze(cards));
+        activeMatch = null;
+    }
+
+    private static Dictionary<string, int> ReadDeckCards(XmlElement deckElement)
+    {
         var cards = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var row in deckElement.ChildNodes.OfType<XmlElement>())
         {
@@ -146,11 +234,44 @@ internal sealed class NativeCampaignProfile : IDisposable
                 !int.TryParse(row.GetAttribute("count"), out int count)) throw new InvalidDataException("Invalid campaign deck.");
             cards.Add(id, count);
         }
-        next.ValidateDeck(hero, cards);
-        Name = ProfileCatalog.ValidateName(root.GetAttribute("name"));
-        if (next.MigratedAdventureRewardCopies > 0) Commit(next, hero, cards);
-        else Adopt(next, hero, Freeze(cards));
-        activeMatch = null;
+        return cards;
+    }
+
+    internal SavedDeck CreateDeck(string name, string hero)
+    {
+        RequireIdle();
+        if (savedDecks.Count >= MaximumDecks) throw new InvalidOperationException("Достигнут лимит колод.");
+        long id = nextDeckId;
+        var draft = new SavedDeck(id, ValidateDeckName(name), hero, new Dictionary<string, int>());
+        run.ValidateDeck(hero, draft.Cards);
+        Commit(run, HeroId, Deck, Array.AsReadOnly(savedDecks.Append(draft).ToArray()), checked(id + 1));
+        return draft;
+    }
+
+    internal void SaveDeck(long id, string name, string hero, IReadOnlyDictionary<string, int> cards)
+    {
+        RequireIdle();
+        var previous = savedDecks.Single(deck => deck.Id == id);
+        var deck = new SavedDeck(id, ValidateDeckName(name), hero, cards);
+        run.ValidateDeck(hero, deck.Cards);
+        if (previous.Name == deck.Name && previous.Hero == hero && previous.Cards.Count == deck.Cards.Count &&
+            deck.Cards.All(row => previous.Cards.TryGetValue(row.Key, out int count) && row.Value == count))
+            return;
+        Commit(run, HeroId, Deck, Array.AsReadOnly(savedDecks.Select(old => old.Id == id ? deck : old).ToArray()));
+    }
+
+    internal void DeleteDeck(long id)
+    {
+        RequireIdle();
+        var remaining = savedDecks.Where(deck => deck.Id != id).ToArray();
+        if (remaining.Length != savedDecks.Count) Commit(run, HeroId, Deck, Array.AsReadOnly(remaining));
+    }
+
+    private static string ValidateDeckName(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name) || name.Length > 100 || name.Any(char.IsControl))
+            throw new InvalidDataException("Недопустимое имя колоды.");
+        return name;
     }
 
     internal void UseStarterDeck(string hero)
@@ -173,12 +294,13 @@ internal sealed class NativeCampaignProfile : IDisposable
     }
 
     internal void BuyPack(string offerId = null) => Mutate(next => { next.BuyPack(offerId); return true; });
-    internal IReadOnlyList<string> OpenPack() => Mutate(next => next.OpenPack());
+    internal IReadOnlyList<string> OpenPack(Func<string, string, bool> select = null) => Mutate(next => next.OpenPack(select));
     internal void Craft(string id) => Mutate(next => { next.Craft(id); return true; });
     internal void Disenchant(string id) => Mutate(next =>
     {
         next.Disenchant(id);
         next.ValidateDeck(HeroId, Deck);
+        foreach (var deck in savedDecks) next.ValidateDeck(deck.Hero, deck.Cards);
         return true;
     });
 
@@ -192,6 +314,7 @@ internal sealed class NativeCampaignProfile : IDisposable
         run.AdvanceTo(rules, next =>
         {
             next.ValidateDeck(HeroId, Deck);
+            foreach (var deck in savedDecks) next.ValidateDeck(deck.Hero, deck.Cards);
             Commit(next, HeroId, Deck);
         });
     }
@@ -208,10 +331,23 @@ internal sealed class NativeCampaignProfile : IDisposable
         return value;
     }
 
-    internal EngineGame StartMatch(string opponent, int seed)
+    internal bool HasStarterDeck(string hero) => StarterDeck(hero) != null;
+    internal IReadOnlyDictionary<string, int> StarterDeck(string hero) => run.DefaultDeck(hero).Cards;
+
+    internal EngineGame StartMatch(string opponent, int seed, string starterHero = null)
     {
         RequireIdle();
-        activeMatch = run.StartMatch(HeroId, Deck, opponent, seed, openingMulligan: true);
+        var deck = starterHero == null ? (HeroId, Deck) : run.DefaultDeck(starterHero);
+        if (deck.Item2 == null) throw new InvalidOperationException("This class has no complete deck in the collection.");
+        activeMatch = run.StartMatch(deck.Item1, deck.Item2, opponent, seed, openingMulligan: true);
+        return activeMatch;
+    }
+
+    internal EngineGame StartSavedMatch(string opponent, int seed, SavedDeck deck)
+    {
+        RequireIdle();
+        if (!savedDecks.Contains(deck)) throw new InvalidOperationException("Выберите сохранённую колоду.");
+        activeMatch = run.StartMatch(deck.Hero, deck.Cards, opponent, seed, openingMulligan: true);
         return activeMatch;
     }
 
@@ -242,10 +378,12 @@ internal sealed class NativeCampaignProfile : IDisposable
         if (activeMatch != null) throw new InvalidOperationException("Finish the current campaign match first.");
     }
 
-    private void Commit(CampaignRun next, string heroId, IReadOnlyDictionary<string, int> cards)
+    private void Commit(CampaignRun next, string heroId, IReadOnlyDictionary<string, int> cards,
+        IReadOnlyList<SavedDeck> drafts = null, long? newNextId = null)
     {
         SaveHold.Require("saving a campaign profile");
         var savedDeck = Freeze(cards);
+        drafts ??= savedDecks;
         using var data = new MemoryStream();
         next.Write(data);
         data.Position = 0;
@@ -265,11 +403,17 @@ internal sealed class NativeCampaignProfile : IDisposable
                     writer.WriteNode(runReader, true);
                     writer.WriteStartElement("Deck");
                     writer.WriteAttributeString("hero", heroId);
-                    foreach (var card in savedDeck)
+                    WriteDeckCards(writer, savedDeck);
+                    writer.WriteEndElement();
+                    writer.WriteStartElement("CustomDecks");
+                    writer.WriteAttributeString("nextId", XmlConvert.ToString(newNextId ?? nextDeckId));
+                    foreach (var deck in drafts)
                     {
-                        writer.WriteStartElement("Card");
-                        writer.WriteAttributeString("id", card.Key);
-                        writer.WriteAttributeString("count", XmlConvert.ToString(card.Value));
+                        writer.WriteStartElement("Deck");
+                        writer.WriteAttributeString("id", XmlConvert.ToString(deck.Id));
+                        writer.WriteAttributeString("name", deck.Name);
+                        writer.WriteAttributeString("hero", deck.Hero);
+                        WriteDeckCards(writer, deck.Cards);
                         writer.WriteEndElement();
                     }
                     writer.WriteEndElement();
@@ -281,6 +425,19 @@ internal sealed class NativeCampaignProfile : IDisposable
         }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
         Adopt(next, heroId, savedDeck);
+        savedDecks = drafts;
+        nextDeckId = newNextId ?? nextDeckId;
+    }
+
+    private static void WriteDeckCards(XmlWriter writer, IReadOnlyDictionary<string, int> cards)
+    {
+        foreach (var card in cards)
+        {
+            writer.WriteStartElement("Card");
+            writer.WriteAttributeString("id", card.Key);
+            writer.WriteAttributeString("count", XmlConvert.ToString(card.Value));
+            writer.WriteEndElement();
+        }
     }
 
     private void Adopt(CampaignRun next, string heroId, IReadOnlyDictionary<string, int> cards)

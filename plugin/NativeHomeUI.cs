@@ -53,11 +53,11 @@ internal static class NativeHomeUI
         LayoutDrawer(box, report); // re-apply if native code re-lays out the drawer
     }
 
-    internal static void HideJournalLabels(Box box, Action<string> report)
+    internal static void HideJournalLabels(Box box, Action<string> report, bool allowFeats = true)
     {
         if (box == null) return;
         // The drawer Journal slot is SoloStone's Feats entry (NativeAchievements) unless Feats retired itself.
-        if (NativeAchievements.HomeJournalReady) { LabelFeats(box, report); return; }
+        if (allowFeats && NativeAchievements.HomeJournalReady) { LabelFeats(box, report); return; }
         var widget = box.m_journalButtonWidget;
         // WidgetInstance.Hide forwards to its asynchronously spawned template; disabling the host alone does not.
         if (widget != null && widget.IsInitialized) widget.Hide();
@@ -104,7 +104,7 @@ internal static class NativeHomeUI
 
     // The drawer label under the Store button (GLUE_BOX_STORE, "Store") reads the native button/tooltip word, "Shop".
     private static readonly HashSet<string> shopLabelPaths = new HashSet<string>();
-    private static void LabelShop(Box box, Action<string> report)
+    internal static void LabelShop(Box box, Action<string> report)
     {
         string store = GameStrings.Get("GLUE_BOX_STORE"), shop = NativeStrings.Get("GLUE_STORE_OPEN_BUTTON_TEXT", "Shop");
         // The visible caption is the ButtonName beside the button (as NativeShop finds it). Its UberText holds the raw key
@@ -128,12 +128,12 @@ internal static class NativeHomeUI
 
     // Retail's Shop tooltip promises Runestones and real money; the local shop takes gold only.
     internal const string StoreTooltipBody = "Buy items with gold.";
-    internal static void StoreTooltip(StoreButton button)
+    internal static void StoreTooltip(StoreButton button, string body = StoreTooltipBody)
     {
         var zone = button == null ? null : button.GetComponent<TooltipZone>();
         if (zone == null || !zone.IsShowingTooltip()) return;
         zone.HideTooltip();
-        zone.ShowBoxTooltip(GameStrings.Get("GLUE_TOOLTIP_BUTTON_STORE_HEADLINE"), StoreTooltipBody);
+        zone.ShowBoxTooltip(GameStrings.Get("GLUE_TOOLTIP_BUTTON_STORE_HEADLINE"), body);
     }
 
     private static HashSet<string> JournalValues()
@@ -358,18 +358,18 @@ internal static class NativeHomeUI
         return false;
     }
 
-    internal static void RefreshDrawer(Box box, int unopenedPacks, Action<string> report = null)
+    internal static void RefreshDrawer(Box box, int unopenedPacks, Action<string> report = null, bool allowFeats = true)
     {
         if (box == null) return;
         // ScreenBox readiness never arrives offline; its UpdateUIState otherwise writes -1.
         box.m_OpenPacksButton?.SetPackCount(unopenedPacks);
-        LayoutDrawer(box, report);
+        LayoutDrawer(box, report, allowFeats);
     }
 
     // The prefab authors the slot positions (no runtime layout). With Feats the four slots sit at native spacing
     // (Store, Feats, Packs, Collection); without it Store takes the hidden Journal slot. The row then centres on the
     // drawer mesh, which moves with the buttons.
-    private static void LayoutDrawer(Box box, Action<string> report)
+    private static void LayoutDrawer(Box box, Action<string> report, bool allowFeats = true)
     {
         var store = box?.m_StoreButton?.transform.parent;
         var packs = box?.m_OpenPacksButton?.transform.parent;
@@ -377,9 +377,10 @@ internal static class NativeHomeUI
         if (store == null || packs == null || collection == null || store == packs || store == collection || packs == collection) return;
         // Live: the Journal slot is BoxButtonParent/Box_Button_Journal (it carries the label), while the widget itself
         // lives at RootObject/JournalButton, parked off screen at scale 0 until retail journal data arrives (never offline).
-        Transform journal = NativeAchievements.HomeJournalReady ? store.parent?.Find(JournalSlotName) : null;
+        bool featsReady = allowFeats && NativeAchievements.HomeJournalReady;
+        Transform journal = featsReady ? store.parent?.Find(JournalSlotName) : null;
         if (journal == store || journal == packs || journal == collection) journal = null;
-        if (NativeAchievements.HomeJournalReady && journal == null && !journalSlotReported)
+        if (featsReady && journal == null && !journalSlotReported)
         {
             // One-shot live evidence for the drawer hierarchy when the Journal slot cannot be resolved.
             journalSlotReported = true;

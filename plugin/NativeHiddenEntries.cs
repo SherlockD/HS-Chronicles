@@ -85,10 +85,12 @@ internal static class NativeHiddenEntries
     private static readonly Dictionary<MethodBase, List<Entry>> blocked = new Dictionary<MethodBase, List<Entry>>();
     private static readonly HashSet<string> warned = new HashSet<string>();
     private static ManualLogSource log;
+    private static bool campaignMode;
 
-    internal static void Initialize(Harmony harmony, ManualLogSource logger)
+    internal static void Initialize(Harmony harmony, ManualLogSource logger, bool campaign = false)
     {
         log = logger;
+        campaignMode = campaign;
         foreach (var entry in Entries)
         {
             foreach (string target in entry.Targets.Split('|'))
@@ -149,18 +151,58 @@ internal static class NativeHiddenEntries
     {
         if (warned.Add(path)) log?.LogWarning("NATIVE_HIDDEN missing binding: " + path);
     }
-    private static bool Applies(Entry entry) => (entry.Id != "home.store" || !NativeShop.HomeStoreReady)
+    private static bool Applies(Entry entry) => (entry.Id != "home.store" || campaignMode || !NativeShop.HomeStoreReady)
         && (!entry.OutsideMatch || !SceneMgr.IsInitialized() || SceneMgr.Get().GetMode() != SceneMgr.Mode.GAMEPLAY);
-    // The drawer Journal slot stays visible as SoloStone's Feats entry; its retail routes and handlers stay blocked.
-    private static bool Hides(Entry entry) => (entry.Id != "home.journal" || !NativeAchievements.HomeJournalReady)
-        && (entry.Id != "home.modes" || !NativeUIProbe.HomeModesReady);
+    // Feats belongs to the legacy hub. The shop and modes checks must not load its card catalog for a campaign.
+    private static bool Hides(Entry entry) => (entry.Id != "home.journal" || campaignMode || !NativeAchievements.HomeJournalReady)
+        && (entry.Id != "home.modes" || !HomeModesReady)
+#if ENGINE_SOURCE
+        && (entry.Id != "home.store" || !campaignMode || !NativeCampaignHub.StoreReady)
+#endif
+        ;
+    private static bool HomeModesReady
+    {
+        get
+        {
+#if ENGINE_SOURCE
+            if (campaignMode) return NativeCampaignHub.ModesReady;
+#endif
+            return NativeUIProbe.HomeModesReady;
+        }
+    }
+
+    private static string HomeModesLabel
+    {
+        get
+        {
+#if ENGINE_SOURCE
+            if (campaignMode) return NativeCampaignHub.ModesLabel;
+#endif
+            return NativeUIProbe.HomeModesLabel;
+        }
+    }
     // True while the entry's policy is in force (its release-policy row exists and applies here).
     internal static bool Active(string id) => Entries.Any(entry => entry.Id == id && Applies(entry) && Hides(entry));
     private static bool Block(MethodBase __originalMethod)
     {
         if (!blocked.TryGetValue(__originalMethod, out var entries) || !entries.Any(Applies)) return true;
+#if ENGINE_SOURCE
+        if (campaignMode)
+        {
+            if (__originalMethod.DeclaringType == typeof(Box) && __originalMethod.Name == "OnStoreButtonReleased")
+                NativeCampaignHub.OpenShop();
+            if (__originalMethod.DeclaringType == typeof(StoreManager) && __originalMethod.Name == "StartGeneralTransaction")
+                return NativeCampaignShop.Opening;
+        }
+#endif
         if (__originalMethod.DeclaringType == typeof(Box) && __originalMethod.Name == "OnModesButtonPressed")
+        {
+#if ENGINE_SOURCE
+            if (NativeCampaignHub.Active) NativeCampaignHub.OpenModes();
+            else
+#endif
             NativeUIProbe.OpenLocalModes();
+        }
         return false;
     }
 
@@ -174,18 +216,26 @@ internal static class NativeHiddenEntries
     {
         if (__instance is Box box)
         {
-            NativeHomeUI.HideJournalLabels(box, message => log?.LogInfo(message));
-            NativeHomeUI.ApplyModePolicy(box, message => log?.LogInfo(message), Active);
-            if (NativeUIProbe.HomeModesReady) NativeHomeUI.EnableModes(box, NativeUIProbe.HomeModesLabel);
+            NativeHomeUI.HideJournalLabels(box, message => log?.LogInfo(message), allowFeats: !campaignMode);
+            if (!campaignMode) NativeHomeUI.ApplyModePolicy(box, message => log?.LogInfo(message), Active);
+            if (HomeModesReady) NativeHomeUI.EnableModes(box, HomeModesLabel);
         }
         else if (__instance is Hearthstone.Progression.JournalButton)
-            NativeHomeUI.HideJournalLabels(Box.Get(), message => log?.LogInfo(message));
+            NativeHomeUI.HideJournalLabels(Box.Get(), message => log?.LogInfo(message), allowFeats: !campaignMode);
         if (__instance == null || !bindings.TryGetValue(__instance.GetType(), out var list)) return;
         foreach (var binding in list)
             if (Applies(binding.Entry) && Hides(binding.Entry))
             {
                 object value = binding.Read(__instance);
-                if (binding.Entry.DisabledMode) NativeHomeUI.DisableMode(__instance as Box, value as BoxMenuButton);
+                if (binding.Entry.DisabledMode)
+                {
+                    NativeHomeUI.DisableMode(__instance as Box, value as BoxMenuButton);
+                    if (campaignMode && binding.Entry.Id == "home.battlegrounds" && value is BoxMenuButton battlegrounds)
+                    {
+                        var title = NativeStrings.Get("GLUE_BACON", "Battlegrounds");
+                        if (battlegrounds.GetText() != title) battlegrounds.SetText(title);
+                    }
+                }
                 else Hide(value, binding.Entry.HideSiblingLabel);
             }
     }

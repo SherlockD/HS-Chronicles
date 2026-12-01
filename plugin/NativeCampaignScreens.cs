@@ -1,0 +1,549 @@
+#if ENGINE_SOURCE
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using BepInEx.Logging;
+using Blizzard.T5.Jobs;
+using HarmonyLib;
+using Hearthstone.Core;
+using PegasusShared;
+using UnityEngine;
+
+internal static class NativeCampaignScreens
+{
+    private static readonly Dictionary<Type, object> cache = new Dictionary<Type, object>();
+    private static readonly HashSet<Type> missingCache = new HashSet<Type>();
+    private static ManualLogSource log;
+    private static MethodInfo achievementsLoaded, deckCreated;
+    private static NativeCampaignProfile projectedProfile;
+    private static SabberStoneCore.Campaigns.CampaignRules projectedRules;
+    private static string[] collectible = Array.Empty<string>();
+    private static HashSet<string> pool = new HashSet<string>(StringComparer.Ordinal);
+    private static Dictionary<string, string> campaignByNative = new Dictionary<string, string>(StringComparer.Ordinal);
+    private static HashSet<TAG_CARD_SET> eraSets = new HashSet<TAG_CARD_SET>();
+    private static Dictionary<int, int> boosters = new Dictionary<int, int>();
+    private static bool publishing, openingPack, tournamentInitialized;
+
+    private static NativeCampaignProfile Profile => NativeCampaignHub.Profile;
+    private static bool PackScene => SceneMgr.Get()?.GetMode() == SceneMgr.Mode.PACKOPENING;
+    private static bool CollectionScene => SceneMgr.Get()?.GetMode() == SceneMgr.Mode.COLLECTIONMANAGER;
+    private static bool TournamentScene => SceneMgr.Get()?.GetMode() == SceneMgr.Mode.TOURNAMENT;
+    private static bool EraDeckScene => CollectionScene || TournamentScene;
+
+    internal static void Initialize(Harmony harmony, ManualLogSource logger)
+    {
+        log = logger;
+        achievementsLoaded = AccessTools.Method(typeof(CollectionManager), "OnAchievesLoaded")
+            ?? throw new MissingMethodException(nameof(CollectionManager), "OnAchievesLoaded");
+        deckCreated = AccessTools.Method(typeof(CollectionManager), "OnDeckCreated", new[] { typeof(NetCache.DeckHeader), typeof(int?) })
+            ?? throw new MissingMethodException(nameof(CollectionManager), "OnDeckCreated");
+        Patch(harmony, typeof(Options), "GetBoolImpl", nameof(CollectionSeen), args: new[] { typeof(Option), typeof(bool).MakeByRefType() });
+        Patch(harmony, typeof(CraftingUI), "IsCraftingEventForCardActive", nameof(CraftingEvent),
+            args: new[] { typeof(string), typeof(TAG_PREMIUM), typeof(bool).MakeByRefType() });
+        Patch(harmony, typeof(DeckPickerTrayDisplay), "OnPlayGameButtonReleased", nameof(Play), args: new[] { typeof(UIEvent) });
+        Patch(harmony, typeof(CollectionManager), "AreAllDeckContentsReady", nameof(DecksReady));
+        Patch(harmony, typeof(CollectionManager), "SendCreateDeck", nameof(CreateDeck));
+        Patch(harmony, typeof(CollectionDeck), "SendChanges", nameof(SaveDeck));
+        Patch(harmony, typeof(DeckTrayDeckListContent), "DeleteDeck", nameof(DeleteDeck));
+        Patch(harmony, typeof(CollectionDeckTray), "DeleteEditingDeck", nameof(DeleteEditingDeck), args: new[] { typeof(bool) });
+        Patch(harmony, typeof(CollectionManager), "AddTrialCardCounts", nameof(SkipRetailCollection));
+        Patch(harmony, typeof(GameUtils), "GetCardSetFormat", nameof(EraSetFormat), args: new[] { typeof(TAG_CARD_SET) });
+        Patch(harmony, typeof(GameUtils), "IsSetRotated", nameof(EraSetFlag), args: new[] { typeof(TAG_CARD_SET), typeof(DateTime) });
+        Patch(harmony, typeof(GameUtils), "IsLegacySet", nameof(EraSetFlag), args: new[] { typeof(TAG_CARD_SET), typeof(DateTime) });
+        Patch(harmony, typeof(GameUtils), "IsCardValidForFormat", nameof(EraCardFormat), args: new[] { typeof(FormatType), typeof(string) });
+        Patch(harmony, typeof(CollectionManagerDisplay), "AddWildSetFilters", nameof(HideWildFilter));
+        Patch(harmony, typeof(SetFilterTray), "AddHeader", nameof(EraFilterTitle), args: new[] { typeof(string), typeof(FormatType), typeof(bool) });
+        Patch(harmony, typeof(TournamentDisplay), "UpdateHeaderText", nameof(EraPickerTitle), postfix: true);
+        Patch(harmony, typeof(TournamentDisplay), "UpdateTourneyPage", nameof(TournamentCacheReady), postfix: true);
+        Patch(harmony, typeof(AbsDeckPickerTrayDisplay), "FireDeckTrayLoadedEvent", nameof(TournamentTrayReady), postfix: true);
+        Patch(harmony, typeof(GameUtils), "GetAllCollectibleCardIds", nameof(CollectiblePool));
+        Patch(harmony, typeof(GameUtils), "IsCardCollectible", nameof(IsCollectible), args: new[] { typeof(string) });
+        Patch(harmony, typeof(NetCache), "NetCacheMakeBatchRequest", nameof(UsePublishedBatch));
+        Patch(harmony, typeof(NetCache), "RequestNetCacheObject", nameof(RequestCache));
+        Patch(harmony, typeof(NetCache), "NetCacheReload_Internal", nameof(ReloadCache));
+        Patch(harmony, typeof(Network), "RequestNetCacheObjectList", nameof(SkipTransport));
+        Patch(harmony, typeof(Network), "RequestNetCacheObject", nameof(SkipTransport));
+        Patch(harmony, typeof(GameSaveDataManager), "Request", nameof(Preferences),
+            args: new[] { typeof(List<GameSaveKeyId>), typeof(GameSaveDataManager.OnRequestDataResponseDelegate) });
+        Patch(harmony, typeof(GameUtils), "IsFakePackOpeningEnabled", nameof(FakePack));
+        Patch(harmony, typeof(GameUtils), "GetFakePackCount", nameof(FakeCount));
+        Patch(harmony, typeof(NetCache), "GetTestData", nameof(UsePublishedBoosters), args: new[] { typeof(Type) });
+        Patch(harmony, typeof(UnopenedPack), "CanOpenPack", nameof(CanOpenPack),
+            args: new[] { typeof(string).MakeByRefType() });
+        Patch(harmony, typeof(PackOpening), "OpenBooster", nameof(OpenBooster),
+            args: new[] { typeof(UnopenedPack), typeof(int) });
+        Patch(harmony, typeof(PackOpening), "OnDirectorFinished", nameof(PackFinished), postfix: true);
+        Patch(harmony, typeof(PackOpening), "NavigateToBoxAfterDisconnect", nameof(KeepPackScene));
+        Patch(harmony, typeof(PackOpening), "IsMassPackOpenable", nameof(SinglePackOnly), postfix: true);
+    }
+
+    private static void Patch(Harmony harmony, Type type, string method, string hook, bool postfix = false, Type[] args = null) =>
+        NativeCampaignHub.Patch(harmony, type, method, hook, postfix, args, typeof(NativeCampaignScreens));
+
+    internal static void Prepare()
+    {
+        if (projectedProfile == Profile && projectedRules == Profile.Rules) return;
+        var rules = Profile.Rules;
+        campaignByNative = rules.Cards.All.Where(card => card.Collectible)
+            .GroupBy(card => CollectionCardId(card.Id)).ToDictionary(group => group.Key,
+                group => group.FirstOrDefault(card => card.Id == group.Key)?.Id ?? group.First().Id, StringComparer.Ordinal);
+        collectible = campaignByNative.Keys.ToArray();
+        pool = new HashSet<string>(collectible, StringComparer.Ordinal);
+        Publish(new NetCache.NetCachePlayerRecords());
+        Publish(new NetCache.NetCacheHeroLevels
+        {
+            Levels = rules.HeroIds.Select(hero => new NetCache.HeroLevel
+            {
+                Class = (TAG_CLASS)(int)rules.Cards.FromId(hero).Class, CurrentLevel = new NetCache.HeroLevel.LevelInfo { Level = 1, MaxLevel = 1, MaxXP = 1 }
+            }).GroupBy(level => level.Class).Select(group => group.First()).ToList()
+        });
+        Publish(new NetCache.NetCacheClientOptions());
+        Publish(new NetCache.NetCacheProfileNotices());
+        var favorites = new NetCache.NetCacheFavoriteHeroes();
+        foreach (string hero in rules.HeroIds)
+            favorites.FavoriteHeroes.Add(((TAG_CLASS)(int)rules.Cards.FromId(hero).Class,
+                new NetCache.CardDefinition { Name = hero, Premium = TAG_PREMIUM.NORMAL }));
+        Publish(favorites);
+        Publish(new NetCache.NetCacheCoins());
+        Publish(new NetCache.NetCacheCardBacks());
+        Publish(new NetCache.NetCacheArcaneDustBalance { Balance = Profile.Dust });
+        if (CollectionManager.Get() == null) CollectionManager.Init();
+        SyncCollection();
+        if (!CollectionManager.Get().IsFullyLoaded()) achievementsLoaded.Invoke(CollectionManager.Get(), null);
+        var sets = CollectionManager.Get().GetDisplayableCardSets();
+        sets.Clear();
+        sets.AddRange(collectible.Select(id => DefLoader.Get().GetEntityDef(id)).Where(def => def != null)
+            .Select(def => def.GetCardSet()).Distinct());
+        eraSets = new HashSet<TAG_CARD_SET>(sets);
+        PublishDecks();
+        PublishBoosters();
+        if (!tournamentInitialized) { Tournament.Init(); tournamentInitialized = true; }
+        projectedProfile = Profile;
+        projectedRules = rules;
+    }
+
+    private static void SyncCollection()
+    {
+        var collection = new PegasusUtil.Collection();
+        foreach (var row in Profile.Collection.GroupBy(card => CollectionCardId(card.Key)))
+        {
+            int asset = GameUtils.TranslateCardIdToDbId(row.Key);
+            if (asset <= 0) continue;
+            int count = row.Sum(card => card.Value);
+            collection.Stacks.Add(new CardStack
+            {
+                CardDef = new PegasusShared.CardDef { Asset = asset, Premium = (int)TAG_PREMIUM.NORMAL },
+                Count = count,
+                NumSeen = count,
+                LatestInsertDate = new Date { Year = 2026, Month = 1, Day = 1 }
+            });
+        }
+        Publish(CollectionManager.Get().OnInitialCollectionReceived(collection));
+    }
+
+    internal static void OpenCollection()
+    {
+        Prepare();
+        SyncCollection();
+        PublishDecks();
+        Options.SetFormatType(FormatType.FT_STANDARD);
+        CollectionManager.Get().NotifyOfBoxTransitionStart();
+        SceneMgr.Get().SetNextMode(SceneMgr.Mode.COLLECTIONMANAGER);
+        log.LogInfo($"CAMPAIGN_NATIVE collection era={Profile.Rules.EraId} owned={Profile.Collection.Count} pool={collectible.Length}");
+    }
+
+    internal static void OpenTournament()
+    {
+        Prepare();
+        PublishDecks();
+        PublishLadder();
+        Options.SetFormatType(FormatType.FT_STANDARD);
+        Options.SetInRankedPlayMode(true);
+        long selected = Options.Get().GetLong(Option.LAST_CUSTOM_DECK_CHOSEN, 0);
+        if (Profile.SavedDecks.All(deck => deck.Id != selected))
+            Options.Get().SetLong(Option.LAST_CUSTOM_DECK_CHOSEN, Profile.SavedDecks.FirstOrDefault()?.Id ?? 0);
+        SceneMgr.Get().SetNextMode(SceneMgr.Mode.TOURNAMENT);
+        log.LogInfo("CAMPAIGN_NATIVE tournament decks=" + Profile.SavedDecks.Count);
+    }
+
+    private static void PublishDecks()
+    {
+        var headers = new NetCache.NetCacheDecks();
+        var contents = new List<PegasusUtil.DeckContents>();
+        foreach (var saved in Profile.SavedDecks)
+        {
+            headers.Decks.Add(DeckHeader(saved));
+            var deck = new PegasusUtil.DeckContents { DeckId = saved.Id, Success = true };
+            foreach (var row in saved.Cards)
+                deck.Cards.Add(new DeckCardData
+                {
+                    Def = new PegasusShared.CardDef { Asset = GameUtils.TranslateCardIdToDbId(CollectionCardId(row.Key)), Premium = 0 },
+                    Qty = row.Value
+                });
+            contents.Add(deck);
+        }
+        var manager = CollectionManager.Get();
+        foreach (long id in manager.GetDecks().Keys.Except(Profile.SavedDecks.Select(deck => deck.Id)).ToArray())
+            manager.OnDeckDeletedWhileOffline(id);
+        Publish(headers);
+        manager.OnInitialClientStateDeckContents(headers, contents);
+    }
+
+    private static NetCache.DeckHeader DeckHeader(NativeCampaignProfile.SavedDeck deck) => new NetCache.DeckHeader
+    {
+        ID = deck.Id, Name = deck.Name, Hero = deck.Hero, HeroPower = GameUtils.GetHeroPowerCardIdFromHero(deck.Hero),
+        HeroOverridden = true, FormatType = FormatType.FT_STANDARD, Type = DeckType.NORMAL_DECK, SortOrder = deck.Id,
+        SourceType = DeckSourceType.DECK_SOURCE_TYPE_NORMAL
+    };
+
+    private static bool CreateDeck(CollectionManager __instance, DeckType __0, string __1, string __2, DeckSourceType __3)
+    {
+        if (!CollectionScene) return true;
+        if (__0 != DeckType.NORMAL_DECK || __3 != DeckSourceType.DECK_SOURCE_TYPE_NORMAL) return false;
+        try
+        {
+            var profile = Profile;
+            string name = string.IsNullOrWhiteSpace(__1)
+                ? GameStrings.GetClassName(DefLoader.Get().GetEntityDef(__2).GetClass()) : __1;
+            var draft = profile.CreateDeck(name, __2);
+            ProjectDeckHeaders();
+            Processor.ScheduleCallback(0.5f, false, _ =>
+            {
+                if (CollectionScene && Profile == profile && profile.SavedDecks.Contains(draft))
+                    deckCreated.Invoke(__instance, new object[] { DeckHeader(draft), null });
+            });
+        }
+        catch (Exception error) when (IsDeckError(error)) { ShowDeckError(error); }
+        return false;
+    }
+
+    private static bool SaveDeck(CollectionDeck __instance)
+    {
+        if (!CollectionScene) return true;
+        try
+        {
+            if (Profile.SavedDecks.Any(deck => deck.Id == __instance.ID))
+            {
+                var cards = __instance.GetSlots().Where(slot => slot.Count > 0)
+                    .GroupBy(slot => campaignByNative.TryGetValue(slot.CardID, out string id) ? id : slot.CardID)
+                    .ToDictionary(group => group.Key, group => group.Sum(slot => slot.Count), StringComparer.Ordinal);
+                Profile.SaveDeck(__instance.ID, __instance.Name, __instance.HeroCardID, cards);
+                ProjectDeckHeaders();
+            }
+        }
+        catch (Exception error) when (IsDeckError(error)) { ShowDeckError(error); }
+        finally
+        {
+            __instance.OnContentChangesComplete();
+            __instance.OnNameChangeComplete();
+        }
+        return false;
+    }
+
+    private static bool DeleteEditingDeck()
+    {
+        var edited = CollectionScene ? CollectionManager.Get().GetEditedDeck() : null;
+        return edited == null || DeleteDeck(edited.ID);
+    }
+
+    private static bool DeleteDeck(long __0)
+    {
+        if (!CollectionScene) return true;
+        try
+        {
+            Profile.DeleteDeck(__0);
+            ProjectDeckHeaders();
+            return true;
+        }
+        catch (Exception error) when (IsDeckError(error))
+        {
+            ShowDeckError(error);
+            return false;
+        }
+    }
+
+    private static void ProjectDeckHeaders()
+    {
+        var headers = (NetCache.NetCacheDecks)cache[typeof(NetCache.NetCacheDecks)];
+        headers.Decks.Clear();
+        headers.Decks.AddRange(Profile.SavedDecks.Select(DeckHeader));
+    }
+
+    private static bool IsDeckError(Exception error) => error is InvalidOperationException || error is System.IO.InvalidDataException ||
+        error is System.IO.IOException || error is UnauthorizedAccessException;
+
+    private static void ShowDeckError(Exception error)
+    {
+        log.LogWarning("CAMPAIGN_NATIVE deck change refused: " + error.Message);
+        NativeProfileSelector.ShowError(error.Message, "Колода");
+    }
+
+    private static void PublishLadder()
+    {
+        var ladder = Profile.Ladder;
+        foreach (var record in GameDbf.League.GetRecords().Where(r => r != null && r.ID > 0 && r.Ranks.Count > 0)
+            .OrderByDescending(r => r.LeagueVersion).ThenBy(r => r.LeagueLevel))
+        {
+            int top = record.Ranks.Max(r => r.StarLevel);
+            SabberStoneCore.Campaigns.LadderMedal rank;
+            try
+            {
+                rank = SabberStoneCore.Campaigns.LadderRules.Medal(ladder, record.ID, record.Ranks.Select(r => new SabberStoneCore.Campaigns.LadderRankRow
+                { StarLevel = r.StarLevel, Stars = r.Stars, Legend = r.StarLevel == top }));
+            }
+            catch (ArgumentException) { continue; }
+            var medal = new NetCache.NetCacheMedalInfo();
+            foreach (var format in new[] { FormatType.FT_STANDARD, FormatType.FT_WILD })
+            {
+                var row = new PegasusUtil.MedalInfoData
+                {
+                    FormatType = format, LeagueId = rank.LeagueId, Stars = rank.Stars,
+                    StarLevel = rank.StarLevel, BestStarLevel = rank.BestStarLevel,
+                    StarsPerWin = rank.StarsPerWin, Streak = rank.Streak
+                };
+                if (rank.IsLegend) row.LegendRank = 1;
+                medal.MedalData.Add(format, row);
+            }
+            Publish(medal);
+            return;
+        }
+        throw new InvalidOperationException("No native league matched the campaign ladder.");
+    }
+
+    private static bool Play(DeckPickerTrayDisplay __instance)
+    {
+        if (!TournamentScene) return true;
+        long id = __instance.GetSelectedDeckID();
+        var deck = Profile.SavedDecks.FirstOrDefault(saved => saved.Id == id);
+        if (deck == null || ClientBridge.OwnsCampaignMatch)
+            return false;
+        try
+        {
+            NativeCampaignHub.PlaySelectedDeck(deck);
+            log.LogInfo("CAMPAIGN_NATIVE play requested");
+        }
+        catch (InvalidOperationException error)
+        {
+            log.LogWarning("CAMPAIGN_NATIVE play refused: " + error.Message);
+            NativeProfileSelector.ShowError(error.Message);
+        }
+        return false;
+    }
+
+    private static bool DecksReady(CollectionManager __instance, ref bool __result)
+    {
+        if (!EraDeckScene) return true;
+        // Retail checks startup rewards first. Campaign deck headers and contents are delivered together locally.
+        __result = projectedProfile == Profile && Profile.SavedDecks.All(deck => __instance.GetDeck(deck.Id)?.NetworkContentsLoaded() == true);
+        return false;
+    }
+
+    private static bool SkipRetailCollection() => Profile == null;
+
+    private static bool EraSetFormat(TAG_CARD_SET __0, ref FormatType __result)
+    {
+        if (!EraDeckScene || !eraSets.Contains(__0)) return true;
+        __result = FormatType.FT_STANDARD;
+        return false;
+    }
+
+    private static bool EraSetFlag(TAG_CARD_SET __0, ref bool __result)
+    {
+        if (!EraDeckScene || !eraSets.Contains(__0)) return true;
+        __result = false;
+        return false;
+    }
+
+    private static bool EraCardFormat(FormatType __0, string __1, ref bool __result)
+    {
+        if (!EraDeckScene || __0 != FormatType.FT_STANDARD) return true;
+        __result = pool.Contains(__1);
+        return false;
+    }
+
+    private static string EraTitle => NativeCampaignMenu.EraTitle(Profile.Rules.EraId);
+    private static bool HideWildFilter() => !CollectionScene;
+    private static void EraFilterTitle(ref string __0, FormatType __1)
+    {
+        if (CollectionScene && __1 == FormatType.FT_STANDARD) __0 = EraTitle;
+    }
+
+    private static void EraPickerTitle(DeckPickerTrayDisplay ___m_deckPickerTray)
+    {
+        if (TournamentScene && ___m_deckPickerTray != null) ___m_deckPickerTray.SetHeaderText(EraTitle);
+    }
+
+    private static void TournamentCacheReady() => log.LogInfo("CAMPAIGN_NATIVE tournament cache ready");
+    private static void TournamentTrayReady(AbsDeckPickerTrayDisplay __instance)
+    {
+        if (TournamentScene && __instance is DeckPickerTrayDisplay tray)
+            log.LogInfo("CAMPAIGN_NATIVE tournament tray ready selected=" + tray.GetSelectedDeckID());
+    }
+
+    private static bool CollectionSeen(Option __0, ref bool __1, ref bool __result)
+    {
+        switch (__0.ToString())
+        {
+            case "HAS_SEEN_COLLECTIONMANAGER":
+            case "HAS_SEEN_COLLECTIONMANAGER_AFTER_PRACTICE":
+            case "HAS_SEEN_SET_FILTER_TUTORIAL":
+            case "HAS_STARTED_A_DECK":
+                __1 = __result = true;
+                return false;
+            default: return true;
+        }
+    }
+
+    private static bool CraftingEvent(string __0, TAG_PREMIUM __1, ref bool __2, ref bool __result)
+    {
+        __2 = false;
+        __result = __1 == TAG_PREMIUM.NORMAL && pool.Contains(__0);
+        return false;
+    }
+
+    internal static void OpenPacks()
+    {
+        Prepare();
+        PublishBoosters();
+        openingPack = false;
+        SceneMgr.Get().SetNextMode(SceneMgr.Mode.PACKOPENING);
+        log.LogInfo("CAMPAIGN_NATIVE packs");
+    }
+
+    internal static int BoosterId(string era, string offer) => era == "goblins-vs-gnomes" && offer == "gvg"
+        ? (int)BoosterDbId.GOBLINS_VS_GNOMES : (int)BoosterDbId.CLASSIC;
+
+    internal static void PublishBoosters()
+    {
+        boosters = Profile.SealedPacks.GroupBy(pack => BoosterId(pack.EraId, pack.OfferId))
+            .ToDictionary(group => group.Key, group => group.Count());
+        var value = new NetCache.NetCacheBoosters();
+        foreach (var id in new[] { (int)BoosterDbId.CLASSIC, (int)BoosterDbId.GOBLINS_VS_GNOMES })
+        {
+            int count = boosters.TryGetValue(id, out int current) ? current : 0;
+            value.BoosterStacks.Add(new NetCache.BoosterStack { Id = id, Count = count, EverGrantedCount = count });
+        }
+        Publish(value);
+    }
+
+    private static bool OpenBooster(PackOpening __instance, UnopenedPack __0, int __1)
+    {
+        if (!PackScene || openingPack || __0 == null || __1 != 1 || !boosters.ContainsKey(__0.GetBoosterId())) return false;
+        try
+        {
+            int id = __0.GetBoosterId();
+            var cards = Profile.OpenPack((era, offer) => BoosterId(era, offer) == id);
+            var list = AccessTools.Field(typeof(PackOpening), "m_fakeBoosterCards")?.GetValue(__instance) as System.Collections.IList;
+            if (list == null) throw new MissingFieldException(nameof(PackOpening), "m_fakeBoosterCards");
+            list.Clear();
+            foreach (string card in cards) __instance.AddFakeBoosterCard(CampaignCardId(card), TAG_PREMIUM.NORMAL);
+            openingPack = true;
+            log.LogInfo("CAMPAIGN_NATIVE pack started booster=" + id + " cards=" + cards.Count);
+            return true;
+        }
+        catch (Exception error)
+        {
+            log.LogError("CAMPAIGN_NATIVE pack refused " + error);
+            NativeProfileSelector.ShowError(error.Message, "Комплекты");
+            return false;
+        }
+    }
+
+    private static void PackFinished()
+    {
+        if (!openingPack) return;
+        openingPack = false;
+        SyncCollection();
+        PublishBoosters();
+        log.LogInfo("CAMPAIGN_NATIVE pack finished");
+    }
+
+    private static bool CanOpenPack(UnopenedPack __instance, ref string __0, ref bool __result)
+    {
+        if (!PackScene) return true;
+        __result = !openingPack && boosters.ContainsKey(__instance.GetBoosterId()) && __instance.GetCount() > 0;
+        __0 = null;
+        return false;
+    }
+
+    private static bool FakePack(ref bool __result) { __result = PackScene; return false; }
+    private static bool FakeCount(ref int __result) { __result = Profile?.UnopenedPacks ?? 0; return false; }
+    private static bool UsePublishedBoosters(Type __0, ref object __result)
+    {
+        if (__0 != typeof(NetCache.NetCacheBoosters)) return true;
+        __result = null;
+        return false;
+    }
+    private static void SinglePackOnly(ref bool __result) => __result = false;
+    private static bool KeepPackScene() => !PackScene;
+    private static string CollectionCardId(string id)
+    {
+        string native = Profile.Rules.Cards.ClientIdFor(id) ?? id;
+        return GameUtils.TranslateCardIdToDbId(native) > 0 ? native : CampaignCardId(id);
+    }
+
+    private static string CampaignCardId(string id) => NativeMatch.TransportCardId(Profile.Rules.Cards.ClientIdFor(id) ?? id);
+
+    internal static void Publish(object value)
+    {
+        cache[value.GetType()] = value;
+        bool wasPublishing = publishing;
+        try { publishing = true; NativeCampaignHub.Publish(value); }
+        finally { publishing = wasPublishing; }
+    }
+
+    private static void UsePublishedBatch(object __0)
+    {
+        // The screens register reloads even for objects already published by the offline profile.
+        // Keep the native batch completion callback, but let it consume those local objects.
+        var requests = AccessTools.Field(__0.GetType(), "m_requests").GetValue(__0) as System.Collections.IEnumerable;
+        foreach (object entry in requests)
+        {
+            var pair = entry.GetType();
+            var type = (Type)pair.GetProperty("Key").GetValue(entry);
+            if (!cache.ContainsKey(type))
+            {
+                if (missingCache.Add(type)) log.LogWarning("CAMPAIGN_NATIVE missing cache " + type.Name);
+                continue;
+            }
+            var request = pair.GetProperty("Value").GetValue(entry);
+            AccessTools.Field(request.GetType(), "m_reload").SetValue(request, false);
+        }
+    }
+
+    private static bool RequestCache(Type __0)
+    {
+        if (!publishing && cache.TryGetValue(__0, out object value)) Publish(value);
+        return false;
+    }
+
+    private static bool ReloadCache(Type __1) => RequestCache(__1);
+    private static bool SkipTransport() => false;
+
+    private static bool Preferences(List<GameSaveKeyId> __0, GameSaveDataManager.OnRequestDataResponseDelegate __1)
+    {
+        var manager = GameSaveDataManager.Get();
+        if (__0 != null)
+            foreach (var key in __0)
+                if ((int)key != 0 && !manager.IsDataReady(key))
+                    manager.ApplyGameSaveDataUpdate(new GameSaveDataUpdate { Tuple = new List<GameSaveKey> { new GameSaveKey { Id = (long)key } } });
+        __1?.Invoke(true);
+        return false;
+    }
+
+    private static bool CollectiblePool(ref List<string> __result)
+    {
+        if (projectedProfile == null && collectible.Length == 0) return true;
+        __result = collectible.ToList();
+        return false;
+    }
+
+    private static bool IsCollectible(string __0, ref bool __result)
+    {
+        if (projectedProfile == null && collectible.Length == 0) return true;
+        __result = pool.Contains(__0);
+        return false;
+    }
+}
+#endif

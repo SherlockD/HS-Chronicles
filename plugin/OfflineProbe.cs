@@ -257,6 +257,7 @@ public sealed class OfflineProbe : BaseUnityPlugin
         try { forceBoardStamp = System.IO.File.GetLastWriteTimeUtc(Config.ConfigFilePath); } catch (Exception) { }
 #endif
         StartupTiming.Mark("settings-seed-config");
+        NativeLanguageOption.Initialize(Logger, Config);
         if (emptyCampaign)
         {
 #if !STANDARD_PROOF
@@ -270,6 +271,7 @@ public sealed class OfflineProbe : BaseUnityPlugin
         {
             previewIdentity = identity;
             ClientBridge.Initialize(harmony, Logger, launch, campaign: true);
+            NativeCampaignHub.Initialize(harmony, Logger);
             ClientChecks.ArmCardCheck(Time.realtimeSinceStartup);
             return;
         }
@@ -300,7 +302,6 @@ public sealed class OfflineProbe : BaseUnityPlugin
         NativeDeckInferenceOption.Initialize(Logger, Config);
         NativePlainCardsOption.Initialize(Logger, Config);
         NativeOpponentPetsOption.Initialize(Logger, Config);
-        NativeLanguageOption.Initialize(Logger, Config);
         // SoloStone Options: the Options plank and the panels holding the controls above.
         NativeOptionsPanels.Initialize(harmony, Logger);
         NativeReportUI.Initialize(harmony, Logger, launch);
@@ -369,7 +370,7 @@ public sealed class OfflineProbe : BaseUnityPlugin
                 ClientChecks.ReleaseCardCheck();
                 SaveHold.Release();
                 campaignMenu = new NativeCampaignMenu(rules, launchContext.RootProfilePath);
-                NativeProfileSelector.OpenCampaign(Logger, campaignMenu, () => WriteLoadedMarker(previewIdentity));
+                NativeCampaignHub.Start(campaignMenu, () => WriteLoadedMarker(previewIdentity));
                 return;
             }
 #endif
@@ -463,6 +464,7 @@ public sealed class OfflineProbe : BaseUnityPlugin
                 {
                     NativeProfileSelector.Update();
                     ClientBridge.Update();
+                    NativeCampaignHub.Update();
                 }
             }
             catch (Exception error) { Fatal(error); }
@@ -560,7 +562,7 @@ public sealed class OfflineProbe : BaseUnityPlugin
     {
         if (emptyCampaign) return;
 #if ENGINE_SOURCE
-        if (previewEra != null) return;
+        if (previewEra != null) { campaignMenu?.Dispose(); return; }
 #endif
         ClientBridge.CloseMatchJournal(); NativeFxTelemetry.CloseDisk(); NativeCollectionStatus.FlushPendingSeen(true, true);
     }

@@ -817,7 +817,7 @@ internal static partial class ClientBridge
     private static void RecognizeStartingCoin(Card __0, ref bool __result)
     {
         var entity = __0?.GetEntity();
-        if (NativeUIProbe.IsolatedLaunch && staged && entity != null
+        if (staged && (campaignMode || NativeUIProbe.IsolatedLaunch) && entity != null
             && match?.IsMappedStartingCoin(entity.GetEntityId(), entity.GetCardId()) == true) __result = true;
     }
 
@@ -905,7 +905,7 @@ internal static partial class ClientBridge
     private static bool LocalCardName(EntityDef __0, ref string __result)
     {
 #if ENGINE_SOURCE
-        var catalog = MatchCampaignCards;
+        var catalog = MatchCampaignCards ?? NativeCampaignHub.Cards;
         if (catalog != null)
         {
             if (!LocalNativeText.TryGetCampaignNameOverride(catalog, true, __0?.GetCardId(),
@@ -914,6 +914,7 @@ internal static partial class ClientBridge
             return false;
         }
 #endif
+        if (campaignMode) return true;
         if (LocalNativeText.TryGetNameOverride(NativeUIProbe.PreviewDefinitionContext,
             __0?.GetCardId(), raw => TextUtils.TransformCardText(raw), out string name))
         {
@@ -987,7 +988,7 @@ internal static partial class ClientBridge
     private static bool LocalRawCardText(string __0, ref string __result)
     {
 #if ENGINE_SOURCE
-        var catalog = MatchCampaignCards;
+        var catalog = MatchCampaignCards ?? NativeCampaignHub.Cards;
         if (catalog != null)
         {
             if (!LocalNativeText.TryGetOverride(catalog, true, __0, TextUtils.GetDefaultTextVariant, out string campaignText))
@@ -996,6 +997,7 @@ internal static partial class ClientBridge
             return false;
         }
 #endif
+        if (campaignMode) return true;
         if (!LocalNativeText.TryGetOverride(staged || NativeUIProbe.Active, __0, TextUtils.GetDefaultTextVariant, out string text))
             return true;
         __result = text;

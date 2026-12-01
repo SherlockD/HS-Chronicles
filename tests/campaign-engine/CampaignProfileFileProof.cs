@@ -27,6 +27,15 @@ internal static class CampaignProfileFileProof
             using (var profile = NativeCampaignProfile.Create(folder, classic, "Fixture", 48))
             {
                 profile.UseStarterDeck("HERO_01");
+                Check(profile.SavedDecks.Count == 0, "a new profile starts without personal decks");
+                var removed = profile.CreateDeck("Removed", profile.HeroId);
+                profile.DeleteDeck(removed.Id);
+                var personal = profile.CreateDeck("Personal", profile.HeroId);
+                Check(personal.Id > removed.Id, "a deleted deck ID is not reused");
+                profile.SaveDeck(personal.Id, "Ranked", profile.HeroId, profile.Deck);
+                var gameWithPersonalDeck = profile.StartSavedMatch(classic.OpponentIds[0], 49, profile.SavedDecks.Single());
+                Check(gameWithPersonalDeck != null, "a complete personal deck starts its own match");
+                profile.CancelMatch();
                 for (int seed = 0; seed < 80 && !profile.CanAdvanceTo(naxx); seed++)
                 {
                     var game = profile.StartMatch(classic.OpponentIds[0], seed);
@@ -52,6 +61,9 @@ internal static class CampaignProfileFileProof
             {
                 Check(advanced.Rules == naxx && advanced.HeroId == "HERO_01" && advanced.RankLabel == "Bronze 10",
                     "the same slot reopens with Naxxramas rules and a fresh rank");
+                var personal = advanced.SavedDecks.Single();
+                Check(personal.Name == "Ranked" && personal.Cards.Values.Sum() == naxx.DeckSize,
+                    "a named personal deck survives reopening and changing era");
                 Check(advanced.OpenPack().SequenceEqual(boughtCards), "purchased Classic pack opens from the Naxxramas profile");
             }
 

@@ -24,16 +24,16 @@ internal static class NativeProfileSelector
 #if ENGINE_SOURCE
     private static NativeCampaignMenu campaignMenu;
 
-    internal static void OpenCampaign(ManualLogSource logger, NativeCampaignMenu menu, Action opened)
+    internal static void InitializeCampaign(Harmony harmony, ManualLogSource logger)
     {
         log = logger;
-        emptyCampaignOpened = opened;
-        ResumeCampaign(menu);
+        InstallPickerHooks(harmony);
     }
 
-    internal static void ResumeCampaign(NativeCampaignMenu menu)
+    internal static void ShowCampaign(NativeCampaignMenu menu, Action opened = null)
     {
         campaignMenu = menu;
+        emptyCampaignOpened = opened;
         startupPending = true;
     }
 #endif
@@ -71,6 +71,11 @@ internal static class NativeProfileSelector
         if (context.SnapshotId != null || context.LaneId != 0) return;
         NativeOptionsPace.Initialize(logger);
         NativeOptionsDifficulty.Initialize(logger);
+        InstallPickerHooks(harmony);
+    }
+
+    private static void InstallPickerHooks(Harmony harmony)
+    {
         harmony.Patch(AccessTools.Method(typeof(BnetBar), "HandleEscapeKey") ?? throw new MissingMethodException("BnetBar", "HandleEscapeKey"),
             prefix: new HarmonyMethod(typeof(NativeProfileSelector), nameof(BeforeEscape)));
         harmony.Patch(AccessTools.Method(typeof(GameMenu), "Awake") ?? throw new MissingMethodException("GameMenu", "Awake"),
@@ -213,8 +218,15 @@ internal static class NativeProfileSelector
     {
         try
         {
-            menuButton = __instance.CreateMenuButton(NativeGameMenuTidy.ProfileRow, NativeGameMenuTidy.ProfileLabel, _ => {
+            string label = NativeGameMenuTidy.ProfileLabel;
+#if ENGINE_SOURCE
+            if (NativeCampaignHub.Active && NativeLanguageOption.Running == "ruRU") label = "Сменить профиль";
+#endif
+            menuButton = __instance.CreateMenuButton(NativeGameMenuTidy.ProfileRow, label, _ => {
                 BnetBar.Get()?.HideGameMenu();
+#if ENGINE_SOURCE
+                if (NativeCampaignHub.Active) { NativeCampaignHub.OpenProfiles(); return; }
+#endif
                 if (launch.InstalledRoot != null) Switch(ProfileCatalog.PickerRelaunchTarget);
                 else Open(false);
             });
@@ -515,7 +527,7 @@ internal sealed class NativeProfileMenu : ButtonListMenu
 
     internal void OpenCampaign(NativeCampaignMenu menu)
     {
-        startup = true;
+        startup = !menu.HasProfile;
         campaign = menu;
         Build();
         Show();
@@ -536,7 +548,7 @@ internal sealed class NativeProfileMenu : ButtonListMenu
             var control = Plank("Campaign-" + item.Id, "campaign." + item.Id, item.Label, _ =>
             {
                 campaign.Execute(item);
-                if (campaign.Playing) Hide(); else Build();
+                if (campaign.Playing || campaign.AtHub) Hide(); else Build();
             });
             if (item.Action == null) control.SetEnabled(false);
         }
@@ -615,7 +627,13 @@ internal sealed class NativeProfileMenu : ButtonListMenu
         if (action == ProfileEscape.Pass) return false;
         if (action == ProfileEscape.LeavePace) LeavePace();
         else if (action == ProfileEscape.LeaveWizard) { wizard = false; Build(); }
-        else if (action == ProfileEscape.Close) Hide();
+        else if (action == ProfileEscape.Close)
+        {
+#if ENGINE_SOURCE
+            campaign?.CloseToHub();
+#endif
+            Hide();
+        }
         return true;
     }
 
@@ -1852,6 +1870,9 @@ internal sealed class NativeProfileMenu : ButtonListMenu
     {
         if (startup || wizard || loading) return;
         if (pacePage) { LeavePace(); return; }
+#if ENGINE_SOURCE
+        campaign?.CloseToHub();
+#endif
         base.OnBlockerRelease(e);
     }
 

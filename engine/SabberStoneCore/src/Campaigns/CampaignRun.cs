@@ -37,7 +37,12 @@ namespace SabberStoneCore.Campaigns
         public int Gold { get { lock (_gate) return _gold; } }
         public int Dust { get { lock (_gate) return _dust; } }
         public int UnopenedPacks { get { lock (_gate) return _packs.Count; } }
+        public IReadOnlyList<(string EraId, string OfferId)> SealedPacks
+        {
+            get { lock (_gate) return _packs.Select(pack => (pack.EraId, pack.OfferId)).ToArray(); }
+        }
         public int MigratedAdventureRewardCopies { get; private set; }
+        public LadderPosition Ladder { get { lock (_gate) return _ladder.Copy(); } }
         public string RankLabel { get { lock (_gate) return LadderRules.RankName(_ladder.StarIndex); } }
 
         public IReadOnlyDictionary<string, int> Collection
@@ -119,16 +124,23 @@ namespace SabberStoneCore.Campaigns
             }
         }
 
-        public IReadOnlyList<string> OpenPack()
+        public IReadOnlyList<string> OpenPack() => OpenPack(null);
+
+        public IReadOnlyList<string> OpenPack(Func<string, string, bool> select)
         {
             lock (_gate)
             {
-                if (_packs.Count == 0) throw new InvalidOperationException("No unopened packs.");
-                var cards = _packs.Peek().Cards;
+                var packs = _packs.ToArray();
+                int index = select == null ? (packs.Length == 0 ? -1 : 0)
+                    : Array.FindIndex(packs, pack => select(pack.EraId, pack.OfferId));
+                if (index < 0) throw new InvalidOperationException("No unopened pack of the chosen type.");
+                var cards = packs[index].Cards;
                 var updated = new Dictionary<string, int>(_owned, StringComparer.Ordinal);
                 foreach (string id in cards) updated[id] = checked(Count(updated, id) + 1);
+                _packs.Clear();
+                for (int i = 0; i < packs.Length; i++)
+                    if (i != index) _packs.Enqueue(packs[i]);
                 _owned = updated;
-                _packs.Dequeue();
                 return Array.AsReadOnly(cards);
             }
         }

@@ -171,7 +171,7 @@ internal static partial class NativeUIProbe
         Hook(harmony, typeof(Options), "GetBoolImpl", nameof(OnboardingOption), new[] { typeof(Option), typeof(bool).MakeByRefType() });
         Hook(harmony, typeof(TutorialDeathKnightDeckBuilding), "HasSeenTutorial", nameof(DeathKnightTipSeen), new[] { typeof(GameSaveKeySubkeyId) });
         Hook(harmony, typeof(TutorialDeathKnightDeckBuilding), "SetTutorialSeen", nameof(MarkDeathKnightTipSeen), new[] { typeof(GameSaveKeySubkeyId) });
-        Hook(harmony, typeof(BnetBarMenuButton), "UpdateHighlight", nameof(HiddenMenuHighlight), Type.EmptyTypes);
+        NativeHubState.InstallMenuHighlightGuard(harmony);
         publisher = NativeUIProjection.ResolvePublisher(typeof(NetCache));
         InitializeCosmetics(harmony);
         InitializeDeckLimits(harmony);
@@ -336,9 +336,6 @@ internal static partial class NativeUIProbe
         (args == null ? AccessTools.Method(type, name) : AccessTools.Method(type, name, args)) ?? throw new MissingMethodException(type.FullName, name);
     private static void Hook(Harmony harmony, Type type, string name, string prefix, Type[] args = null) =>
         harmony.Patch(Required(type, name, args), prefix: new HarmonyMethod(typeof(NativeUIProbe), prefix));
-    // Offline bootstrap keeps BnetBar hidden, deferring its child Awake and highlight initialization.
-    private static bool HiddenMenuHighlight(BnetBarMenuButton __instance) =>
-        !IsolatedLaunch || __instance.gameObject.activeInHierarchy;
     private static object Field(object obj, string name) => obj == null ? null : AccessTools.Field(obj.GetType(), name)?.GetValue(obj);
     private static string Tsv(string value) => (value ?? "").Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' ');
     private static object Service(string name)
@@ -521,18 +518,7 @@ internal static partial class NativeUIProbe
 #if !SOLOSTONE_RELEASE
         AuditCards();
 #endif
-        // Native packet translation supplies every denylist; local rules add no extra bans.
-        var features = new NetCache.NetCacheFeatures {
-            ConstructedCardDenylist = new List<int>(), SideboardCardDenylist = new List<int>(),
-            StandardCardDenylist = new List<int>(), WildCardDenylist = new List<int>(),
-            DuelsCardDenylist = new List<int>(), TavernBrawlCardDenylist = new List<int>(), ArenaCardDenylist = new List<int>(),
-            VFXDenylist = new List<string>(), PetSkinsDenylist = new List<int>(), PetEventDenylist = new List<int>(),
-            PetSkinsHSEnabled = true,
-            // Retail's packet default is on: Arena's header (choose your hero / card) and phase messages. The popups are marked seen (NativeArena).
-            EnableArenaPhaseMessages = true, EnableArenaPhaseMessageFTUXTracking = true,
-            // Retail inferred 2 (medium confidence, docs/design/pet-xp.md). NativeMatch answers packets 68/67 and enforces the cap.
-            MaxPetTreatsAllowedPerGame = NativeMatch.MaxPetTreatsPerGame
-        };
+        var features = NativeHubState.CreateFeatures();
         // Standard ranked and Standard Casual are playable (GameUtils.IsFormatPlayable); Wild stays visible but disabled.
         features.Games.Forge = true; features.Games.Tournament = true; features.Games.Casual = true; features.Games.RankedStandard = true; features.Games.RankedWild = false;
         features.Collection.Manager = true; features.Collection.Crafting = CraftingLedgerRegistry.Current != null;

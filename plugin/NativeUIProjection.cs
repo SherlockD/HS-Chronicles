@@ -1107,13 +1107,19 @@ internal static class NativeUIProjection
         return nativeIds.Length == LocalDecks.DeckSize(nativeIds) && LocalCardCatalog.WithinCopyLimits(nativeIds)
             && nativeIds.GroupBy(id => id).All(group => deckOwned.TryGetValue(group.Key, out int count) && count >= group.Count());
     }
-    internal static MethodInfo ResolvePublisher(Type type)
+    internal static MethodInfo ResolvePublisher(Type type) => CachePublisher.Resolve(type);
+
+    // Resolving a client method does not require the legacy card projection to initialize.
+    internal static class CachePublisher
     {
-        var methods = type.GetMethods(BindingFlags.Instance | BindingFlags.NonPublic).Where(m =>
-            m.Name == "OnNetCacheObjReceived" && m.IsGenericMethodDefinition && m.GetGenericArguments().Length == 1
-            && m.GetParameters().Length == 1 && m.GetParameters()[0].ParameterType == m.GetGenericArguments()[0]).ToArray();
-        if (methods.Length != 1) throw new MissingMethodException(type.FullName, "OnNetCacheObjReceived<T>(T)");
-        return methods[0];
+        internal static MethodInfo Resolve(Type type)
+        {
+            var methods = type.GetMethods(BindingFlags.Instance | BindingFlags.NonPublic).Where(m =>
+                m.Name == "OnNetCacheObjReceived" && m.IsGenericMethodDefinition && m.GetGenericArguments().Length == 1
+                && m.GetParameters().Length == 1 && m.GetParameters()[0].ParameterType == m.GetGenericArguments()[0]).ToArray();
+            if (methods.Length != 1) throw new MissingMethodException(type.FullName, "OnNetCacheObjReceived<T>(T)");
+            return methods[0];
+        }
     }
     internal static bool AllowedCache(string name) => new[] {
         "NetCacheCollection", "NetCacheDecks", "NetCacheProfileNotices", "NetCacheArcaneDustBalance", "NetCacheClientOptions",

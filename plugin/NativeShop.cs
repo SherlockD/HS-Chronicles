@@ -1954,19 +1954,7 @@ internal static class NativeShop
                 }
             }
             if (refused.Count != 0) NativeShopPurchase.Seed(p => !refused.Contains(p.Id) && NativeEntryValid(p), Refuse);
-            var pages = products.CatalogNetworkPages;
-            ((IDictionary)Read(pages, "m_pages")).Clear(); ((IDictionary)Read(pages, "m_placements")).Clear();
-            // Commerce DTOs are runtime-only dependencies; constructing them does not enter the SDK.
-            var getPage = Method(typeof(CatalogNetworkPages), "GetOrCreatePage");
-            object placement = Activator.CreateInstance(getPage.GetParameters()[0].ParameterType);
-            Write(placement, "placementId", PageId);
-            Type pageType = MemberType(Member(placement.GetType(), "page"));
-            object pageDto = Activator.CreateInstance(pageType); Write(pageDto, "pageId", PageId); Write(placement, "page", pageDto);
-            var page = (CatalogNetworkPage)getPage.Invoke(pages, new[] { placement });
-            page.Clear(); foreach (var section in BuildSections()) page.AddSection(section);
-            products.ShopPlacementIds.Add(PageId);
-            Write(products, "m_hasSetPages", true);
-            products.ReconcileHearthstoneServerAndCommerceSdkProducts();
+            InstallShopPage(products, BuildSections());
             Trace("local catalogue policy: no retail product events or preorder tags; availability from V10 catalogue");
             if (((IDictionary)Read(products, "ProductMap")).Count != NativeShopPurchase.Products.Count) throw new InvalidOperationException("local bundles failed reconciliation");
             seeded = true;
@@ -1974,6 +1962,58 @@ internal static class NativeShop
         }
         catch (Exception error) { Fail("catalog seed", error); return false; }
     }
+    private static void InstallShopPage(ProductDataService products, IEnumerable<Network.ShopSection> sections)
+    {
+        var pages = products.CatalogNetworkPages;
+        ((IDictionary)Read(pages, "m_pages")).Clear(); ((IDictionary)Read(pages, "m_placements")).Clear();
+        // Commerce DTOs are runtime-only dependencies; constructing them does not enter the SDK.
+        var getPage = Method(typeof(CatalogNetworkPages), "GetOrCreatePage");
+        object placement = Activator.CreateInstance(getPage.GetParameters()[0].ParameterType);
+        Write(placement, "placementId", PageId);
+        Type pageType = MemberType(Member(placement.GetType(), "page"));
+        object pageDto = Activator.CreateInstance(pageType); Write(pageDto, "pageId", PageId); Write(placement, "page", pageDto);
+        var page = (CatalogNetworkPage)getPage.Invoke(pages, new[] { placement });
+        page.Clear(); foreach (var section in sections) page.AddSection(section);
+        products.ShopPlacementIds.Add(PageId);
+        Write(products, "m_hasSetPages", true);
+        products.ReconcileHearthstoneServerAndCommerceSdkProducts();
+    }
+
+    internal static void LoadCampaignCatalog(ProductDataService service, IEnumerable<Network.Bundle> bundles,
+        IReadOnlyList<Network.ShopSection> sections)
+    {
+        ((IDictionary)Read(service, "ProductMap")).Clear();
+        service.ProductCatalog.Clear();
+        service.ShopPlacementIds.Clear();
+        MethodInfo setProduct = Method(typeof(ProductDataService), "SetProduct");
+        foreach (var bundle in bundles)
+            if (!(bool)setProduct.Invoke(service, new object[] { bundle }))
+                throw new InvalidOperationException("Native shop rejected a campaign pack.");
+        InstallShopPage(service, sections);
+        service.CreateDataModels();
+    }
+
+    internal static void SetCampaignShopReady(StoreManager store)
+    {
+        Write(store, "BattlePayAvailable", true);
+        Write(store, "FeaturesReady", true);
+        store.FirstNoticesProcessed = true;
+        EnumValue(store, "Status", "READY");
+        EnumValue(typeof(ShopInitialization), "Status", "Ready");
+        Write(typeof(ShopInitialization), "StatusMessage", "Campaign shop ready");
+        Call(store, "FireStatusChangedEventIfNeeded");
+    }
+
+    internal static bool LoadCampaignStore(StoreManager store, ShopType type)
+    {
+        if (type == ShopType.GENERAL_STORE && Call(store, "GetCurrentStore") == null)
+            Call(store, "LoadGeneralStore");
+        return false;
+    }
+
+    internal static DbfLocValue CampaignStoreText(string value) => Text(value);
+    internal static AttributeSet CampaignStoreAttributes(params string[] pairs) => Attributes(pairs);
+
     private static bool NativeEntryValid(LocalShopProduct product)
     {
         int id = NativeShopPurchase.NativeItemId(product);
@@ -2559,6 +2599,13 @@ internal static class NativeShop
     // balance only compares (and checks IsCached while its frame is up), and in steady state nothing allocates.
     private static readonly LocalCurrency dustCurrency = new LocalCurrency(CurrencyType.DUST, "dust");
     private static readonly LocalCurrency goldCurrency = new LocalCurrency(CurrencyType.GOLD, "gold");
+
+    internal static void PublishCampaignCurrency(int gold, int dust)
+    {
+        goldCurrency.Publish(gold, true);
+        dustCurrency.Publish(dust, true);
+        KeepRealMoneyOff();
+    }
     internal static void RefreshDust()
     {
         if (!Isolated || !NativeUIProbe.Active) return;

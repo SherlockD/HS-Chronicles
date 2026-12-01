@@ -24,11 +24,13 @@ internal static partial class ClientBridge
     private static CampaignMatch campaign;
     internal static bool OwnsCampaignMatch => campaign != null;
 
-    internal static void StartCampaignMatch(NativeCampaignProfile profile, string opponent, int seed, Action<string> onReturn)
+    internal static void StartCampaignMatch(NativeCampaignProfile profile, string opponent, int seed, Action<string> onReturn,
+        NativeCampaignProfile.SavedDeck deck)
     {
         if (!profile.Rules.OpponentIds.Contains(opponent))
             throw new InvalidOperationException("The opponent is unavailable in this era.");
-        StartCampaignGame(profile, seed, () => profile.StartMatch(opponent, seed), onReturn, null);
+        bool complete = deck.Cards.Values.Sum() == profile.Rules.DeckSize;
+        StartCampaignGame(profile, complete, seed, () => profile.StartSavedMatch(opponent, seed, deck), onReturn, null);
     }
 
     internal static void StartCampaignAdventure(NativeCampaignProfile profile, CampaignEncounter encounter, string opponentName,
@@ -36,15 +38,15 @@ internal static partial class ClientBridge
     {
         if (!profile.IsAdventureUnlocked(encounter))
             throw new InvalidOperationException("The encounter is unavailable in this era.");
-        StartCampaignGame(profile, seed, () => profile.StartAdventure(encounter, seed, opponentName), onReturn, encounter);
+        StartCampaignGame(profile, profile.HasCompleteDeck, seed, () => profile.StartAdventure(encounter, seed, opponentName), onReturn, encounter);
     }
 
-    private static void StartCampaignGame(NativeCampaignProfile profile, int seed, Func<EngineGame> start,
+    private static void StartCampaignGame(NativeCampaignProfile profile, bool completeDeck, int seed, Func<EngineGame> start,
         Action<string> onReturn, CampaignEncounter encounter)
     {
         if (!campaignMode || staged || GameMgr.Get() == null || Network.Get() == null || !SceneMgr.IsInitialized() || SceneMgr.Get().IsTransitioning())
             throw new InvalidOperationException("The campaign match is not ready.");
-        if (!profile.HasCompleteDeck)
+        if (!completeDeck)
             throw new InvalidOperationException("Choose a complete deck before starting a match.");
         match = new NativeMatch(Send, profile.Rules.Cards, seed, start);
         match.CampaignEncounter = encounter;
@@ -117,7 +119,7 @@ internal static partial class ClientBridge
         if (session == null) return;
         if (SceneMgr.IsInitialized() && SceneMgr.Get().GetMode() == SceneMgr.Mode.GAMEPLAY)
         {
-            if (session.ReturnMessage == null) SceneMgr.Get().SetNextMode(SceneMgr.Mode.LOGIN);
+            if (session.ReturnMessage == null) SceneMgr.Get().SetNextMode(SceneMgr.Mode.HUB);
             session.ReturnMessage = message;
             return;
         }
