@@ -17,6 +17,9 @@ internal static partial class ClientBridge
         internal CampaignEncounter Encounter;
         internal EndGameScreen EndScreen;
         internal float RetryAt;
+        internal CampaignMatchReward Reward;
+        internal bool Returning;
+        internal bool RewardsStarted;
         internal string Result;
         internal string ReturnMessage;
     }
@@ -24,13 +27,11 @@ internal static partial class ClientBridge
     private static CampaignMatch campaign;
     internal static bool OwnsCampaignMatch => campaign != null;
 
-    internal static void StartCampaignMatch(NativeCampaignProfile profile, string opponent, int seed, Action<string> onReturn,
+    internal static void StartCampaignMatch(NativeCampaignProfile profile, int seed, Action<string> onReturn,
         NativeCampaignProfile.SavedDeck deck)
     {
-        if (!profile.Rules.OpponentIds.Contains(opponent))
-            throw new InvalidOperationException("The opponent is unavailable in this era.");
         bool complete = deck.Cards.Values.Sum() == profile.Rules.DeckSize;
-        StartCampaignGame(profile, complete, seed, () => profile.StartSavedMatch(opponent, seed, deck), onReturn, null);
+        StartCampaignGame(profile, complete, seed, () => profile.StartRankedMatch(seed, deck), onReturn, null);
     }
 
     internal static void StartCampaignAdventure(NativeCampaignProfile profile, CampaignEncounter encounter, string opponentName,
@@ -50,6 +51,11 @@ internal static partial class ClientBridge
             throw new InvalidOperationException("Choose a complete deck before starting a match.");
         match = new NativeMatch(Send, profile.Rules.Cards, seed, start);
         match.CampaignEncounter = encounter;
+        if (encounter == null)
+        {
+            match.CampaignLadderOpponent = () => profile.RankedOpponent;
+            match.CampaignLadderStars = profile.Ladder.StarIndex;
+        }
         match.MatchId = matchId = Guid.NewGuid().ToString("N");
         campaign = new CampaignMatch { Profile = profile, Native = match, Return = onReturn, Encounter = encounter };
         npcFailed = false;
@@ -70,7 +76,7 @@ internal static partial class ClientBridge
     {
         var session = campaign;
         if (session == null) return;
-        if (session.ReturnMessage != null)
+        if (session.Returning)
         {
             if (!gameplay) EndCampaignMatch(session.ReturnMessage);
             return;
@@ -82,8 +88,11 @@ internal static partial class ClientBridge
                 try
                 {
                     var game = session.Native.Game;
-                    var reward = session.Profile.CompleteMatch(game);
-                    session.Result = session.Encounter == null ? "Золото за матч: " + reward.Gold
+                    var reward = session.Reward = session.Profile.CompleteMatch(game);
+                    session.Result = session.Encounter == null
+                        ? reward.Gold > 0 || reward.Dust > 0
+                            ? $"Золото за матч: {reward.Gold}\nЧародейская пыль: {reward.Dust}"
+                            : "Матч завершён."
                         : reward.Cards.Count > 0 ? "Добавлены в коллекцию\n" +
                             string.Join("\n", reward.Cards.Select(card => CampaignRewardLabel(session.Profile.Rules, card)))
                         : game.Player1.PlayState == EnginePlayState.WON ? "Победа."
@@ -95,7 +104,8 @@ internal static partial class ClientBridge
                     log.LogError("CAMPAIGN_SAVE_FAILED " + error);
                 }
             }
-            if (!gameplay && npcGameplaySeen && session.Result != null) EndCampaignMatch(session.Result);
+            if (gameplay) NativeRewardUI.UpdateCampaignRewards();
+            else if (npcGameplaySeen && session.Result != null) EndCampaignMatch(session.Result);
         }
         else if (npcFailed || staged && !localConnected || npcGameplaySeen && !gameplay)
             EndCampaignMatch("Матч прерван.");
@@ -117,10 +127,13 @@ internal static partial class ClientBridge
     {
         var session = campaign;
         if (session == null) return;
+        NativeRewardUI.CancelCampaignRewards();
         if (SceneMgr.IsInitialized() && SceneMgr.Get().GetMode() == SceneMgr.Mode.GAMEPLAY)
         {
-            if (session.ReturnMessage == null) SceneMgr.Get().SetNextMode(SceneMgr.Mode.HUB);
+            if (session.Returning) return;
+            session.Returning = true;
             session.ReturnMessage = message;
+            SceneMgr.Get().SetNextMode(SceneMgr.Mode.HUB);
             return;
         }
         session.Profile.CancelMatch();
@@ -139,10 +152,17 @@ internal static partial class ClientBridge
 
     private static bool CampaignContinue(EndGameScreen screen)
     {
-        if (campaign != null && campaign.EndScreen == screen && campaign.Native.Game?.State == EngineState.COMPLETE)
+        var session = campaign;
+        if (session != null && !session.Returning && !session.RewardsStarted && session.EndScreen == screen
+            && session.Native.Game?.State == EngineState.COMPLETE)
         {
             ObserveCampaign(true);
-            if (campaign?.Result is string result) EndCampaignMatch(result);
+            if (session.Result == null) return false;
+            session.RewardsStarted = true;
+            var reward = session.Reward;
+            if (session.Encounter != null || !NativeRewardUI.BeginCampaignRewards(session.Native.MatchId, screen,
+                reward.Gold, reward.Dust, opened => EndCampaignMatch(opened ? null : session.Result)))
+                EndCampaignMatch(session.Result);
         }
         return false;
     }

@@ -91,7 +91,7 @@ internal static class CampaignPlaytest
                         break;
                     case ["duel"]:
                         var defaultDeck = run.DefaultDeck();
-                        if (!Play(run, defaultDeck.HeroId, rules.OpponentIds[0], defaultDeck.Cards, save)) return 0;
+                        if (!Play(run, defaultDeck.HeroId, null, defaultDeck.Cards, save)) return 0;
                         break;
                     case ["duel", var hero, var opponent, .. var deck] when deck.Length > 0:
                         var counts = deck.GroupBy(id => id, StringComparer.Ordinal)
@@ -114,7 +114,8 @@ internal static class CampaignPlaytest
 
     private static bool Play(CampaignRun run, string hero, string opponent, IReadOnlyDictionary<string, int> deck, string save)
     {
-        Game game = run.StartMatch(hero, deck, opponent, Random.Shared.Next());
+        int seed = Random.Shared.Next();
+        Game game = opponent == null ? run.StartRankedMatch(hero, deck, seed) : run.StartMatch(hero, deck, opponent, seed);
         Console.WriteLine("Opponent: " + game.Player2.Name);
         while (game.State == State.RUNNING)
         {
@@ -147,9 +148,9 @@ internal static class CampaignPlaytest
             if (!game.Process(moves[choice - 1])) throw new InvalidDataException("The engine refused a listed move.");
         }
 
-        int award = run.SettleMatch();
+        var award = run.SettleMatchWithReward();
         Save(run, save);
-        Console.WriteLine($"{game.Player1.PlayState}. Gold earned: {award}.");
+        Console.WriteLine($"{game.Player1.PlayState}. Gold earned: {award.Gold}. Dust earned: {award.Dust}.");
         return true;
     }
 

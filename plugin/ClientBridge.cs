@@ -89,6 +89,7 @@ internal static partial class ClientBridge
         NativeSpellWatchdog.Initialize(harmony);
         NativeSigilGuard.Initialize(harmony, logger);
         NativeTurnBannerHold.Initialize(harmony, logger);
+        if (campaignMode) NativeRewardUI.InitializeBoxes(harmony, logger);
         if (!campaignMode)
         {
             ProfileStartupStatus.ClearBound(reports);

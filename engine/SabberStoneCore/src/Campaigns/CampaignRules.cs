@@ -22,7 +22,6 @@ namespace SabberStoneCore.Campaigns
         private readonly Dictionary<string, CraftPrice> _craft;
         internal int StartingGold { get; }
         internal int StartingDust { get; }
-        internal int WinGold { get; }
         internal string Hash { get; }
 
         public CampaignCardCatalog Cards { get; }
@@ -34,6 +33,7 @@ namespace SabberStoneCore.Campaigns
         public IReadOnlyDictionary<string, int> Starter { get; }
         public IReadOnlyList<string> HeroIds { get; }
         public IReadOnlyList<string> OpponentIds { get; }
+        public CampaignLadder LadderOpponents { get; }
         public IReadOnlyList<CampaignEncounter> Encounters { get; }
         private readonly Dictionary<CampaignEncounter, CampaignEncounter> _previousEncounters =
             new Dictionary<CampaignEncounter, CampaignEncounter>();
@@ -72,7 +72,6 @@ namespace SabberStoneCore.Campaigns
                 throw Invalid("Unknown economy entry.");
             StartingGold = Number(economy, "startingGold", 0);
             StartingDust = Number(economy, "startingDust", 0);
-            WinGold = Number(economy, "winGold", 0);
             var packRows = economy.Elements("Pack").ToArray();
             if (packRows.Length == 0) throw Invalid("The rules require a pack pool.");
             var packs = new List<PackOffer>(packRows.Length);
@@ -84,7 +83,6 @@ namespace SabberStoneCore.Campaigns
                 if (packs.Any(pack => pack.Id == id)) throw Invalid("Repeated pack offer " + id);
                 int gold = Number(row, "gold", 1);
                 int size = Number(row, "size", 1, 30);
-                if (StartingGold < gold && WinGold == 0) throw Invalid("The rules give the player no way to afford a pack.");
                 var pool = Children(row, "Card").Select(card => Required(card, "id")).ToArray();
                 if (pool.Length == 0 || pool.Distinct(StringComparer.Ordinal).Count() != pool.Length || pool.Any(card => !CanOwn(card)))
                     throw Invalid("The pack pool contains missing, uncollectible or repeated cards.");
@@ -120,6 +118,7 @@ namespace SabberStoneCore.Campaigns
             }
             if (_opponents.Count == 0) throw Invalid("The rules require at least one opponent.");
             OpponentIds = Array.AsReadOnly(_opponents.Keys.ToArray());
+            LadderOpponents = CampaignLadder.Load(this, ReadCardCounts);
 
             Encounters = Array.AsReadOnly(era.Adventures.Where(adventure => era.Content.AdventureIds.Contains(adventure.Id))
                 .SelectMany(adventure => adventure.Encounters).ToArray());

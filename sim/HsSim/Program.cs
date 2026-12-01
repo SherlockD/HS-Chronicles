@@ -57,6 +57,7 @@ public static class Program
             if (args.Length == 0) throw new ArgumentException("usage: hs campaign|sim|goldens|fuzz|replay (see README.md)");
 #if SOURCE_ENGINE
             if (args[0] == "campaign") return CampaignPlaytest.Run(args[1..]);
+            if (args[0] == "campaign-ladder") return CampaignLadderPlaytest.Run(args[1..]);
 #endif
             if (args[0] == "goldens")
             {

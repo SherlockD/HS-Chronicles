@@ -47,6 +47,7 @@
   <ItemGroup>
     <Compile Include="..\..\plugin\LadderRules.cs" Link="src\Campaigns\LadderRules.cs" />
     <EmbeddedResource Include="resources\Data\CampaignEras.xml" LogicalName="SabberStoneCore.Resources.CampaignEras.xml" />
+    <EmbeddedResource Include="..\..\data\campaign\classic-2014-ladder.xml" LogicalName="SabberStoneCore.Resources.CampaignLadder.classic-2014.xml" />
     <EmbeddedResource Condition="'$(CampaignPreview)' == 'true'" Include="..\..\data\campaign\classic-2014-content.xml" LogicalName="SabberStoneCore.Resources.CampaignPreviewContent.classic-2014.xml" />
     <EmbeddedResource Condition="'$(CampaignPreview)' == 'true'" Include="..\..\data\campaign\curse-of-naxxramas-content.xml" LogicalName="SabberStoneCore.Resources.CampaignPreviewContent.curse-of-naxxramas.xml" />
     <EmbeddedResource Condition="'$(CampaignPreview)' == 'true'" Include="..\..\data\campaign\goblins-vs-gnomes-content.xml" LogicalName="SabberStoneCore.Resources.CampaignPreviewContent.goblins-vs-gnomes.xml" />

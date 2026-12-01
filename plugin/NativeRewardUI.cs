@@ -38,6 +38,8 @@ internal static class NativeRewardUI
     private static bool cardStyled, cardFailed, cardConceded, cardDetailsFailed;
     private static float cardStyledAt;
     private static readonly FieldInfo ShowAnimStateField = AccessTools.Field(typeof(DialogBase), "m_showAnimState");
+    private static Action<bool> campaignDone;
+    private static EndGameScreen campaignEndScreen;
 
     internal static bool Active => phase != LocalRewardPhase.Idle;
     internal static RewardBoxesDisplay ControllerOwner => display;
@@ -69,7 +71,8 @@ internal static class NativeRewardUI
     internal static PegUIElement RematchButton => rematchButton != null && rematchButton.gameObject.activeInHierarchy ? rematchButton
         : cardButton != null && cardButton.gameObject.activeInHierarchy ? cardButton : (PegUIElement)null;
     // HUB after a restart, otherwise the finished GAMEPLAY scene right after rank and class XP.
-    private static bool PresentContext => NativeUIProbe.RewardContextReady || NativeResultsUI.PresentsInGameplay;
+    private static bool PresentsInGameplay => campaignDone != null || NativeResultsUI.PresentsInGameplay;
+    private static bool PresentContext => NativeUIProbe.RewardContextReady || PresentsInGameplay;
 
     internal static string Diagnostics => "match=" + matchId + ";generation=" + generation + ";phase=" + phase
         + ";items=" + string.Join(",", rewards.Select(Describe)) + ";prefab=" + prefabState
@@ -77,13 +80,22 @@ internal static class NativeRewardUI
         + ";done=" + (phase == LocalRewardPhase.DoneReady) + ";ack=" + ackState
         + ";fallback=" + fallbackReason + ";narrativeSuppressed=" + narrativeSuppressions
         + ";placement=" + placementFacts + ";detailedButton=" + (detailedButton != null) + ";rematchButton=" + (rematchButton != null)
-        + ";cardRematch=" + cardRematch + ";details=" + detailsPopup + ";gameplay=" + NativeResultsUI.PresentsInGameplay;
+        + ";cardRematch=" + cardRematch + ";details=" + detailsPopup + ";gameplay=" + PresentsInGameplay;
 
     internal static void Initialize(Harmony harmony, ManualLogSource logger)
     {
-        log = logger;
         NativeButtonTint.Log = logger;
         NativeUIProbe.InitializeDeckCopyRules(harmony);
+        InitializeBoxes(harmony, logger);
+        harmony.Patch(Required(typeof(PopupDisplayManager), "CanShowRankedIntroForNewPlayer"),
+            prefix: new HarmonyMethod(typeof(NativeRewardUI), nameof(SuppressLocalRankedIntro)));
+        harmony.Patch(Required(typeof(DialogManager), "AddToQueue", new[] { typeof(DialogManager.DialogRequest) }),
+            postfix: new HarmonyMethod(typeof(NativeRewardUI), nameof(ObserveRankedIntro)));
+    }
+
+    internal static void InitializeBoxes(Harmony harmony, ManualLogSource logger)
+    {
+        log = logger;
         harmony.Patch(Required(typeof(RewardBoxesDisplay), "CreateRewardInstance",
                 new[] { typeof(RewardData), typeof(int), typeof(Vector3), typeof(bool) }),
             postfix: new HarmonyMethod(typeof(NativeRewardUI), nameof(ObserveRewardActor)));
@@ -100,10 +112,6 @@ internal static class NativeRewardUI
             prefix: new HarmonyMethod(typeof(NativeRewardUI), nameof(BeforeRewardEscape)));
         harmony.Patch(Required(typeof(NarrativeManager), "OnArenaRewardsShown"),
             prefix: new HarmonyMethod(typeof(NativeRewardUI), nameof(SuppressOwnedArenaNarrative)));
-        harmony.Patch(Required(typeof(PopupDisplayManager), "CanShowRankedIntroForNewPlayer"),
-            prefix: new HarmonyMethod(typeof(NativeRewardUI), nameof(SuppressLocalRankedIntro)));
-        harmony.Patch(Required(typeof(DialogManager), "AddToQueue", new[] { typeof(DialogManager.DialogRequest) }),
-            postfix: new HarmonyMethod(typeof(NativeRewardUI), nameof(ObserveRankedIntro)));
     }
 
     private static MethodInfo Required(Type type, string name, Type[] args = null) =>
@@ -127,9 +135,7 @@ internal static class NativeRewardUI
             ResetFlow();
             return;
         }
-        if (phase == LocalRewardPhase.LoadingRewardBoxes && Time.realtimeSinceStartup - loadBegan > 45f)
-            Fallback("Native reward asset load timed out.");
-        if (phase == LocalRewardPhase.Revealing || phase == LocalRewardPhase.DoneReady) Watch();
+        UpdateBoxes();
         if (phase == LocalRewardPhase.Summary) { ShowNoItemsPopup(); StyleNoItemsCard(); return; }
         if (phase == LocalRewardPhase.NativeFallback && !fallbackPopup) { ShowFallbackPopup(); return; }
         if (phase == LocalRewardPhase.SaveError && !savePopup && ackRetryReason.Length != 0)
@@ -139,11 +145,61 @@ internal static class NativeRewardUI
             BeginRewards(pending);
     }
 
+    private static void UpdateBoxes()
+    {
+        if (phase == LocalRewardPhase.LoadingRewardBoxes && Time.realtimeSinceStartup - loadBegan > 45f)
+            Fallback("Native reward asset load timed out.");
+        if (phase == LocalRewardPhase.Revealing || phase == LocalRewardPhase.DoneReady) Watch();
+    }
+
+    internal static bool BeginCampaignRewards(string id, EndGameScreen screen, int gold, int dust, Action<bool> done)
+    {
+        if (phase != LocalRewardPhase.Idle || screen == null || (gold == 0 && dust == 0)) return false;
+        campaignDone = done;
+        campaignEndScreen = screen;
+        fallbackReason = "";
+        rewards = new List<RewardData>(2);
+        if (gold > 0) rewards.Add(new GoldRewardData(gold));
+        if (dust > 0) rewards.Add(new ArcaneDustRewardData(dust));
+        BeginAnimation(id);
+        GuardEndGameInput();
+        return true;
+    }
+
+    internal static void UpdateCampaignRewards()
+    {
+        if (campaignDone == null) return;
+        GuardEndGameInput();
+        UpdateBoxes();
+    }
+
+    internal static void CancelCampaignRewards()
+    {
+        if (campaignDone == null) return;
+        var old = display;
+        campaignDone = null;
+        campaignEndScreen = null;
+        ResetFlow();
+        GuardEndGameInput();
+        if (old != null)
+        {
+            ForgetNavigation(old);
+            UnityEngine.Object.Destroy(old.gameObject);
+        }
+    }
+
+    private static void FinishCampaignRewards(bool opened)
+    {
+        Action<bool> done = campaignDone;
+        CancelCampaignRewards();
+        done(opened);
+    }
+
     // HarmonyX runs every prefix: a key an earlier one took is not handled again.
     private static bool BeforeRewardEscape(ref bool __result, bool __runOriginal)
     {
         if (!__runOriginal) return false;
-        if (NativeAchievementToast.Active || NativeResultsUI.BlocksEscape) { __result = true; return false; }
+        if (campaignDone != null || NativeAchievementToast.Active || NativeResultsUI.BlocksEscape) { __result = true; return false; }
         // Deck Guide pages: with no dialog up between two pages Escape must not open the Game Menu over the picker.
         if (NativeDeckPickerGuide.Open) { __result = true; return false; }
         // #57 Escape over the welcome reward scroll dismisses it (its own Hide); while it loads Escape does nothing.
@@ -508,9 +564,9 @@ internal static class NativeRewardUI
     {
         try
         {
-            LocalMatchRecord pending = NativeUIProbe.RewardProfile?.PendingRewardPresentation;
+            string pendingId = campaignDone != null ? matchId : NativeUIProbe.RewardProfile?.PendingRewardPresentation?.Id;
             bool mayInstantiate = LocalRewardPresentation.CanInstantiate(expectedMatchId, expectedGeneration,
-                matchId, generation, phase, pending?.Id, PresentContext,
+                matchId, generation, phase, pendingId, PresentContext,
                 RewardBoxesDisplay.Get() != null, raw != null);
             if (!mayInstantiate) return;
             prefabState = "raw-loaded";
@@ -526,7 +582,7 @@ internal static class NativeRewardUI
             setLayer.Invoke(candidate, new[] { Enum.ToObject(layerType, 19) });
             // The prefab is authored for the HUB box camera; in GAMEPLAY it must be framed for the end-game camera and
             // proven on screen, else the saved-rewards popup takes over (rewards are already saved).
-            if (NativeResultsUI.PresentsInGameplay)
+            if (PresentsInGameplay)
             {
                 string offscreen = PlaceForCamera(candidate);
                 if (offscreen != null) { Fallback("placement: " + offscreen); return; }
@@ -716,7 +772,8 @@ internal static class NativeRewardUI
         try
         {
             EndGameScreen end = EndGameScreen.Get();
-            bool own = phase != LocalRewardPhase.Idle && end != null && NativeResultsUI.OwnsScreen(end);
+            bool own = phase != LocalRewardPhase.Idle && end != null
+                && (end == campaignEndScreen || NativeResultsUI.OwnsScreen(end));
             if (!own)
             {
                 EndGameScreen guarded = guardedScreen;
@@ -1010,9 +1067,11 @@ internal static class NativeRewardUI
             // above it (live), so it first drops so that edge keeps the native gap plus a margin.
             DropDone(__instance.m_DoneButton, camera);
             // One row under Done: Rematch (when offered) then Details, both cloned and placed at Done's native size.
-            bool rematch = RematchOffered(matchId);
-            if (rematch) AttachRematchButton(__instance);
-            AttachDetailedButton(__instance, rematchButton != null ? 1 : 0, rematchButton != null ? 2 : 1);
+            if (campaignDone == null)
+            {
+                if (RematchOffered(matchId)) AttachRematchButton(__instance);
+                AttachDetailedButton(__instance, rematchButton != null ? 1 : 0, rematchButton != null ? 2 : 1);
+            }
             __instance.m_DoneButton.transform.localScale *= LocalRewardPresentation.DoneScale;
         }
         else Fallback("Native Done appeared before every requested reward opened.");
@@ -1036,6 +1095,7 @@ internal static class NativeRewardUI
         bool unexpected = LocalRewardPresentation.UnexpectedDestroy(true, phase);
         display = null;
         if (unexpected) Fallback("Native reward display closed before completion.", false);
+        else if (phase == LocalRewardPhase.Closing && campaignDone != null) FinishCampaignRewards(false);
         else if (phase == LocalRewardPhase.Closing && CurrentReceipt(matchId))
         {
             generation++;
@@ -1077,6 +1137,11 @@ internal static class NativeRewardUI
         phase = LocalRewardPhase.Acknowledging;
         ReleaseInputCamera(); placedCamera = null;
         UnityEngine.Object.Destroy(expectedDisplay.gameObject);
+        if (campaignDone != null)
+        {
+            FinishCampaignRewards(true);
+            return;
+        }
         NativeResultsUI.BoxesCompleted();
         AcknowledgeAndRoute(expectedMatchId);
     }
@@ -1139,8 +1204,9 @@ internal static class NativeRewardUI
         prefabState = "fallback:" + reason;
         if (old != null) ForgetNavigation(old);
         if (destroy && old != null) UnityEngine.Object.Destroy(old.gameObject);
-        ShowFallbackPopup();
         log?.LogWarning("NATIVE_REWARD_FALLBACK fallback=" + reason + ";placement=" + placementFacts);
+        if (campaignDone != null) FinishCampaignRewards(false);
+        else ShowFallbackPopup();
     }
 
     // Once Done showed, the display pushed its OnNavigateBack: a destroyed owner must not stay on the back stack.

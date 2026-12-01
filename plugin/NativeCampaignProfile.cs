@@ -351,6 +351,16 @@ internal sealed class NativeCampaignProfile : IDisposable
         return activeMatch;
     }
 
+    internal CampaignLadderDeck RankedOpponent => run.RankedOpponent;
+
+    internal EngineGame StartRankedMatch(int seed, SavedDeck deck)
+    {
+        RequireIdle();
+        if (!savedDecks.Contains(deck)) throw new InvalidOperationException("Выберите сохранённую колоду.");
+        activeMatch = run.StartRankedMatch(deck.Hero, deck.Cards, seed, openingMulligan: true);
+        return activeMatch;
+    }
+
     internal EngineGame StartAdventure(CampaignEncounter encounter, int seed, string opponentName = null)
     {
         RequireIdle();

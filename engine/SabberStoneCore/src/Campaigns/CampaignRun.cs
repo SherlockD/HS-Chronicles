@@ -8,6 +8,7 @@ using System.Xml;
 using System.Xml.Linq;
 using SabberStoneCore.Config;
 using SabberStoneCore.Enums;
+using SabberStoneCore.Kettle;
 using SabberStoneCore.Model;
 using SabberStoneCore.Model.Entities;
 using SabberStoneCore.Tasks.PlayerTasks;
@@ -32,7 +33,9 @@ namespace SabberStoneCore.Campaigns
         private LadderPosition _ladder = LadderRules.Fresh();
         private Game _match;
         private CampaignEncounter _encounter;
+        private CampaignLadderDeck _rankedOpponent;
 
+        public CampaignLadderDeck RankedOpponent { get { lock (_gate) return _rankedOpponent; } }
         public CampaignRules Rules { get { lock (_gate) return _rules; } }
         public int Gold { get { lock (_gate) return _gold; } }
         public int Dust { get { lock (_gate) return _dust; } }
@@ -202,6 +205,20 @@ namespace SabberStoneCore.Campaigns
             }
         }
 
+        public Game StartRankedMatch(string heroId, IReadOnlyDictionary<string, int> deck, int seed, bool openingMulligan = false)
+        {
+            lock (_gate)
+            {
+                if (_match != null) throw new InvalidOperationException("Settle the current match first.");
+                if (_rules.LadderOpponents == null)
+                    return StartMatch(heroId, deck, _rules.OpponentIds[(int)((uint)seed % (uint)_rules.OpponentIds.Count)], seed, openingMulligan);
+                var opponent = _rules.LadderOpponents.Pick(_ladder.StarIndex, seed);
+                var match = StartMatch(heroId, deck, opponent.Hero, opponent.Cards, opponent.Name, seed, openingMulligan, null);
+                _rankedOpponent = opponent;
+                return match;
+            }
+        }
+
         public Game StartAdventure(string heroId, IReadOnlyDictionary<string, int> deck, CampaignEncounter encounter,
             int seed, bool openingMulligan = false, string opponentName = null)
         {
@@ -266,6 +283,11 @@ namespace SabberStoneCore.Campaigns
                 if (_match == null || _match.State != State.RUNNING || _match.CurrentPlayer != _match.Player2)
                     return false;
                 var options = _match.Player2.Options();
+                if (_rankedOpponent != null)
+                {
+                    var rankedAction = CampaignPilot.Choose(_rankedOpponent.Plan, _match.Player2, options, _ladder.StarIndex);
+                    return rankedAction != null && _match.Process(rankedAction);
+                }
                 var action = _encounter?.ChoosePriorityPower(options)
                     ?? options.FirstOrDefault(task => task.PlayerTaskType == PlayerTaskType.MINION_ATTACK &&
                     task.ActionTarget == _match.Player1.Hero)
@@ -292,13 +314,15 @@ namespace SabberStoneCore.Campaigns
                 var previousCollection = _owned;
                 var outcome = completed.Player1.PlayState == PlayState.WON ? LadderOutcome.Win :
                     completed.Player1.PlayState == PlayState.TIED ? LadderOutcome.Tie : LadderOutcome.Loss;
-                int gold = 0;
+                int gold = 0, dust = 0;
                 IReadOnlyList<CampaignCardReward> rewards = Array.Empty<CampaignCardReward>();
                 bool reachedLegend = false;
                 bool firstAdventureWin = false;
                 if (encounter == null)
                 {
-                    if (outcome == LadderOutcome.Win) gold = Math.Min(_rules.WinGold, int.MaxValue - _gold);
+                    var award = RankedCurrencies(completed, outcome);
+                    gold = Math.Min(award.Gold, int.MaxValue - _gold);
+                    dust = Math.Min(award.Dust, int.MaxValue - _dust);
                     var step = LadderRules.Apply(_ladder, outcome, LadderRules.RatingForIndex(_ladder.StarIndex));
                     _ladder = step.After;
                     if (step.LegendReachedNow) reachedLegend = _legendEras.Add(_rules.EraId);
@@ -311,22 +335,49 @@ namespace SabberStoneCore.Campaigns
                 }
 
                 _gold += gold;
+                _dust += dust;
+                var rankedOpponent = _rankedOpponent;
+                _rankedOpponent = null;
                 _match = null;
                 _encounter = null;
                 try { commit?.Invoke(this); }
                 catch
                 {
                     _match = completed;
+                    _rankedOpponent = rankedOpponent;
                     _encounter = encounter;
                     _gold -= gold;
+                    _dust -= dust;
                     _ladder = previousLadder;
                     _owned = previousCollection;
                     if (reachedLegend) _legendEras.Remove(_rules.EraId);
                     if (firstAdventureWin) _adventureWins.Remove(AdventureKey(encounter));
                     throw;
                 }
-                return new CampaignMatchReward(gold, rewards);
+                return new CampaignMatchReward(gold, dust, rewards);
             }
+        }
+
+        private static (int Gold, int Dust) RankedCurrencies(Game match, LadderOutcome outcome)
+        {
+            if (outcome != LadderOutcome.Win)
+            {
+                int player = match.Player1.Id;
+                if (match.PowerHistory.Full.OfType<PowerHistoryTagChange>().Any(tag =>
+                    tag.EntityId == player && tag.Tag == GameTag.PLAYSTATE && tag.Value == (int)PlayState.CONCEDED))
+                    return default;
+                int activeTurns = match.HistoryFacts.Query.PlayerActions()
+                    .Where(action => action.ControllerId == player && action.ActiveControllerId == player)
+                    .Select(action => action.Turn).Distinct().Take(2).Count();
+                if (activeTurns < 2) return default;
+            }
+
+            // The engine counts individual turns. Both turns of a round have the same payout.
+            int round = (Math.Min(match.Turn, 60) + 1) / 2;
+            int gold = 30 + 12 * Math.Min(round, 10) + 9 * Math.Min(Math.Max(round - 10, 0), 10)
+                + 6 * Math.Max(round - 20, 0);
+            int dust = gold * 2 / 3;
+            return outcome == LadderOutcome.Win ? (gold, dust) : ((gold + 1) / 2, dust / 2);
         }
 
         private void GrantAdventureRewards(IReadOnlyList<CampaignCardReward> rewards)
@@ -345,6 +396,7 @@ namespace SabberStoneCore.Campaigns
                 if (match == null || !ReferenceEquals(match, _match)) throw new InvalidOperationException("Unknown campaign match.");
                 _match = null;
                 _encounter = null;
+                _rankedOpponent = null;
             }
         }
 
@@ -534,14 +586,16 @@ namespace SabberStoneCore.Campaigns
         private readonly IReadOnlyList<CampaignCardReward> _cards;
 
         public int Gold { get; }
+        public int Dust { get; }
         public IReadOnlyList<CampaignCardReward> Cards => _cards ?? Array.Empty<CampaignCardReward>();
         public string CardId => Cards.FirstOrDefault().CardId;
         public int Copies => Cards.FirstOrDefault().Copies;
         public int TotalCopies => Cards.Sum(card => card.Copies);
 
-        internal CampaignMatchReward(int gold, IReadOnlyList<CampaignCardReward> cards)
+        internal CampaignMatchReward(int gold, int dust, IReadOnlyList<CampaignCardReward> cards)
         {
             Gold = gold;
+            Dust = dust;
             _cards = cards;
         }
     }

@@ -19,6 +19,7 @@ internal static class CampaignProfileFileProof
         }
         var classic = CampaignRules.Load(first, ResolveAsset);
         var naxx = CampaignRules.Load(second, ResolveAsset);
+        CheckLadder(classic, naxx);
         CampaignRules ResolveRules(string id) => id == classic.EraId ? classic : id == naxx.EraId ? naxx : null;
 
         string folder = Path.Combine(Path.GetTempPath(), "hs-campaign-profile-" + Guid.NewGuid().ToString("N"));
@@ -36,6 +37,16 @@ internal static class CampaignProfileFileProof
                 var gameWithPersonalDeck = profile.StartSavedMatch(classic.OpponentIds[0], 49, profile.SavedDecks.Single());
                 Check(gameWithPersonalDeck != null, "a complete personal deck starts its own match");
                 profile.CancelMatch();
+                var ranked = profile.StartRankedMatch(49, profile.SavedDecks.Single());
+                var selected = profile.RankedOpponent;
+                Check(selected != null && ranked.Player2.Name == selected.Name &&
+                    ranked.Player2.DeckZone.Concat(ranked.Player2.HandZone).Count(card => card.Card.Id != "GAME_005") == 30,
+                    "a saved deck queues into the selected Classic ladder opponent");
+                var kept = CampaignPilot.Mulligan(selected.Plan, ranked.Player2, profile.Ladder.StarIndex);
+                Check(kept.Count == kept.Distinct().Count() && kept.All(ranked.Player2.Choice.Choices.Contains),
+                    "campaign pilot retains only offered opening cards");
+                profile.CancelMatch();
+                Check(profile.RankedOpponent == null, "cancel clears the current opponent plan");
                 for (int seed = 0; seed < 80 && !profile.CanAdvanceTo(naxx); seed++)
                 {
                     var game = profile.StartMatch(classic.OpponentIds[0], seed);
@@ -99,6 +110,33 @@ internal static class CampaignProfileFileProof
             if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
         }
         Console.WriteLine("Campaign profile file checks passed.");
+    }
+
+    private static void CheckLadder(CampaignRules classic, CampaignRules naxx)
+    {
+        var ladder = classic.LadderOpponents;
+        Check(ladder != null && naxx.LadderOpponents == null, "the ranked catalog is scoped to Classic");
+        Check(ladder.Decks.Count == 38 && ladder.Decks.Count(deck => deck.Group == 2) == 20 &&
+            ladder.Decks.Where(deck => deck.Group == 2).Select(deck => deck.Plan).Distinct().Count() == 15,
+            "the catalog includes twenty historical builds of fifteen archetypes");
+        Check(ladder.Decks.Where(deck => deck.Group == 2).Select(deck => deck.Hero.Class).Distinct().Count() == 9 &&
+            ladder.Decks.All(deck => deck.Cards.Count == 30 && deck.Strength is > 0 and < 1),
+            "all nine classes have complete, measured historical lists");
+        int[] checkpoints = { 15, 45, 60, 75, 87, 105, 135, 150 };
+        double[] metaShares = { 0, 0, .20, .40, .55, .75, .90, .95 };
+        for (int i = 0; i < checkpoints.Length; i++)
+        {
+            int star = checkpoints[i];
+            double[] weights = CampaignLadder.Distribution(star);
+            Check(Math.Abs(weights.Sum() - 1) < 1e-9 && Math.Abs(weights[2] + weights[3] - metaShares[i]) < 1e-9,
+                "the configured rank curve sums to one and reaches its historical-deck target");
+            var sample = Enumerable.Range(0, 2000).Select(seed => ladder.Pick(star, seed)).ToArray();
+            Check(sample.All(deck => deck.FirstStar <= star && (star >= 60 || deck.Group != 2)),
+                "all seeded choices respect the rank boundary");
+            Check(Math.Abs(sample.Count(deck => deck.Group == 2) / 2000.0 - metaShares[i]) < .04,
+                "seeded matching follows the schedule");
+            Check(sample[123] == ladder.Pick(star, 123), "rank and seed reproduce the selected deck");
+        }
     }
 
     private static void Check(bool success, string message)

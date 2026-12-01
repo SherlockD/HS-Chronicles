@@ -56,13 +56,18 @@ internal static class CampaignProgressProof
         Check(!run.CanAdvanceTo(naxx), "Legend is required to unlock the immediate next era");
         Reject<InvalidOperationException>(() => run.AdvanceTo(naxx), "transition before Legend");
         Reject<InvalidOperationException>(() => run.StartAdventure(Hero, deck, encounter, 89), "encounter in a different era");
+        CheckMatchCurrency(classic, catalog, deck);
 
         var match = run.StartMatch(Hero, deck, "fixture-opponent", 200);
+        match.Turn = 19;
         Finish(match, won: true);
         var beforeRankedCommit = run.RankLabel;
         Reject<IOException>(() => run.SettleMatch(_ => throw new IOException()), "ranked save failure");
-        Check(run.Gold == 900 && run.RankLabel == beforeRankedCommit, "failed ranked commit restores gold and ladder");
-        Check(run.SettleMatch() == 10 && run.Gold == 910 && run.RankLabel != beforeRankedCommit, "retry settles the ranked result once");
+        Check(run.Gold == 900 && run.Dust == 60 && run.RankLabel == beforeRankedCommit,
+            "failed ranked commit restores both currencies and ladder");
+        var paid = run.SettleMatchWithReward();
+        Check(paid.Gold == 150 && paid.Dust == 100 && run.Gold == 1050 && run.Dust == 160 && run.RankLabel != beforeRankedCommit,
+            "retry settles both currencies and the ranked result once");
         for (int i = 0; i < 80 && run.RankLabel != "Legend"; i++)
         {
             Finish(run.StartMatch(Hero, deck, "fixture-opponent", 201 + i), won: true);
@@ -183,6 +188,51 @@ internal static class CampaignProgressProof
     {
         using var stream = Xml(save.ToString(SaveOptions.DisableFormatting));
         return CampaignRun.Read(rules, stream, catalog, era => era == previous?.EraId ? previous : null);
+    }
+
+    private static void CheckMatchCurrency(CampaignRules rules, CampaignEraCatalog catalog, IReadOnlyDictionary<string, int> deck)
+    {
+        var run = new CampaignRun(rules, 569, catalog);
+        foreach (var (turn, gold, dust) in new[] { (1, 42, 28), (7, 78, 52), (8, 78, 52), (20, 150, 100),
+            (21, 159, 106), (40, 240, 160), (41, 246, 164), (59, 300, 200), (72, 300, 200) })
+        {
+            var game = run.StartMatch(Hero, deck, "fixture-opponent", 190);
+            game.Turn = turn;
+            if (turn == 7) game.Player2.Hero.Fatigue = 5;
+            Finish(game, won: true);
+            var reward = run.SettleMatchWithReward();
+            Check(reward.Gold == gold && reward.Dust == dust && reward.Cards.Count == 0, "currency curve at turn " + turn);
+        }
+
+        foreach (var outcome in new[] { PlayState.LOST, PlayState.TIED, PlayState.CONCEDED })
+        {
+            var game = run.StartMatch(Hero, deck, "fixture-opponent", 191);
+            if (game.CurrentPlayer != game.Player1)
+                Check(game.Process(EndTurnTask.Any(game.Player2)), "opponent passes in the currency fixture");
+            for (int i = 0; i < 2; i++)
+            {
+                game.Player1.BaseMana = 2;
+                Check(game.Process(HeroPowerTask.Any(game.Player1)), "an active turn counts toward the reward");
+                if (i == 0)
+                    Check(game.Process(EndTurnTask.Any(game.Player1)) && game.Process(EndTurnTask.Any(game.Player2)),
+                        "advance to another active turn");
+            }
+            game.Turn = 21;
+            if (outcome == PlayState.CONCEDED) Finish(game, won: false);
+            else
+            {
+                game.Player1.PlayState = outcome == PlayState.LOST ? PlayState.LOSING : PlayState.TIED;
+                game.NextStep = Step.FINAL_WRAPUP;
+                Check(game.State == State.COMPLETE && game.Player1.PlayState == outcome, "played match is terminal");
+            }
+            var reward = run.SettleMatchWithReward();
+            Check(outcome == PlayState.CONCEDED ? reward.Gold == 0 && reward.Dust == 0 : reward.Gold == 80 && reward.Dust == 53,
+                "completed loss or draw pays half and surrender pays zero");
+        }
+        var interrupted = run.StartMatch(Hero, deck, "fixture-opponent", 192);
+        int beforeGold = run.Gold, beforeDust = run.Dust;
+        run.CancelMatch(interrupted);
+        Check(run.Gold == beforeGold && run.Dust == beforeDust, "interruption pays no currencies");
     }
 
     private static void Finish(Game game, bool won) => Check(game.Process(ConcedeTask.Any(won ? game.Player2 : game.Player1)) &&

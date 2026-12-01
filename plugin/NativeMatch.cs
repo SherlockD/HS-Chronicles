@@ -696,6 +696,8 @@ public sealed class NativeMatch
 #if ENGINE_SOURCE
     internal SabberStoneCore.Campaigns.CampaignCardCatalog CampaignCards { get; set; }
     internal SabberStoneCore.Campaigns.CampaignEncounter CampaignEncounter { get; set; }
+    internal Func<SabberStoneCore.Campaigns.CampaignLadderDeck> CampaignLadderOpponent { get; set; }
+    internal int CampaignLadderStars { get; set; }
 #endif
     private int opponentPetVariant, opponentPetEntityId, opponentPetFamilyId, cosmeticPetFamilyId;
     // Pet treats (retail "Level B", docs/design/pet-xp.md): the pinned client asks for them while NetCacheFeatures allows it
@@ -928,6 +930,20 @@ public sealed class NativeMatch
         PresentStartup();
     }
 
+    private List<int> OpeningKeeps()
+    {
+#if ENGINE_SOURCE
+        if (CampaignLadderOpponent?.Invoke() is var ranked && ranked != null)
+            return SabberStoneCore.Campaigns.CampaignPilot.Mulligan(ranked.Plan, Game.Player2, CampaignLadderStars);
+#endif
+        var npc = NpcCatalog.ForDeck(opponentDeck?.Id);
+        // A world profile whose plan does not resolve keeps an empty mulligan.
+        return npc == null || DeckPlans.ForId(npc.PlanId) == null ? new List<int>() : new List<int>(BotDriver.Mulligan(
+            new MulliganView(Game.Player2.Choice.Choices.Select(id => new MulliganCard(id,
+                Game.IdEntityDic[id].Card.Id, Game.IdEntityDic[id].Card.Cost)), Game.FirstPlayer == Game.Player1,
+                opponentDeck.CardIds, Game.Player1.Hero.Card.Class), BotMulliganPolicy(npc)));
+    }
+
     private void PresentStartup()
     {
         IdentifyStartingCoin();
@@ -950,12 +966,7 @@ public sealed class NativeMatch
 #if ENGINE_SOURCE
         var botDecision = Game.GetPendingDecisions().Single(d => d.ControllerId == Game.Player2.Id);
 #endif
-        var npc = NpcCatalog.ForDeck(opponentDeck?.Id);
-        // A world profile whose plan does not resolve keeps an empty mulligan (and the legacy search).
-        var botKeeps = npc == null || DeckPlans.ForId(npc.PlanId) == null ? new List<int>() : new List<int>(BotDriver.Mulligan(
-            new MulliganView(Game.Player2.Choice.Choices.Select(id => new MulliganCard(id,
-                Game.IdEntityDic[id].Card.Id, Game.IdEntityDic[id].Card.Cost)), Game.FirstPlayer == Game.Player1,
-                opponentDeck.CardIds, Game.Player1.Hero.Card.Class), BotMulliganPolicy(npc)));
+        var botKeeps = OpeningKeeps();
         send(17, ToNativeChoice(botChoices));
 #if ENGINE_SOURCE
         AnswerDecision(botDecision.Id, botDecision.ControllerId, botKeeps);
@@ -2226,11 +2237,7 @@ public sealed class NativeMatch
                 if (choice.ChoiceType == ChoiceType.MULLIGAN)
                 {
                     mulliganChoice = PowerChoicesBuilder.EntityChoices(Game, choice);
-                    var npc = NpcCatalog.ForDeck(opponentDeck?.Id);
-                    var keeps = npc == null || DeckPlans.ForId(npc.PlanId) == null ? new List<int>() : new List<int>(BotDriver.Mulligan(
-                        new MulliganView(choice.Choices.Select(id => new MulliganCard(id,
-                            Game.IdEntityDic[id].Card.Id, Game.IdEntityDic[id].Card.Cost)), Game.FirstPlayer == Game.Player1,
-                            opponentDeck.CardIds, Game.Player1.Hero.Card.Class), BotMulliganPolicy(npc)));
+                    var keeps = OpeningKeeps();
                     send(17, ToNativeChoice(mulliganChoice));
                     task = ChooseTask.Mulligan(Game.Player2, keeps);
                 }
@@ -2665,6 +2672,9 @@ public sealed class NativeMatch
         if (forced != null) return forced;
         var campaignPower = CampaignEncounter?.ChoosePriorityPower(tasks);
         if (campaignPower != null) return campaignPower;
+        var ranked = CampaignLadderOpponent?.Invoke();
+        if (ranked != null)
+            return SabberStoneCore.Campaigns.CampaignPilot.Choose(ranked.Plan, Game.Player2, tasks, CampaignLadderStars);
 #endif
 #if STANDARD_PROOF
         if (IsProofMatch) return proofBot.Choose(tasks);

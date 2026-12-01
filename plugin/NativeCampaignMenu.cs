@@ -165,7 +165,7 @@ internal sealed class NativeCampaignMenu : IDisposable
     internal void StartSelectedMatch(NativeCampaignProfile.SavedDeck deck)
     {
         int seed = NewSeed();
-        ClientBridge.StartCampaignMatch(profile, Rules.OpponentIds[seed % Rules.OpponentIds.Count], seed, ReturnFromMatch, deck);
+        ClientBridge.StartCampaignMatch(profile, seed, ReturnFromMatch, deck);
         Playing = true;
     }
 
