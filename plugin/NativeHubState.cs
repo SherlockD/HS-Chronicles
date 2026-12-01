@@ -1,9 +1,16 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using HarmonyLib;
 
 internal static class NativeHubState
 {
+    private static readonly FieldInfo BarLoggedIn = AccessTools.Field(typeof(BnetBar), "m_isLoggedIn")
+        ?? throw new MissingFieldException(nameof(BnetBar), "m_isLoggedIn");
+
+    // This flag lets the bar run its native layout without starting a Battle.net login.
+    internal static void SetBarLayoutReady(BnetBar bar, bool ready) => BarLoggedIn.SetValue(bar, ready);
+
     internal static NetCache.NetCacheFeatures CreateFeatures() => new NetCache.NetCacheFeatures
     {
         // The client enumerates these lists even when the offline campaign adds no native denials.

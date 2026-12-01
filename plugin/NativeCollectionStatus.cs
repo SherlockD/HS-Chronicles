@@ -8,7 +8,6 @@ using UnityEngine;
 internal static class NativeCollectionStatus
 {
     private static ManualLogSource log;
-    private static FieldInfo loggedIn;
     // Currency the native bottom bar is up for: DUST in the Collection, GOLD on the HUB (and its Shop), NONE = hidden.
     private static CurrencyType barCurrency = CurrencyType.NONE;
     // The bar is also up in a match, with no currency frame, so retail's in-match gear / menu button exists (owner 2026-10-28).
@@ -31,9 +30,6 @@ internal static class NativeCollectionStatus
         // CollectionManager.MarkAllInstancesAsSeen (card hover on a NEW card) acknowledges through this transport call.
         harmony.Patch(Required(typeof(Network), "AckCardSeenBefore"),
             prefix: new HarmonyMethod(typeof(NativeCollectionStatus), nameof(AckSeen)) { priority = Priority.First });
-        // The bottom bar only activates on Battle.net login, so offline its Collection dust frame never shows. An inactive
-        // bar never runs Start, so its own scene-loaded callback is not registered either: Update polls the scene instead.
-        loggedIn = AccessTools.Field(typeof(BnetBar), "m_isLoggedIn") ?? throw new MissingFieldException("BnetBar", "m_isLoggedIn");
     }
 
     private static MethodInfo Required(Type type, string name) =>
@@ -132,7 +128,7 @@ internal static class NativeCollectionStatus
         try
         {
             // UpdateLayout positions the menu button and currency frames only for a logged-in bar.
-            if (show != wasShown) loggedIn.SetValue(bar, show);
+            if (show != wasShown) NativeHubState.SetBarLayoutReady(bar, show);
             NativeShop.RefreshDust();
             NativeShop.RefreshGold(true);
             if (show != wasShown) bar.ToggleActive(show);

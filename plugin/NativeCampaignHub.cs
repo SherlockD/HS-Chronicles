@@ -18,6 +18,7 @@ internal static class NativeCampaignHub
     private static string matchResult;
     private static bool hubRequested, hubReady;
     private static int visibleGold = -1;
+    private static int goldBindAttempts;
 
     internal static bool Active => log != null;
     internal static NativeCampaignProfile Profile => menu?.Profile;
@@ -40,7 +41,7 @@ internal static class NativeCampaignHub
         NativeCampaignScreens.Initialize(harmony, logger);
         NativeCampaignShop.Initialize(harmony, logger);
         Patch(harmony, typeof(Hub), "Start", nameof(StartHub));
-        Patch(harmony, typeof(BnetBar), "UpdateLayout", nameof(KeepSettingsVisible), postfix: true);
+        Patch(harmony, typeof(ConnectionIndicator), "SetIndicator", nameof(HideConnectionIndicator), args: new[] { typeof(bool) });
         Patch(harmony, typeof(Box), "UpdateUIEvents", nameof(ConfigureButtons), postfix: true);
         Patch(harmony, typeof(Box), "OnButtonPressed", nameof(AllowBoxInput), args: new[] { typeof(UIEvent) });
         Patch(harmony, typeof(Box), "OnOpenPacksButtonPressed", nameof(OnOpenPacks), args: new[] { typeof(UIEvent) });
@@ -72,19 +73,7 @@ internal static class NativeCampaignHub
         if (scene.GetMode() == SceneMgr.Mode.HUB && hubReady)
         {
             ConfirmOpened();
-            var bar = BnetBar.Get();
-            if (bar != null && !bar.gameObject.activeSelf)
-            {
-                bar.gameObject.SetActive(true);
-                bar.UpdateLayout();
-            }
-            if (bar != null && visibleGold != Profile.Gold)
-            {
-                NativeShop.PublishCampaignCurrency(Profile.Gold, Profile.Dust);
-                bar.SetVisibleCurrencies(new List<CurrencyType> { CurrencyType.GOLD });
-                bar.RefreshCurrency();
-                visibleGold = Profile.Gold;
-            }
+            UpdateBar();
             if (matchResult != null && menu.AtHub && !NativeProfileSelector.BlocksHome &&
                 UniversalInputManager.Get()?.IsDialogActive() == false)
             {
@@ -103,6 +92,41 @@ internal static class NativeCampaignHub
                 Processor.QueueJob("Offline.HideSplashForCampaignHub", splash.Hide(job), Array.Empty<IJobDependency>());
             else Processor.QueueJob(job);
         }
+    }
+
+    private static void UpdateBar()
+    {
+        var bar = BnetBar.Get();
+        if (bar == null) return;
+        if (!bar.gameObject.activeSelf)
+        {
+            NativeHubState.SetBarLayoutReady(bar, true);
+            bar.ToggleActive(true);
+            visibleGold = -1;
+            return;
+        }
+
+        int gold = Profile.Gold;
+        if (visibleGold != gold)
+        {
+            if (visibleGold < 0) NativeHubState.SetBarLayoutReady(bar, true);
+            bar.SetVisibleCurrencies(new List<CurrencyType> { CurrencyType.GOLD });
+            visibleGold = gold;
+            goldBindAttempts = 300;
+        }
+        else
+        {
+            if (goldBindAttempts == 0) return;
+            if (bar.TryGetRelevantCurrencyFrame(CurrencyType.GOLD, out var frame) && frame.gameObject.activeInHierarchy)
+            {
+                goldBindAttempts = 0;
+                return;
+            }
+            // The currency frame and its balance can become available after the bar has appeared.
+            goldBindAttempts--;
+        }
+        NativeShop.PublishCampaignCurrency(gold, Profile.Dust);
+        bar.RefreshCurrency();
     }
 
     private static void PrepareHub()
@@ -187,13 +211,7 @@ internal static class NativeCampaignHub
         NativeHomeUI.RefreshDrawer(__instance, menu.UnopenedPacks, message => log.LogInfo(message), allowFeats: false);
     }
 
-    private static void KeepSettingsVisible(BnetBar __instance)
-    {
-        if (!StoreReady) return;
-        __instance.m_menuButton?.gameObject.SetActive(true);
-        __instance.m_menuButtonMesh?.SetActive(true);
-        if (__instance.TryGetRelevantCurrencyFrame(CurrencyType.GOLD, out var gold)) gold.Show(true);
-    }
+    private static void HideConnectionIndicator(ref bool __0) => __0 = false;
 
     private static void KeepStoreVisible(ref bool __0) { if (StoreReady) __0 = true; }
     private static void KeepStoreShown(ref StoreButton.State __0)
