@@ -3,25 +3,295 @@
   <Era id="classic-2014" title="Классика 2014" month="2014-06" />
   <Era id="curse-of-naxxramas" title="Проклятие Наксрамаса" month="2014-07">
     <Adventure id="curse-of-naxxramas" title="Проклятие Наксрамаса" titleEn="Curse of Naxxramas">
-      <Encounter scenario="273" version="1" board="5" hero="NAX1_01" power="NAX1_04">
-        <Requires id="NAX1_03" />
-        <Card id="CS2_189" count="2" />
-        <Card id="EX1_010" count="2" />
-        <Card id="FP1_002" count="2" />
-        <Card id="FP1_007" count="2" />
-        <Card id="EX1_096" count="2" />
-        <Card id="CS2_125" count="2" />
-        <Card id="NEW1_023" count="2" />
-        <Card id="CS2_122" count="2" />
-        <Card id="FP1_005" count="2" />
-        <Card id="FP1_009" count="2" />
-        <Card id="CS2_147" count="2" />
-        <Card id="EX1_048" count="2" />
-        <Card id="FP1_012" count="2" />
-        <Card id="EX1_097" count="2" />
-        <Card id="CS2_155" count="2" />
-        <Reward id="FP1_002" count="2" />
-      </Encounter>
+      <Wing title="Паучий квартал">
+        <Encounter scenario="273" version="2" board="5" hero="NAX1_01" power="NAX1_04">
+          <Requires id="NAX1_03" />
+          <Card id="FP1_006" count="2" />
+          <Card id="NAX1_05" count="3" />
+          <Card id="CS2_024" count="2" />
+          <Card id="FP1_026" count="2" />
+          <Card id="EX1_302" count="2" />
+          <Card id="CS2_057" count="2" />
+          <Card id="EX1_303" count="1" />
+          <Card id="EX1_059" count="2" />
+          <Card id="FP1_002" count="2" />
+          <Card id="FP1_017" count="2" />
+          <Card id="FP1_007" count="2" />
+          <Card id="FP1_009" count="2" />
+          <Card id="FP1_005" count="2" />
+          <Card id="FP1_027" count="2" />
+          <Card id="EX1_097" count="2" />
+          <Reward id="FP1_002" count="2" />
+        </Encounter>
+        <Encounter scenario="274" version="2" board="5" hero="NAX2_01" power="NAX2_03" powerFirst="true">
+          <BossMinion id="EX1_010" />
+          <Card id="FP1_006" count="2" />
+          <Card id="NAX2_05" count="5" />
+          <Card id="NAXM_001" count="2" />
+          <Card id="FP1_023" count="2" />
+          <Card id="CS2_062" count="2" />
+          <Card id="EX1_607" count="2" />
+          <Card id="EX1_392" count="2" />
+          <Card id="CS2_104" count="2" />
+          <Card id="CS2_188" count="2" />
+          <Card id="FP1_028" count="2" />
+          <Card id="FP1_007" count="2" />
+          <Card id="EX1_007" count="2" />
+          <Card id="FP1_029" count="2" />
+          <Card id="EX1_595" count="1" />
+          <Reward id="FP1_017" count="2" retroactive="true" />
+        </Encounter>
+        <Encounter scenario="278" version="2" board="5" hero="NAX3_01" power="NAX3_02">
+          <PlayerMinion id="CS2_168" />
+          <BossMinion id="FP1_002" />
+          <Card id="NAX3_03" count="2" />
+          <Card id="FP1_011" count="2" />
+          <Card id="FP1_026" count="2" />
+          <Card id="FP1_025" count="2" />
+          <Card id="EX1_066" count="2" />
+          <Card id="EX1_162" count="2" />
+          <Card id="FP1_002" count="6" />
+          <Card id="FP1_007" count="2" />
+          <Card id="EX1_170" count="2" />
+          <Card id="FP1_005" count="2" />
+          <Card id="FP1_027" count="2" />
+          <Card id="FP1_012" count="2" />
+          <Card id="EX1_586" count="2" />
+          <Reward id="FP1_007" count="2" retroactive="true" />
+        </Encounter>
+        <Reward id="FP1_010" count="1" retroactive="true" />
+      </Wing>
+      <Wing title="Чумной квартал">
+        <Encounter scenario="275" version="2" board="5" hero="NAX4_01" power="NAX4_04">
+          <BossMinion id="FP1_007" />
+          <Card id="NAXM_002" count="2" />
+          <Card id="NAXM_001" count="2" />
+          <Card id="NAX4_05" count="2" />
+          <Card id="EX1_287" count="2" />
+          <Card id="FP1_018" count="2" />
+          <Card id="EX1_295" count="1" />
+          <Card id="EX1_302" count="2" />
+          <Card id="FP1_028" count="2" />
+          <Card id="EX1_012" count="1" />
+          <Card id="EX1_059" count="1" />
+          <Card id="FP1_004" count="2" />
+          <Card id="FP1_024" count="2" />
+          <Card id="EX1_007" count="2" />
+          <Card id="tt_004" count="2" />
+          <Card id="EX1_595" count="2" />
+          <Card id="EX1_097" count="2" />
+          <Card id="EX1_002" count="1" />
+          <Reward id="FP1_027" count="2" retroactive="true" />
+        </Encounter>
+        <Encounter scenario="276" version="2" board="5" hero="NAX5_01" power="NAX5_02" powerFirst="true">
+          <PlayerMinion id="CS2_121" />
+          <BossMinion id="FP1_004" />
+          <Card id="FP1_006" count="2" />
+          <Card id="NAX5_03" count="2" />
+          <Card id="CS2_059" count="2" />
+          <Card id="EX1_319" count="2" />
+          <Card id="EX1_308" count="2" />
+          <Card id="CS2_065" count="2" />
+          <Card id="EX1_596" count="2" />
+          <Card id="EX1_301" count="2" />
+          <Card id="FP1_022" count="4" />
+          <Card id="EX1_320" count="2" />
+          <Card id="EX1_310" count="2" />
+          <Card id="CS2_064" count="2" />
+          <Card id="EX1_066" count="2" />
+          <Card id="EX1_564" count="2" />
+          <Reward id="FP1_024" count="2" retroactive="true" />
+        </Encounter>
+        <Encounter scenario="277" version="2" board="5" hero="NAX6_01" power="NAX6_02" health="40">
+          <PlayerMinion id="FP1_007" />
+          <BossMinion id="EX1_565" />
+          <Card id="FP1_006" count="2" />
+          <Card id="NAX6_04" count="4" />
+          <Card id="NAX6_03" count="4" />
+          <Card id="FP1_019" count="2" />
+          <Card id="EX1_029" count="2" />
+          <Card id="EX1_066" count="2" />
+          <Card id="FP1_024" count="2" />
+          <Card id="FP1_029" count="2" />
+          <Card id="tt_004" count="2" />
+          <Card id="FP1_005" count="2" />
+          <Card id="EX1_564" count="2" />
+          <Card id="CS1_069" count="2" />
+          <Card id="FP1_008" count="2" />
+          <Reward id="FP1_012" count="2" retroactive="true" />
+        </Encounter>
+        <Reward id="FP1_030" count="1" retroactive="true" />
+      </Wing>
+      <Wing title="Военный квартал">
+        <Encounter scenario="279" version="2" board="5" hero="NAX7_01" power="NAX7_03" health="36">
+          <PlayerMinion id="CS2_121" />
+          <BossMinion id="CS2_168" />
+          <Card id="FP1_006" count="2" />
+          <Card id="NAX7_04" count="4" />
+          <Card id="NAXM_001" count="2" />
+          <Card id="EX1_384" count="1" />
+          <Card id="CS2_114" count="2" />
+          <Card id="EX1_407" count="2" />
+          <Card id="CS2_188" count="2" />
+          <Card id="NEW1_037" count="2" />
+          <Card id="EX1_007" count="2" />
+          <Card id="FP1_029" count="2" />
+          <Card id="FP1_009" count="2" />
+          <Card id="FP1_016" count="2" />
+          <Card id="FP1_008" count="2" />
+          <Card id="CS2_221" count="2" />
+          <Card id="EX1_002" count="1" />
+          <Reward id="FP1_029" count="2" retroactive="true" />
+        </Encounter>
+        <Encounter scenario="280" version="2" board="5" hero="NAX8_01" power="NAX8_02" powerFirst="true">
+          <BossMinion id="FP1_001" />
+          <Card id="NAX8_03" count="4" />
+          <Card id="NAX8_04" count="4" />
+          <Card id="NAX8_05" count="4" />
+          <Card id="CS2_063" count="2" />
+          <Card id="EX1_302" count="2" />
+          <Card id="CS2_061" count="2" />
+          <Card id="CS2_057" count="2" />
+          <Card id="EX1_058" count="2" />
+          <Card id="FP1_024" count="2" />
+          <Card id="EX1_097" count="2" />
+          <Card id="FP1_008" count="2" />
+          <Card id="CS2_155" count="1" />
+          <Card id="CS2_161" count="1" />
+          <Reward id="FP1_008" count="2" retroactive="true" />
+        </Encounter>
+        <Encounter scenario="281" version="2" board="5" hero="NAX9_01" power="NAX9_06" title="Четыре всадника" health="24" armor="3">
+          <PlayerMinion id="CS2_121" />
+          <BossMinion id="EX1_008" />
+          <BossMinion id="EX1_020" />
+          <BossMinion id="CS2_151" />
+          <Card id="NAX9_05" count="2" />
+          <Card id="NAX9_07" count="2" />
+          <Card id="CS2_024" count="2" />
+          <Card id="FP1_020" count="2" />
+          <Card id="EX1_136" count="2" />
+          <Card id="EX1_379" count="2" />
+          <Card id="CS2_093" count="2" />
+          <Card id="EX1_332" count="1" />
+          <Card id="EX1_622" count="2" />
+          <Card id="CS2_234" count="2" />
+          <Card id="EX1_626" count="1" />
+          <Card id="CS2_063" count="2" />
+          <Card id="EX1_302" count="2" />
+          <Card id="EX1_308" count="2" />
+          <Card id="CS2_061" count="2" />
+          <Card id="CS2_057" count="2" />
+          <Reward id="FP1_009" count="2" retroactive="true" />
+        </Encounter>
+        <Reward id="FP1_031" count="1" retroactive="true" />
+      </Wing>
+      <Wing title="Квартал Мерзости">
+        <Encounter scenario="282" version="2" board="5" hero="NAX10_01" power="NAX10_03" weapon="NAX10_02" deckSize="0" skipBossDraw="true">
+          <PlayerMinion id="CS2_121" />
+          <Reward id="FP1_028" count="2" retroactive="true" />
+        </Encounter>
+        <Encounter scenario="283" version="2" board="5" hero="NAX11_01" power="NAX11_02">
+          <PlayerMinion id="FP1_007" />
+          <BossMinion id="EX1_010" />
+          <Card id="NAX11_04" count="4" />
+          <Card id="CS2_073" count="2" />
+          <Card id="CS2_105" count="2" />
+          <Card id="EX1_391" count="2" />
+          <Card id="EX1_029" count="2" />
+          <Card id="EX1_066" count="2" />
+          <Card id="FP1_003" count="4" />
+          <Card id="EX1_096" count="2" />
+          <Card id="FP1_007" count="2" />
+          <Card id="FP1_029" count="2" />
+          <Card id="EX1_595" count="2" />
+          <Card id="EX1_097" count="2" />
+          <Card id="FP1_012" count="2" />
+          <Reward id="FP1_004" count="2" retroactive="true" />
+        </Encounter>
+        <Encounter scenario="284" version="2" board="5" hero="NAX12_01" power="NAX12_02">
+          <BossMinion id="FP1_002" />
+          <BossMinion id="FP1_001" />
+          <Card id="NAX12_03" count="4" />
+          <Card id="NAX12_04" count="2" />
+          <Card id="NAXM_002" count="2" />
+          <Card id="NAXM_001" count="2" />
+          <Card id="EX1_578" count="2" />
+          <Card id="EX1_570" count="2" />
+          <Card id="FP1_001" count="6" />
+          <Card id="FP1_002" count="2" />
+          <Card id="FP1_024" count="2" />
+          <Card id="EX1_097" count="2" />
+          <Card id="FP1_012" count="2" />
+          <Card id="CS2_221" count="2" />
+          <Reward id="FP1_001" count="2" retroactive="true" />
+        </Encounter>
+        <Encounter scenario="285" version="2" board="5" hero="NAX13_01" power="NAX13_02" powerFirst="true" armor="3">
+          <PlayerMinion id="CS2_120" />
+          <BossMinion id="CS2_147" />
+          <Card id="NAX13_03" count="2" />
+          <Card id="FP1_023" count="2" />
+          <Card id="EX1_251" count="2" />
+          <Card id="EX1_238" count="2" />
+          <Card id="EX1_259" count="2" />
+          <Card id="EX1_258" count="2" />
+          <Card id="FP1_001" count="2" />
+          <Card id="EX1_066" count="2" />
+          <Card id="FP1_002" count="2" />
+          <Card id="FP1_007" count="2" />
+          <Card id="FP1_005" count="2" />
+          <Card id="FP1_027" count="2" />
+          <Card id="FP1_012" count="4" />
+          <Card id="FP1_008" count="2" />
+          <Reward id="FP1_016" count="2" retroactive="true" />
+        </Encounter>
+        <Reward id="FP1_015" count="1" retroactive="true" />
+        <Reward id="FP1_014" count="1" retroactive="true" />
+      </Wing>
+      <Wing title="Логово ледяного змея">
+        <Encounter scenario="287" version="2" board="5" hero="NAX14_01" power="NAX14_02" health="22" powerFirst="true">
+          <PlayerMinion id="FP1_002" />
+          <PlayerMinion id="FP1_007" />
+          <Card id="NAXM_002" count="2" />
+          <Card id="NAXM_001" count="2" />
+          <Card id="NAX14_04" count="2" />
+          <Card id="CS2_031" count="2" />
+          <Card id="CS2_024" count="2" />
+          <Card id="NEW1_012" count="2" />
+          <Card id="EX1_275" count="2" />
+          <Card id="CS2_028" count="2" />
+          <Card id="EX1_096" count="2" />
+          <Card id="FP1_024" count="2" />
+          <Card id="FP1_029" count="2" />
+          <Card id="FP1_005" count="2" />
+          <Card id="FP1_016" count="2" />
+          <Card id="FP1_012" count="2" />
+          <Card id="EX1_283" count="2" />
+          <Reward id="FP1_003" count="2" retroactive="true" />
+        </Encounter>
+        <Encounter scenario="286" version="2" board="5" hero="NAX15_01" power="NAX15_02" armor="4" powerFirst="true">
+          <PlayerMinion id="FP1_002" />
+          <BossMinion id="NAX15_03n" />
+          <Card id="NAXM_002" count="2" />
+          <Card id="CS2_024" count="2" />
+          <Card id="CS2_028" count="1" />
+          <Card id="FP1_023" count="2" />
+          <Card id="EX1_334" count="1" />
+          <Card id="CS2_037" count="2" />
+          <Card id="CS2_057" count="2" />
+          <Card id="EX1_312" count="2" />
+          <Card id="FP1_001" count="2" />
+          <Card id="EX1_007" count="2" />
+          <Card id="FP1_005" count="2" />
+          <Card id="FP1_027" count="1" />
+          <Card id="EX1_097" count="2" />
+          <Card id="FP1_012" count="2" />
+          <Card id="FP1_008" count="2" />
+          <Card id="EX1_283" count="2" />
+          <Card id="EX1_275" count="1" />
+          <Reward id="FP1_005" count="2" retroactive="true" />
+        </Encounter>
+        <Reward id="FP1_013" count="1" retroactive="true" />
+      </Wing>
     </Adventure>
   </Era>
   <Era id="goblins-vs-gnomes" title="Goblins vs Gnomes" month="2014-12" />

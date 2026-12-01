@@ -695,6 +695,7 @@ public sealed class NativeMatch
     internal string OpponentPetCard { get; set; }
 #if ENGINE_SOURCE
     internal SabberStoneCore.Campaigns.CampaignCardCatalog CampaignCards { get; set; }
+    internal SabberStoneCore.Campaigns.CampaignEncounter CampaignEncounter { get; set; }
 #endif
     private int opponentPetVariant, opponentPetEntityId, opponentPetFamilyId, cosmeticPetFamilyId;
     // Pet treats (retail "Level B", docs/design/pet-xp.md): the pinned client asks for them while NetCacheFeatures allows it
@@ -2662,6 +2663,8 @@ public sealed class NativeMatch
         tasks = tasks.Where(NativeActionEnabled).ToList();
         var forced = BotDriver.Forced(Game, tasks, out _);
         if (forced != null) return forced;
+        var campaignPower = CampaignEncounter?.ChoosePriorityPower(tasks);
+        if (campaignPower != null) return campaignPower;
 #endif
 #if STANDARD_PROOF
         if (IsProofMatch) return proofBot.Choose(tasks);
@@ -2711,7 +2714,11 @@ public sealed class NativeMatch
                ?? tasks.Where(t => t.PlayerTaskType == PlayerTaskType.PLAY_CARD)
                    .OrderByDescending(t => t.Source.Card.Cost).FirstOrDefault()
                ?? tasks.FirstOrDefault(t => t.PlayerTaskType == PlayerTaskType.HERO_POWER && t.Target?.Id == enemyHero)
-               ?? tasks.FirstOrDefault(t => t.PlayerTaskType == PlayerTaskType.HERO_POWER)
+               ?? tasks.FirstOrDefault(t =>
+#if ENGINE_SOURCE
+                   CampaignEncounter?.PowerFirst != true &&
+#endif
+                   t.PlayerTaskType == PlayerTaskType.HERO_POWER)
 #if ENGINE_SOURCE
                ?? tasks.OfType<ActivateOldGodTask>().FirstOrDefault()
 #endif
@@ -7654,6 +7661,7 @@ public sealed class NativeMatch
             || SabberStoneCore.Actions.HealingRules.IsInternalTag(tag) || SabberStoneCore.Actions.ShatterRules.IsInternalTag(tag) || SabberStoneCore.Actions.HandProgressRules.IsInternalTag(tag)
             || SabberStoneCore.Actions.CthunRules.IsInternalTag(tag) || SabberStoneCore.Actions.OldGodRules.IsInternalTag(tag)
             || SabberStoneCore.Actions.AutonomousTurnRules.IsInternalTag(tag)
+            || SabberStoneCore.Actions.DrawReplacementRules.IsInternalTag(tag)
             || SabberStoneCore.Actions.DiscoverRealRules.IsInternalTag(tag);
 #else
         return false;

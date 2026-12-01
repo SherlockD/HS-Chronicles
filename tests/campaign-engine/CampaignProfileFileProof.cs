@@ -42,12 +42,45 @@ internal static class CampaignProfileFileProof
             using (var profile = NativeCampaignProfile.Open(folder, ResolveRules, id)) profile.AdvanceTo(naxx);
             var after = XDocument.Load(path).Root;
             Check(XNode.DeepEquals(before.Element("Deck"), after.Element("Deck")), "the same slot keeps its saved hero and deck");
+            // Recorded from 888ab2b with the resolver above, resolving Classic before Naxxramas.
+            Check((string)after.Element("CampaignRun").Attribute("catalog") ==
+                "feffc44aff5565720aa579291e594a243eb462245f72cf456af9f3d77c604f2d",
+                "encounter definitions preserve the prior profile's catalog fingerprint");
             string[] boughtCards = before.Element("CampaignRun").Element("Packs").Descendants("Card")
                 .Select(card => (string)card.Attribute("id")).ToArray();
-            using var advanced = NativeCampaignProfile.Open(folder, ResolveRules, id);
-            Check(advanced.Rules == naxx && advanced.HeroId == "HERO_01" && advanced.RankLabel == "Bronze 10",
-                "the same slot reopens with Naxxramas rules and a fresh rank");
-            Check(advanced.OpenPack().SequenceEqual(boughtCards), "purchased Classic pack opens from the Naxxramas profile");
+            using (var advanced = NativeCampaignProfile.Open(folder, ResolveRules, id))
+            {
+                Check(advanced.Rules == naxx && advanced.HeroId == "HERO_01" && advanced.RankLabel == "Bronze 10",
+                    "the same slot reopens with Naxxramas rules and a fresh rank");
+                Check(advanced.OpenPack().SequenceEqual(boughtCards), "purchased Classic pack opens from the Naxxramas profile");
+            }
+
+            var legacy = XDocument.Load(path);
+            var savedRun = legacy.Root.Element("CampaignRun");
+            savedRun.SetAttributeValue("schemaVersion", "2");
+            foreach (var encounter in naxx.Encounters.Take(3))
+                savedRun.Element("AdventureWins").Add(new XElement("Encounter", new XAttribute("era", naxx.EraId),
+                    new XAttribute("adventure", encounter.AdventureId), new XAttribute("scenario", encounter.ScenarioId)));
+            savedRun.Element("Collection").Add(
+                new XElement("Card", new XAttribute("id", "FP1_002"), new XAttribute("count", 2)),
+                new XElement("Card", new XAttribute("id", "FP1_017"), new XAttribute("count", 1)));
+            legacy.Save(path);
+
+            using (var migrated = NativeCampaignProfile.Open(folder, ResolveRules, id))
+            {
+                Check(migrated.Collection["FP1_002"] == 2 && migrated.Collection["FP1_017"] == 3 &&
+                    migrated.Collection["FP1_007"] == 2 && migrated.Collection["FP1_010"] == 1,
+                    "opening an older profile grants only newly added rewards alongside an existing copy");
+                Check(migrated.IsAdventureUnlocked(naxx.Encounters[3]) && !migrated.IsAdventureUnlocked(naxx.Encounters[4]) &&
+                    !migrated.Collection.ContainsKey("FP1_027"), "migration preserves progress and grants only earned rewards");
+            }
+
+            Check((string)XDocument.Load(path).Root.Element("CampaignRun").Attribute("schemaVersion") == "3",
+                "migration is saved when opening the profile");
+            using var reopened = NativeCampaignProfile.Open(folder, ResolveRules, id);
+            Check(reopened.Collection["FP1_002"] == 2 && reopened.Collection["FP1_017"] == 3 &&
+                reopened.Collection["FP1_007"] == 2 && reopened.Collection["FP1_010"] == 1,
+                "migration occurs once even without starting a match");
         }
         finally
         {

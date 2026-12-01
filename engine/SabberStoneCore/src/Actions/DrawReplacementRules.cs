@@ -10,7 +10,12 @@ namespace SabberStoneCore.Actions
     public static class DrawReplacementRules
     {
         private const int BacklogKey = 126701;
+        private const GameTag SuppressedNaturalDraw = (GameTag)31421;
         public const string ReturnPrefab = "9ecdc1d9a5c5e4c4fb08ce2ca3bf7be9";
+
+        public static bool IsInternalTag(GameTag tag) => tag == SuppressedNaturalDraw;
+        internal static void SuppressOpeningAndTurnDraw(Controller controller) => controller[SuppressedNaturalDraw] = 1;
+        internal static bool SkipsOpeningAndTurnDraw(Controller controller) => controller[SuppressedNaturalDraw] != 0;
 
         internal static bool TryReplaceNormalDraw(Controller controller)
         {

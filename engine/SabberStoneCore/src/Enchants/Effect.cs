@@ -47,6 +47,11 @@ namespace SabberStoneCore.Enchants
 		IEffect ChangeValue(int newValue);
 	}
 
+    internal interface ITargetedEffect : IEffect
+    {
+        GameTag TagFor(IEntity target);
+    }
+
 	/// <summary>
 	///	A structure for tag value variation.
 	/// </summary>

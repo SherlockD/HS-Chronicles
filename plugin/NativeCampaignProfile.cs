@@ -25,6 +25,7 @@ internal sealed class NativeCampaignProfile : IDisposable
     internal int Gold => run.Gold;
     internal int Dust => run.Dust;
     internal int UnopenedPacks => run.UnopenedPacks;
+    internal int MigratedAdventureRewardCopies => run.MigratedAdventureRewardCopies;
     internal string RankLabel => run.RankLabel;
     internal bool HasCompleteDeck => Deck.Values.Sum() == Rules.DeckSize;
     internal IReadOnlyDictionary<string, int> Collection => run.Collection;
@@ -147,7 +148,8 @@ internal sealed class NativeCampaignProfile : IDisposable
         }
         next.ValidateDeck(hero, cards);
         Name = ProfileCatalog.ValidateName(root.GetAttribute("name"));
-        Adopt(next, hero, Freeze(cards));
+        if (next.MigratedAdventureRewardCopies > 0) Commit(next, hero, cards);
+        else Adopt(next, hero, Freeze(cards));
         activeMatch = null;
     }
 
@@ -195,6 +197,7 @@ internal sealed class NativeCampaignProfile : IDisposable
     }
 
     internal bool HasWonAdventure(CampaignEncounter encounter) => run.HasWonAdventure(encounter);
+    internal bool IsAdventureUnlocked(CampaignEncounter encounter) => run.IsAdventureUnlocked(encounter);
 
     private T Mutate<T>(Func<CampaignRun, T> operation)
     {

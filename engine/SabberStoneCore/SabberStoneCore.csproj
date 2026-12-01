@@ -58,6 +58,7 @@
     <!-- CardDefs.xml and ClientOverlay.xml stay private inputs of tools/gen_card_facts.py; never embed them. -->
     <EngineFacts Include="..\..\facts\*.json" Exclude="..\..\facts\*.*.json;..\..\facts\classic-2014.json;..\..\facts\curse-of-naxxramas.json" />
     <EngineFacts Condition="'$(CampaignPreview)' == 'true'" Include="..\..\facts\classic-2014.json;..\..\facts\curse-of-naxxramas.json" />
+    <EngineFacts Condition="'$(CampaignPreview)' == 'true'" Include="..\..\facts\curse-of-naxxramas.encounters.json" />
     <EmbeddedResource Include="@(EngineFacts)" LogicalName="SabberStoneCore.Resources.Facts.%(Filename)%(Extension)" />
     <InternalsVisibleTo Include="EngineProof" />
     <InternalsVisibleTo Include="HsSim" />

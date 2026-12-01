@@ -6,6 +6,9 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
+using SabberStoneCore.Enums;
+using SabberStoneCore.Model.Entities;
+using SabberStoneCore.Tasks.PlayerTasks;
 
 namespace SabberStoneCore.Campaigns
 {
@@ -63,12 +66,41 @@ namespace SabberStoneCore.Campaigns
             string englishTitle = (string)row.Attribute("titleEn");
             EnglishTitle = string.IsNullOrWhiteSpace(englishTitle) ? Title : englishTitle;
             var children = row.Elements().ToArray();
-            if (children.Any(child => child.Name != "Encounter"))
+            if (children.Any(child => child.Name != "Encounter" && child.Name != "Wing"))
                 throw new InvalidDataException("Invalid adventure declaration for " + Id);
-            var encounters = children.Select(child => new CampaignEncounter(Id, child)).ToArray();
+            var encounters = children.SelectMany(child => child.Name == "Wing"
+                ? ReadWing(child)
+                : new[] { new CampaignEncounter(Id, Title, child) }).ToArray();
             if (encounters.Select(encounter => encounter.ScenarioId).Distinct().Count() != encounters.Length)
                 throw new InvalidDataException("Duplicate encounter in " + Id);
             Encounters = Array.AsReadOnly(encounters);
+        }
+
+        private IEnumerable<CampaignEncounter> ReadWing(XElement wing)
+        {
+            string title = CampaignEraCatalog.Required(wing, "title");
+            var encounters = wing.Elements("Encounter").ToArray();
+            if (encounters.Length == 0 || wing.Elements().Any(child => child.Name != "Encounter" && child.Name != "Reward"))
+                throw new InvalidDataException("Invalid adventure wing " + title);
+            var rewards = wing.Elements("Reward").Select(row => new CampaignCardReward(row)).ToArray();
+            // The final encounter already requires wins over all earlier bosses in the wing.
+            for (int i = 0; i < encounters.Length; i++)
+                yield return new CampaignEncounter(Id, title, encounters[i], i == encounters.Length - 1 ? rewards : null);
+        }
+    }
+
+    public readonly struct CampaignCardReward
+    {
+        public string CardId { get; }
+        public int Copies { get; }
+        internal bool Retroactive { get; }
+
+        internal CampaignCardReward(XElement row)
+        {
+            CardId = CampaignEraCatalog.Required(row, "id");
+            Copies = CampaignRules.Number(row, "count", 1, 2);
+            Retroactive = (bool?)row.Attribute("retroactive") ?? false;
+            if (row.HasElements) throw new InvalidDataException("Invalid card reward " + CardId);
         }
     }
 
@@ -78,40 +110,70 @@ namespace SabberStoneCore.Campaigns
         public int ScenarioId { get; }
         public int DefinitionVersion { get; }
         public int BoardId { get; }
+        public string WingTitle { get; }
+        public string Title { get; }
         public string HeroId { get; }
         public string HeroPowerId { get; }
-        public string RewardCardId { get; }
-        public int RewardCopies { get; }
+        public int? BossHealth { get; }
+        public int BossArmor { get; }
+        public string BossWeaponId { get; }
+        public int? BossDeckSize { get; }
+        public bool SkipBossDraw { get; }
+        public bool PowerFirst { get; }
+        public IReadOnlyList<string> PlayerBoard { get; }
+        public IReadOnlyList<string> BossBoard { get; }
+        public IReadOnlyList<CampaignCardReward> Rewards { get; }
         public IReadOnlyDictionary<string, int> Deck { get; }
         public IReadOnlyList<string> Dependencies { get; }
 
-        internal CampaignEncounter(string adventureId, XElement row)
+        internal CampaignEncounter(string adventureId, string wingTitle, XElement row,
+            IReadOnlyList<CampaignCardReward> wingRewards = null)
         {
             AdventureId = adventureId;
+            WingTitle = wingTitle;
+            Title = (string)row.Attribute("title");
             ScenarioId = Positive(row, "scenario");
             DefinitionVersion = Positive(row, "version");
             BoardId = Positive(row, "board");
             HeroId = CampaignEraCatalog.Required(row, "hero");
             HeroPowerId = CampaignEraCatalog.Required(row, "power");
+            BossHealth = row.Attribute("health") == null ? (int?)null : Positive(row, "health");
+            BossArmor = row.Attribute("armor") == null ? 0 : Positive(row, "armor");
+            BossWeaponId = (string)row.Attribute("weapon");
+            BossDeckSize = row.Attribute("deckSize") == null ? (int?)null : CampaignRules.Number(row, "deckSize", 0, 60);
+            SkipBossDraw = (bool?)row.Attribute("skipBossDraw") ?? false;
+            PowerFirst = (bool?)row.Attribute("powerFirst") ?? false;
             var deck = new Dictionary<string, int>(StringComparer.Ordinal);
             var dependencies = new List<string>();
+            var playerBoard = new List<string>();
+            var bossBoard = new List<string>();
+            var rewards = new List<CampaignCardReward>();
             foreach (var child in row.Elements())
             {
                 string id = CampaignEraCatalog.Required(child, "id");
                 if (child.HasElements) throw new InvalidDataException("Invalid encounter entry " + id);
                 if (child.Name == "Card" && deck.TryAdd(id, Positive(child, "count"))) continue;
                 if (child.Name == "Requires" && !dependencies.Contains(id)) { dependencies.Add(id); continue; }
-                if (child.Name == "Reward" && RewardCardId == null)
-                {
-                    RewardCardId = id;
-                    RewardCopies = Positive(child, "count");
-                    continue;
-                }
+                if (child.Name == "PlayerMinion") { playerBoard.Add(id); continue; }
+                if (child.Name == "BossMinion") { bossBoard.Add(id); continue; }
+                if (child.Name == "Reward") { rewards.Add(new CampaignCardReward(child)); continue; }
                 throw new InvalidDataException("Unknown or repeated encounter entry " + id);
             }
+            if (wingRewards != null) rewards.AddRange(wingRewards);
+            if (rewards.Select(reward => reward.CardId).Distinct(StringComparer.Ordinal).Count() != rewards.Count)
+                throw new InvalidDataException("Repeated card reward for scenario " + ScenarioId);
+            Rewards = rewards.AsReadOnly();
             Deck = new System.Collections.ObjectModel.ReadOnlyDictionary<string, int>(deck);
             Dependencies = dependencies.AsReadOnly();
+            PlayerBoard = playerBoard.AsReadOnly();
+            BossBoard = bossBoard.AsReadOnly();
         }
+
+        public PlayerTask ChoosePriorityPower(IEnumerable<PlayerTask> options) => PowerFirst ? options
+            .Where(task => task.PlayerTaskType == PlayerTaskType.HERO_POWER &&
+                (task.ActionTarget == null || task.ActionTarget.Controller == task.Controller.Opponent))
+            .OrderByDescending(task => task.ActionTarget is Character target ? target.AttackDamage : 0)
+            .FirstOrDefault() : null;
 
         private static int Positive(XElement row, string name)
         {

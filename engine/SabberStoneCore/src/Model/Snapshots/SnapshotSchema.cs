@@ -66,8 +66,9 @@ namespace SabberStoneCore.Model.Snapshots
         };
         private static readonly ConcurrentDictionary<Type, FieldInfo[]> FieldCache = new ConcurrentDictionary<Type, FieldInfo[]>();
         private static readonly Type[] Types = typeof(Game).Assembly.GetTypes()
-            // Installed meta metadata is not game state; preserve historical definition type IDs.
-            .Where(t => t != typeof(OfflinePoolPolicy.Meta) && !Extensions.Contains(t) && Namespaces.Contains(t.Namespace) && !t.IsDefined(typeof(CompilerGeneratedAttribute), false) &&
+            // Catalog metadata and effect interfaces hold no snapshot state; preserve historical definition type IDs.
+            .Where(t => t != typeof(OfflinePoolPolicy.Meta) && t != typeof(Enchants.ITargetedEffect) &&
+                !Extensions.Contains(t) && Namespaces.Contains(t.Namespace) && !t.IsDefined(typeof(CompilerGeneratedAttribute), false) &&
                 !t.Name.Contains("<") && !typeof(Delegate).IsAssignableFrom(t))
             .Concat(RegisteredDefinitionTypes())
             // Deliberately admitted cost state, outside the namespace-discovered schema.

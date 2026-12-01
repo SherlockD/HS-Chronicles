@@ -1,0 +1,273 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Xml.Linq;
+using SabberStoneCore.Actions;
+using SabberStoneCore.Campaigns;
+using SabberStoneCore.Enums;
+using SabberStoneCore.Model;
+using SabberStoneCore.Model.Entities;
+using SabberStoneCore.Tasks.PlayerTasks;
+
+internal static class NaxxAdventureProof
+{
+    internal static void Run()
+    {
+        var catalog = CampaignEraCatalog.Installed;
+        var era = catalog.Find("curse-of-naxxramas");
+        if (!CampaignRules.IsInstalled(era)) return;
+        int nextAsset = 0;
+        var rules = CampaignRules.Load(era, (_, _) => ++nextAsset);
+        var run = new CampaignRun(rules, 34);
+        var (hero, deck) = run.DefaultDeck();
+        var encounters = rules.Encounters;
+        int[] scenarios = [273, 274, 278, 275, 276, 277, 279, 280, 281, 282, 283, 284, 285, 287, 286];
+        string[][] rewardIds =
+        [
+            ["FP1_002"], ["FP1_017"], ["FP1_007", "FP1_010"],
+            ["FP1_027"], ["FP1_024"], ["FP1_012", "FP1_030"],
+            ["FP1_029"], ["FP1_008"], ["FP1_009", "FP1_031"],
+            ["FP1_028"], ["FP1_004"], ["FP1_001"], ["FP1_016", "FP1_015", "FP1_014"],
+            ["FP1_003"], ["FP1_005", "FP1_013"]
+        ];
+        int startingCopies = run.Collection.Values.Sum();
+        int[] costs = [2, 2, 3, 0, 1, 2, 2, 2, 5, 4, 2, 2, 0, 0, 0];
+        Check(encounters.Select(encounter => encounter.ScenarioId).SequenceEqual(scenarios), "scenario order");
+        var startingDecks = new List<string>();
+        Check(encounters.GroupBy(encounter => encounter.WingTitle).Select(wing => wing.Count()).SequenceEqual([3, 3, 3, 4, 2]),
+            "wing order");
+        Check(encounters.Skip(1).All(encounter => !run.IsAdventureUnlocked(encounter)), "only the first boss starts unlocked");
+        Reject<InvalidOperationException>(() => run.StartAdventure(hero, deck, encounters[1], 111), "locked boss starts");
+
+        var first = encounters[0];
+        var game = run.StartAdventure(hero, deck, first, 112);
+        Lethal(game, game.Player1);
+        Check(game.Player1.PlayState == PlayState.LOST && run.SettleMatchWithReward().Copies == 0 &&
+            !run.IsAdventureUnlocked(encounters[1]), "lethal loss does not advance");
+        game = run.StartAdventure(hero, deck, first, 113);
+        Check(game.Process(ConcedeTask.Any(game.Player1)) && run.SettleMatchWithReward().Copies == 0 &&
+            !run.IsAdventureUnlocked(encounters[1]), "concession does not advance");
+        run.CancelMatch(run.StartAdventure(hero, deck, first, 114));
+        Check(!run.IsAdventureUnlocked(encounters[1]), "interrupted match does not advance");
+
+        for (int i = 0; i < encounters.Count; i++)
+        {
+            var encounter = encounters[i];
+            Check(run.IsAdventureUnlocked(encounter), "unlocked " + encounter.ScenarioId);
+            Check(encounters.Skip(i + 1).All(next => !run.IsAdventureUnlocked(next)), "no jumps from " + encounter.ScenarioId);
+            game = run.StartAdventure(hero, deck, encounter, 1100 + i);
+            startingDecks.Add(encounter.ScenarioId + " " + string.Join(",",
+                game.Player2.HandZone.Concat(game.Player2.DeckZone).Where(card => card.Card != game.CampaignCards.FromId("GAME_005"))
+                    .GroupBy(card => card.Card.Id).OrderBy(row => row.Key, StringComparer.Ordinal)
+                    .Select(row => row.Key + "=" + row.Count())));
+            var boss = game.Player2.Hero;
+            Check(game.CampaignCards == rules.Cards && boss.Card.Id == encounter.HeroId && boss.HeroPower.Card.Id == encounter.HeroPowerId &&
+                boss.Health == (encounter.BossHealth ?? boss.Card.Health) && boss.Armor == encounter.BossArmor &&
+                boss.Weapon?.Card.Id == encounter.BossWeaponId && boss.HeroPower.Cost == costs[i] &&
+                game.Player2.BoardZone.Select(minion => minion.Card.Id).SequenceEqual(encounter.BossBoard) &&
+                game.Player1.BoardZone.Select(minion => minion.Card.Id).SequenceEqual(encounter.PlayerBoard),
+                "start state " + encounter.ScenarioId);
+            VerifyPower(game, encounter.ScenarioId);
+            if (encounter.SkipBossDraw) VerifyPatchwerk(game);
+            Lethal(game, game.Player2);
+            Check(game.Player1.PlayState == PlayState.WON, "lethal victory " + encounter.ScenarioId);
+            var expected = rewardIds[i];
+            if (i == 0 || encounter.ScenarioId == 285)
+            {
+                Reject<IOException>(() => run.SettleMatchWithReward(_ => throw new IOException()), "failed victory write");
+                Check(!run.HasWonAdventure(encounter) && !run.IsAdventureUnlocked(encounters[i + 1]) &&
+                    expected.All(id => !run.Collection.ContainsKey(id)), "victory and earned rewards roll back together");
+            }
+            var reward = run.SettleMatchWithReward();
+            Check(reward.Gold == 0 && reward.TotalCopies == expected.Length + 1 &&
+                reward.Cards.Select(card => card.CardId).SequenceEqual(expected) &&
+                reward.CardId == expected[0] && reward.Copies == 2, "reward " + encounter.ScenarioId);
+            using var save = new MemoryStream();
+            run.Write(save);
+            save.Position = 0;
+            run = CampaignRun.Read(rules, save);
+            Check(run.HasWonAdventure(encounter) && run.Collection[expected[0]] == 2 &&
+                expected.Skip(1).All(id => run.Collection[id] == 1), "persisted rewards " + encounter.ScenarioId);
+        }
+        Check(Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("\n", startingDecks)))) ==
+            "3932F3E2337C08B90933540EA8CF60C6A7831D7E3B2AA060A6D8694E8D76FA59",
+            "all starting deck IDs and counts match the reconciled Normal lists");
+
+        Check(rewardIds.SelectMany(ids => ids).Distinct().Count(id => run.Collection.ContainsKey(id)) == 21 &&
+            run.Collection.Values.Sum() == startingCopies + 36, "all normal victories grant 36 copies across 21 cards");
+
+        var awarded = run.Collection;
+        run.Disenchant("FP1_015");
+        foreach (var encounter in new[] { first, encounters.Single(item => item.ScenarioId == 285) })
+        {
+            game = run.StartAdventure(hero, deck, encounter, 1200);
+            Lethal(game, game.Player2);
+            Check(run.SettleMatchWithReward().Copies == 0, "repeat fight does not grant rewards " + encounter.ScenarioId);
+        }
+        var remaining = run.Collection;
+        Check(remaining.Count == awarded.Count - 1 && !remaining.ContainsKey("FP1_015") &&
+            remaining.All(card => awarded[card.Key] == card.Value) && run.RankLabel == "Bronze 10",
+            "replay preserves the remaining collection, disenchant and ladder");
+
+        using var persisted = new MemoryStream();
+        run.Write(persisted);
+        persisted.Position = 0;
+        var tampered = XDocument.Load(persisted);
+        tampered.Root.Element("AdventureWins").Elements().Single(row => (int)row.Attribute("scenario") == 287).Remove();
+        using var invalid = new MemoryStream();
+        tampered.Save(invalid);
+        invalid.Position = 0;
+        Reject<InvalidDataException>(() => CampaignRun.Read(rules, invalid), "profile skips Sapphiron");
+        NaxxBossDeckCardsProof.Run(rules.Cards);
+        Console.WriteLine("Naxxramas: 15/15 encounter starts and powers, five wings, loss, concede, rewards and restart passed.");
+    }
+
+    private static void VerifyPatchwerk(Game game)
+    {
+        var boss = game.Player2;
+        var hook = boss.Hero.Weapon;
+        Check(boss.HandZone.IsEmpty && boss.DeckZone.IsEmpty && boss.Hero.Fatigue == 0 &&
+            hook.Card.Id == "NAX10_02" && hook.AttackDamage == 5 && hook.Durability == 8,
+            "Patchwerk receives only the opening Hook");
+        Generic.Draw(boss);
+        Check(boss.Hero.Fatigue == 1 && boss.Hero.Damage == 1, "forced draw causes fatigue");
+        hook.Destroy();
+        game.DeathProcessingAndAuraUpdate();
+        var returned = boss.HandZone.Single();
+        Check(returned.Card == hook.Card && returned.Id != hook.Id && boss.Hero.Weapon == null, "destroyed Hook returns to hand");
+        Check(game.Process(EndTurnTask.Any(boss)) && game.Process(EndTurnTask.Any(game.Player1)) &&
+            boss.Hero.Fatigue == 1 && boss.HandZone.Single().Id == returned.Id, "Patchwerk skips the next normal draw");
+        Generic.Draw(boss);
+        Check(boss.Hero.Fatigue == 2 && boss.Hero.Damage == 3, "second forced draw advances fatigue");
+    }
+
+    private static void VerifyPower(Game game, int scenario)
+    {
+        var human = game.Player1;
+        var boss = game.Player2;
+        if (game.CurrentPlayer == human) Check(game.Process(EndTurnTask.Any(human)), "start boss turn");
+        boss.BaseMana = 10;
+
+        switch (scenario)
+        {
+            case 273:
+                Power(game);
+                Check(boss.BoardZone.Single() is { AttackDamage: 3, Health: 1 } nerubian && nerubian.Card.Id == "NAX1_03", "Skitter");
+                break;
+            case 274:
+                int handSize = human.HandZone.Count;
+                Power(game);
+                Check(human.Hero.Damage == handSize, "Rain of Fire");
+                break;
+            case 278:
+                var trapped = human.BoardZone.Single();
+                Power(game);
+                Check(human.BoardZone.IsEmpty && human.HandZone.Any(card => card.Card == trapped.Card), "Web Wrap");
+                break;
+            case 275:
+                Check(boss.Hero.HeroPower.IsPassiveHeroPower && boss.Options().All(task => task.PlayerTaskType != PlayerTaskType.HERO_POWER),
+                    "Raise Dead is passive");
+                Kill(AddMinion(human, "CS2_182"));
+                Check(boss.BoardZone.Last() is { AttackDamage: 1, Health: 1 } skeleton && skeleton.Card.Id == "NAX4_03", "Raise Dead enemy death");
+                int skeletons = boss.BoardZone.Count(minion => minion.Card.Id == "NAX4_03");
+                Kill(AddMinion(boss, "CS2_182"));
+                Check(boss.BoardZone.Count(minion => minion.Card.Id == "NAX4_03") == skeletons, "Raise Dead ignores friendly deaths");
+                break;
+            case 276:
+                var left = human.BoardZone.First();
+                var right = AddMinion(human, "CS2_182");
+                Power(game);
+                Check(left.Damage == 2 && right.Damage == 0, "Eruption");
+                break;
+            case 277:
+                Power(game);
+                Check(human.Hero.Damage == 3, "Necrotic Aura");
+                break;
+            case 279:
+                Power(game, human.Hero);
+                Check(human.Hero.Damage == 3, "Unbalancing Strike");
+                break;
+            case 280:
+            case 281:
+                int previousDeck = boss.DeckZone.Count;
+                Power(game);
+                Check(previousDeck - boss.DeckZone.Count == (scenario == 280 ? 1 : 2), "Harvest or Unholy Shadow");
+                break;
+            case 282:
+                var marked = human.BoardZone.Single();
+                Power(game, marked);
+                Check(marked.Zone.Type == Zone.GRAVEYARD, "Hateful Strike");
+                break;
+            case 283:
+                var opening = boss.BoardZone.Single();
+                var friendly = AddMinion(boss, "CS2_231");
+                var hostile = AddMinion(human, "CS2_231");
+                Power(game);
+                Check(opening.IsDead && friendly.IsDead && hostile.IsDead &&
+                    boss.BoardZone.Count(minion => minion.Card.Id == "NAX11_03") == 3, "Poison Cloud");
+                break;
+            case 284:
+                var damaged = AddMinion(human, "CS2_182");
+                damaged.Damage = 2;
+                Power(game);
+                Check(human.BoardZone.Concat(boss.BoardZone).All(minion => minion.Health == 1), "Decimate");
+                break;
+            case 285:
+                var yeti = AddMinion(human, "CS2_182");
+                Power(game);
+                Check(yeti.AttackDamage == 5 && yeti.Health == 4, "Polarity Shift");
+                break;
+            case 287:
+                var frozen = AddMinion(human, "CS2_182");
+                frozen.IsFrozen = true;
+                var unfrozen = AddMinion(human, "CS2_182");
+                Power(game);
+                Check(frozen.Zone.Type == Zone.PLAY && unfrozen.Zone.Type == Zone.GRAVEYARD, "Frost Breath");
+                break;
+            case 286:
+                boss.Hero.Damage = 14;
+                Power(game);
+                Check(human.Hero.Damage == 2 && human.Hero.IsFrozen &&
+                    boss.Hero.HeroPower.Card.Id == "NAX15_04" && boss.Hero.HeroPower.Cost == 8 && boss.Hero.HeroPower.IsExhausted, "Frost Blast and phase change");
+                Check(game.Process(EndTurnTask.Any(boss)) && game.Process(EndTurnTask.Any(human)), "start Chains turn");
+                boss.BaseMana = 10;
+                Power(game);
+                Check(boss.BoardZone.Any(minion => minion.Card.Id == "FP1_002") && human.BoardZone.IsEmpty, "Chains borrows a minion");
+                Check(game.Process(EndTurnTask.Any(boss)) && human.BoardZone.Single().Card.Id == "FP1_002", "Chains returns it at turn end");
+                break;
+        }
+    }
+
+    private static Minion AddMinion(Controller controller, string id) =>
+        (Minion)Entity.FromCard(controller, controller.Game.CampaignCards.FromId(id), zone: controller.BoardZone);
+
+    private static void Power(Game game, ICharacter target = null)
+    {
+        var power = game.Player2.Options().FirstOrDefault(task => task.PlayerTaskType == PlayerTaskType.HERO_POWER && task.ActionTarget == target);
+        Check(power != null && game.Process(power), game.Player2.Hero.HeroPower.Card.Id + " is playable");
+    }
+
+    private static void Kill(Minion minion)
+    {
+        minion.Destroy();
+        minion.Game.DeathProcessingAndAuraUpdate();
+    }
+
+    private static void Lethal(Game game, Controller loser)
+    {
+        loser.Hero.TakeDamage(loser.Opponent.Hero, loser.Hero.Health + loser.Hero.Armor);
+        game.DeathProcessingAndAuraUpdate();
+        Check(game.State == State.COMPLETE, "lethal damage ends the game");
+    }
+
+    private static void Reject<T>(Action action, string message) where T : Exception
+    {
+        try { action(); }
+        catch (T) { return; }
+        throw new InvalidOperationException(message);
+    }
+
+    private static void Check(bool success, string message)
+    {
+        if (!success) throw new InvalidOperationException("Naxxramas adventure: " + message);
+    }
+}

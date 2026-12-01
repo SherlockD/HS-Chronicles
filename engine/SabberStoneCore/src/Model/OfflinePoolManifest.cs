@@ -106,14 +106,18 @@ namespace SabberStoneCore.Model
 
         // UTF-8 without BOM, LF records, explicit labels, invariant numbers. Each field is
         // byte-length-prefixed (length:value), so even embedded separators cannot alias.
-        internal string CanonicalText()
+        internal string HashWithCatalogDigest(string catalogDigest) => Sha256(CanonicalText(catalogDigest));
+
+        internal string CanonicalText() => CanonicalText(CatalogDigest);
+
+        private string CanonicalText(string catalogDigest)
         {
             var text = new StringBuilder("offline-pool-manifest\n");
             Record(text, "schema", Number(SchemaVersion));
             Record(text, "policy", PolicyVersion);
             Record(text, "sampling", SamplingVersion);
             Record(text, "sets", Sets.ToArray());
-            Record(text, "catalog-sha256", CatalogDigest);
+            Record(text, "catalog-sha256", catalogDigest);
             Record(text, "standard", Number(Standard.Count));
             foreach (var m in Standard) Record(text, "member", Number(m.DbfId), m.CardId);
             Record(text, "past", Number(Past.Count));

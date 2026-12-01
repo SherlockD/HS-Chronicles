@@ -38,7 +38,7 @@ namespace SabberStoneCore.Campaigns
             GameTag.CANT_ATTACK, GameTag.CANT_BE_TARGETED_BY_SPELLS, GameTag.CANT_BE_TARGETED_BY_HERO_POWERS,
             GameTag.TAG_SCRIPT_DATA_NUM_1, GameTag.TAG_SCRIPT_DATA_NUM_2, GameTag.BATTLECRY, GameTag.COMBO,
             GameTag.CHOOSE_ONE, GameTag.TAG_ONE_TURN_EFFECT, GameTag.AURA, GameTag.DEATHRATTLE, GameTag.SECRET, GameTag.FREEZE,
-            GameTag.ImmuneToSpellpower, GameTag.SILENCE
+            GameTag.ImmuneToSpellpower, GameTag.SILENCE, GameTag.HIDE_STATS
         };
         private static readonly Dictionary<string, GameTag> PrintedKeywords = new Dictionary<string, GameTag>(StringComparer.OrdinalIgnoreCase)
         {
@@ -58,9 +58,10 @@ namespace SabberStoneCore.Campaigns
         public bool UsesClientIdentity { get; }
         public IReadOnlyList<Card> All { get; }
         internal OfflinePoolManifest Pools { get; }
+        internal string ProfileCatalogHash { get; }
         internal ContinuationRegistry Continuations => _continuations.Value;
 
-        private CampaignCardCatalog(CardFacts.Document facts, string hash)
+        private CampaignCardCatalog(CardFacts.Document facts, string hash, string profileCatalogDigest)
         {
             Id = facts.Meta;
             UsesClientIdentity = facts.UsesClientIdentity;
@@ -106,6 +107,7 @@ namespace SabberStoneCore.Campaigns
             All = cards.AsReadOnly();
             _continuations = new Lazy<ContinuationRegistry>(() => new ContinuationRegistry(All));
             Pools = new OfflinePoolManifest(this, hash);
+            ProfileCatalogHash = hash == profileCatalogDigest ? Pools.Hash : Pools.HashWithCatalogDigest(profileCatalogDigest);
         }
 
         private void BindEffect(Card card, string effectId)
@@ -116,7 +118,8 @@ namespace SabberStoneCore.Campaigns
 
             if (CampaignRandomEffects.Bind(card, effectId, FromId) || CampaignClassicStatsEffects.Bind(card, effectId, FromId) ||
                 CampaignClassicTriggerEffects.Bind(card, effectId, FromId) || CampaignClassicSpellEffects.Bind(card, effectId, FromId) ||
-                CampaignNaxxEffects.Bind(card, effectId, FromId)) return;
+                CampaignNaxxEffects.Bind(card, effectId, FromId) || CampaignBossPowers.Bind(card, effectId, FromId) ||
+                CampaignBossDeckEffects.Bind(card, effectId, FromId)) return;
 
             int amount = card[GameTag.TAG_SCRIPT_DATA_NUM_1];
             int secondaryAmount = card[GameTag.TAG_SCRIPT_DATA_NUM_2];
@@ -827,16 +830,43 @@ namespace SabberStoneCore.Campaigns
                     byte[] historicalStats = CampaignCardStats.ApplyEmbedded(facts);
                     buffer.Write(historicalStats, 0, historicalStats.Length);
                     // Pin every resolved identity, including uncollectible dependencies, in saved matches.
-                    using (var writer = new BinaryWriter(buffer, Encoding.UTF8, leaveOpen: true))
-                        foreach (var row in facts.Cards) writer.Write(row.AssetId);
+                    AppendClientIds(buffer, facts.Cards);
                 }
                 else if (facts.Cards.Any(row => row.HeroPowerId != null || row.ClientId != null))
                     throw new InvalidDataException("Client aliases and string hero power IDs require client identity: " + catalogId);
 
-                buffer.Position = 0;
-                var hash = BitConverter.ToString(sha.ComputeHash(buffer)).Replace("-", "").ToLowerInvariant();
-                return new CampaignCardCatalog(facts, hash);
+                string profileDigest = Hash(buffer, sha);
+                using var encounters = typeof(CampaignCardCatalog).Assembly.GetManifestResourceStream(
+                    CardFacts.ResourcePrefix + catalogId + ".encounters.json");
+                if (encounters == null)
+                    return new CampaignCardCatalog(facts, profileDigest, profileDigest);
+
+                // Profiles pin collectible definitions. The match catalog also pins encounter-only entities.
+                using var encounterBytes = new MemoryStream();
+                encounters.CopyTo(encounterBytes);
+                var additions = CardFacts.Read(encounterBytes.ToArray(), catalogId, campaign: true);
+                if (!facts.UsesClientIdentity || !additions.UsesClientIdentity || additions.CoinId != null ||
+                    additions.Cards.Any(row => row.Tags.Any(tag => tag.GameTag == GameTag.COLLECTIBLE && (int)tag.TagValue != 0)))
+                    throw new InvalidDataException("Invalid encounter-only card catalog: " + catalogId);
+                BindClientIdentities(additions.Cards, resolveClientId);
+                facts.Cards = facts.Cards.Concat(additions.Cards).ToArray();
+                encounterBytes.Position = 0;
+                encounterBytes.CopyTo(buffer);
+                AppendClientIds(buffer, additions.Cards);
+                return new CampaignCardCatalog(facts, Hash(buffer, sha), profileDigest);
             }
+        }
+
+        private static string Hash(MemoryStream buffer, HashAlgorithm sha)
+        {
+            buffer.Position = 0;
+            return BitConverter.ToString(sha.ComputeHash(buffer)).Replace("-", "").ToLowerInvariant();
+        }
+
+        private static void AppendClientIds(Stream stream, IEnumerable<CardFacts.Entity> rows)
+        {
+            using var writer = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: true);
+            foreach (var row in rows) writer.Write(row.AssetId);
         }
 
         private IAura BindAura(Card card, string effectId, int amount, Race race)

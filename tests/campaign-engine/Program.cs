@@ -86,6 +86,7 @@ VerifyClassicCombo();
 VerifyClassicTargetingAndForms();
 ClassicRulesProof.Run();
 NaxxCampaignCardsProof.Run();
+NaxxAdventureProof.Run();
 Console.WriteLine("Campaign engine checks passed.");
 
 static void VerifyAdditionalEffects()

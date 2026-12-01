@@ -34,7 +34,7 @@ internal static partial class ClientBridge
     internal static void StartCampaignAdventure(NativeCampaignProfile profile, CampaignEncounter encounter, string opponentName,
         int seed, Action<string> onReturn)
     {
-        if (!profile.Rules.Encounters.Contains(encounter))
+        if (!profile.IsAdventureUnlocked(encounter))
             throw new InvalidOperationException("The encounter is unavailable in this era.");
         StartCampaignGame(profile, seed, () => profile.StartAdventure(encounter, seed, opponentName), onReturn, encounter);
     }
@@ -47,6 +47,7 @@ internal static partial class ClientBridge
         if (!profile.HasCompleteDeck)
             throw new InvalidOperationException("Choose a complete deck before starting a match.");
         match = new NativeMatch(Send, profile.Rules.Cards, seed, start);
+        match.CampaignEncounter = encounter;
         match.MatchId = matchId = Guid.NewGuid().ToString("N");
         campaign = new CampaignMatch { Profile = profile, Native = match, Return = onReturn, Encounter = encounter };
         npcFailed = false;
@@ -81,8 +82,9 @@ internal static partial class ClientBridge
                     var game = session.Native.Game;
                     var reward = session.Profile.CompleteMatch(game);
                     session.Result = session.Encounter == null ? "Золото за матч: " + reward.Gold
-                        : reward.Copies > 0 ? "Первая победа. Карты добавлены в коллекцию: " + reward.Copies
-                        : game.Player1.PlayState == EnginePlayState.WON ? "Победа. Награда уже получена."
+                        : reward.Cards.Count > 0 ? "Добавлены в коллекцию\n" +
+                            string.Join("\n", reward.Cards.Select(card => CampaignRewardLabel(session.Profile.Rules, card)))
+                        : game.Player1.PlayState == EnginePlayState.WON ? "Победа."
                         : "Бой завершён. Босса можно вызвать снова.";
                 }
                 catch (Exception error)
@@ -95,6 +97,18 @@ internal static partial class ClientBridge
         }
         else if (npcFailed || staged && !localConnected || npcGameplaySeen && !gameplay)
             EndCampaignMatch("Матч прерван.");
+    }
+
+    private static string CampaignRewardLabel(CampaignRules rules, CampaignCardReward card)
+    {
+        string label = card.CardId;
+        try
+        {
+            string name = NativeCampaignMenu.CardName(rules, card.CardId);
+            if (name != card.CardId) label = name + " (" + card.CardId + ")";
+        }
+        catch (Exception error) { log.LogWarning("CAMPAIGN_REWARD_CARD_NAME " + card.CardId + " " + error.Message); }
+        return label + " ×" + card.Copies;
     }
 
     private static void EndCampaignMatch(string message)
@@ -123,7 +137,7 @@ internal static partial class ClientBridge
 
     private static bool CampaignContinue(EndGameScreen screen)
     {
-        if (campaign.EndScreen == screen && campaign.Native.Game?.State == EngineState.COMPLETE)
+        if (campaign != null && campaign.EndScreen == screen && campaign.Native.Game?.State == EngineState.COMPLETE)
         {
             ObserveCampaign(true);
             if (campaign?.Result is string result) EndCampaignMatch(result);

@@ -10,7 +10,7 @@ using EngineCard = SabberStoneCore.Model.Card;
 
 internal sealed class NativeCampaignMenu : IDisposable
 {
-    private enum Screen { Profiles, Home, Heroes, Deck, Collection, Shop, Pack, Craft, Card, Advance, Adventure }
+    private enum Screen { Profiles, Home, Heroes, Deck, Collection, Shop, Pack, Craft, Card, Advance, Adventure, Wing }
     private const int PageSize = 5;
     private readonly CampaignRules startingRules;
     private readonly IReadOnlyDictionary<string, CampaignRules> installedRules;
@@ -20,6 +20,7 @@ internal sealed class NativeCampaignMenu : IDisposable
     private int page, cardBackPage;
     private EngineCard card;
     private IReadOnlyList<string> revealedPack;
+    private IGrouping<(string AdventureId, string WingTitle), CampaignEncounter> wing;
 
     internal sealed class Row
     {
@@ -43,6 +44,7 @@ internal sealed class NativeCampaignMenu : IDisposable
         Screen.Card => CardName(card.Id),
         Screen.Advance => "Переход в следующую эпоху",
         Screen.Adventure => "Приключение · " + EraTitle(Rules.EraId),
+        Screen.Wing => wing.Key.WingTitle,
         _ => "Историческая кампания"
     };
 
@@ -96,14 +98,27 @@ internal sealed class NativeCampaignMenu : IDisposable
                 yield return Navigate("back", "В профиль", Screen.Home);
                 break;
             case Screen.Adventure:
-                foreach (var encounter in Rules.Encounters)
+                foreach (var group in Rules.Encounters.GroupBy(encounter => (encounter.AdventureId, encounter.WingTitle)))
                 {
-                    string label = CardName(encounter.HeroId);
-                    if (profile.HasWonAdventure(encounter)) label += " · Пройдено";
-                    yield return new Row("encounter." + encounter.ScenarioId, label,
-                        profile.HasCompleteDeck ? () => StartAdventure(encounter) : null);
+                    var first = group.First();
+                    bool unlocked = profile.IsAdventureUnlocked(first);
+                    string label = group.Key.WingTitle + (group.All(profile.HasWonAdventure) ? " · Пройдено"
+                        : unlocked ? "" : " · Закрыто");
+                    yield return new Row("wing." + first.ScenarioId, label,
+                        unlocked ? () => { wing = group; Open(Screen.Wing); } : null);
                 }
                 yield return Navigate("back", "В профиль", Screen.Home);
+                break;
+            case Screen.Wing:
+                foreach (var encounter in wing)
+                {
+                    bool unlocked = profile.IsAdventureUnlocked(encounter);
+                    string label = (encounter.Title ?? CardName(encounter.HeroId)) + (profile.HasWonAdventure(encounter) ? " · Пройдено"
+                        : unlocked ? "" : " · Закрыто");
+                    yield return new Row("encounter." + encounter.ScenarioId, label,
+                        unlocked && profile.HasCompleteDeck ? () => StartAdventure(encounter) : null);
+                }
+                yield return Navigate("back", "К крыльям", Screen.Adventure);
                 break;
             case Screen.Heroes:
                 foreach (var row in Pages(Rules.HeroIds.Select(id => new Row("hero." + id, CardName(id),
@@ -194,10 +209,12 @@ internal sealed class NativeCampaignMenu : IDisposable
 
     private static int Count(IReadOnlyDictionary<string, int> values, string id) => values.TryGetValue(id, out int count) ? count : 0;
 
-    private string CardName(string id)
+    private string CardName(string id) => CardName(Rules, id);
+
+    internal static string CardName(CampaignRules rules, string id)
     {
-        var definition = DefLoader.Get().GetEntityDef(NativeMatch.TransportCardId(Rules.Cards.ClientIdFor(id) ?? id));
-        return CardTextBuilder.GetDefaultCardName(definition) ?? id;
+        var definition = DefLoader.Get()?.GetEntityDef(NativeMatch.TransportCardId(rules.Cards.ClientIdFor(id) ?? id));
+        return definition == null ? id : CardTextBuilder.GetDefaultCardName(definition) ?? id;
     }
 
     private Row Navigate(string id, string label, Screen destination) => new Row(id, label, () => Open(destination));
@@ -207,6 +224,8 @@ internal sealed class NativeCampaignMenu : IDisposable
     {
         profile = opened;
         Open(Screen.Home);
+        if (opened.MigratedAdventureRewardCopies > 0)
+            Status = "Выданы награды за пройденные бои · Карт добавлено " + opened.MigratedAdventureRewardCopies;
     }
 
     private static int NewSeed() => Guid.NewGuid().GetHashCode() & int.MaxValue;

@@ -937,6 +937,11 @@ namespace SabberStoneCore.Model
 
 			_players.ToList().ForEach(p =>
 			{
+				if (Actions.DrawReplacementRules.SkipsOpeningAndTurnDraw(p))
+				{
+					p.NumTurnsLeft = 1;
+					return;
+				}
 				// quest draw if there is
 				// Tag 1192 marks a Sidequest; Sidequests are not part of this guaranteed Quest draw.
 				IPlayable quest = p.DeckZone.FirstOrDefault(q => q is Spell spell && spell.IsQuest && spell.Card[(GameTag)1192] == 0);
@@ -1152,6 +1157,7 @@ namespace SabberStoneCore.Model
 		/// </summary>
 		public void MainDraw()
 		{
+			if (Actions.DrawReplacementRules.SkipsOpeningAndTurnDraw(CurrentPlayer)) return;
 			if (History)
 				PowerHistory.Add(PowerHistoryBuilder.BlockStart(BlockType.TRIGGER, CurrentPlayer.Id, "", 0, 0, effectIndex: -1)); // turn start effect
 

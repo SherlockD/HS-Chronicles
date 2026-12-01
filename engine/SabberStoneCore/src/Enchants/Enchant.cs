@@ -91,10 +91,7 @@ namespace SabberStoneCore.Enchants
 				}
 			}
 
-			if (entity.Game.History)
-				for (int i = 0; i < effects.Length; i++)
-					entity.Game.PowerHistory.Add(
-						PowerHistoryBuilder.TagChange(entity.Id, effects[i].Tag, entity[effects[i].Tag]));
+			PublishEffects(entity);
 		}
 
         internal void ActivateBoundTo(IEntity entity, int num1, int num2, int enchantmentId, bool oneTurn = false)
@@ -109,9 +106,7 @@ namespace SabberStoneCore.Enchants
                         IsOneTurnEffect || oneTurn ? entity.Game.Turn : (int?)null, enchantmentId);
                 else effect.ApplyTo(entity, IsOneTurnEffect);
             }
-            if (entity.Game.History)
-                foreach (var effect in Effects)
-                    entity.Game.PowerHistory.Add(PowerHistoryBuilder.TagChange(entity.Id, effect.Tag, entity[effect.Tag]));
+            PublishEffects(entity);
         }
 
 		public void RemoveEffect(in IEntity target, bool boundCost = false)
@@ -119,11 +114,7 @@ namespace SabberStoneCore.Enchants
 			for (int i = 0; i < Effects.Length; i++)
 				if (!(IsOneTurnEffect || boundCost) || Effects[i].Tag != GameTag.COST) Effects[i].RemoveFrom(target);
 
-            if (target.Game.History)
-                for (int i = 0; i < Effects.Length; i++)
-                    target.Game.PowerHistory.Add(
-                        PowerHistoryBuilder.TagChange(
-                            target.Id, Effects[i].Tag, target[Effects[i].Tag]));
+            PublishEffects(target);
 		}
 
 		public void RemoveEffect(in IEntity target, int num1, int num2, bool boundCost = false)
@@ -137,12 +128,18 @@ namespace SabberStoneCore.Enchants
 				if (!(IsOneTurnEffect || boundCost) || Effects[i].Tag != GameTag.COST) Effects[i].RemoveFrom(target);
 			
 
-			if (target.Game.History)
-				for (int i = 0; i < Effects.Length; i++)
-					target.Game.PowerHistory.Add(
-						PowerHistoryBuilder.TagChange(
-							target.Id, Effects[i].Tag, target[Effects[i].Tag]));
+			PublishEffects(target);
 		}
+
+        private void PublishEffects(IEntity target)
+        {
+            if (!target.Game.History) return;
+            foreach (var effect in Effects)
+            {
+                var tag = effect is ITargetedEffect targeted ? targeted.TagFor(target) : effect.Tag;
+                target.Game.PowerHistory.Add(PowerHistoryBuilder.TagChange(target.Id, tag, target[tag]));
+            }
+        }
     }
 
 	/// <summary>

@@ -11,6 +11,7 @@ namespace SabberStoneCore.Actions
         public const GameTag BonusRace = (GameTag)31360;
         public const GameTag BonusAmount = (GameTag)31361;
         public const GameTag DoubleRace = (GameTag)31362;
+        internal const GameTag WeaponHeroDamageMultiplier = (GameTag)31363;
         public const GameTag OwnerTurnOnly = (GameTag)31364;
         public const GameTag IgnoreTauntAura = (GameTag)31365;
         public const GameTag Cleave = (GameTag)31366;

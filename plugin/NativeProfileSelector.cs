@@ -525,7 +525,12 @@ internal sealed class NativeProfileMenu : ButtonListMenu
     {
         Header(campaign.Title);
         Axes();
-        if (!string.IsNullOrEmpty(campaign.Status)) Label("CampaignStatus", campaign.Status, LabelColor, 3);
+        if (!string.IsNullOrEmpty(campaign.Status))
+        {
+            var lines = campaign.Status.Split('\n');
+            for (int i = 0; i < lines.Length; i++)
+                Label("CampaignStatus" + i, lines[i], LabelColor, lines.Length == 1 ? 3 : 1);
+        }
         foreach (var item in campaign.Rows())
         {
             var control = Plank("Campaign-" + item.Id, "campaign." + item.Id, item.Label, _ =>

@@ -9,6 +9,7 @@ using System.Xml.Linq;
 using SabberStoneCore.Config;
 using SabberStoneCore.Enums;
 using SabberStoneCore.Model;
+using SabberStoneCore.Model.Entities;
 using SabberStoneCore.Tasks.PlayerTasks;
 
 namespace SabberStoneCore.Campaigns
@@ -36,6 +37,7 @@ namespace SabberStoneCore.Campaigns
         public int Gold { get { lock (_gate) return _gold; } }
         public int Dust { get { lock (_gate) return _dust; } }
         public int UnopenedPacks { get { lock (_gate) return _packs.Count; } }
+        public int MigratedAdventureRewardCopies { get; private set; }
         public string RankLabel { get { lock (_gate) return LadderRules.RankName(_ladder.StarIndex); } }
 
         public IReadOnlyDictionary<string, int> Collection
@@ -90,6 +92,11 @@ namespace SabberStoneCore.Campaigns
         public bool HasWonAdventure(CampaignEncounter encounter)
         {
             lock (_gate) return encounter != null && _adventureWins.Contains(AdventureKey(encounter));
+        }
+
+        public bool IsAdventureUnlocked(CampaignEncounter encounter)
+        {
+            lock (_gate) return _rules.CanStartEncounter(encounter, previous => _adventureWins.Contains(AdventureKey(previous)));
         }
 
         public void BuyPack()
@@ -184,6 +191,8 @@ namespace SabberStoneCore.Campaigns
             lock (_gate)
             {
                 if (_match != null) throw new InvalidOperationException("Settle the current match first.");
+                if (!IsAdventureUnlocked(encounter))
+                    throw new InvalidOperationException("Сначала победите предыдущего босса.");
                 var (hero, cards) = _rules.ResolveEncounter(encounter);
                 return StartMatch(heroId, deck, hero, cards, opponentName ?? encounter.HeroId, seed, openingMulligan, encounter);
             }
@@ -208,10 +217,29 @@ namespace SabberStoneCore.Campaigns
                 SkipMulligan = !openingMulligan,
                 Logging = false
             });
+            if (encounter != null)
+            {
+                if (encounter.SkipBossDraw) Actions.DrawReplacementRules.SuppressOpeningAndTurnDraw(game.Player2);
+                var boss = game.Player2.Hero;
+                if (encounter.BossHealth is int health) boss.BaseHealth = health;
+                if (encounter.BossArmor > 0) boss.Armor = encounter.BossArmor;
+                if (encounter.BossWeaponId != null)
+                    boss.AddWeapon((Weapon)Entity.FromCard(game.Player2, _rules.Cards.FromId(encounter.BossWeaponId)));
+                SetupBoard(game.Player1, encounter.PlayerBoard);
+                SetupBoard(game.Player2, encounter.BossBoard);
+                var power = boss.HeroPower;
+                if (power.IsPassiveHeroPower) power.Power.Trigger.Activate(power);
+            }
             game.StartGame();
             _match = game;
             _encounter = encounter;
             return game;
+        }
+
+        private void SetupBoard(Controller controller, IReadOnlyList<string> board)
+        {
+            foreach (string id in board)
+                controller.BoardZone.Add((Minion)Entity.FromCard(controller, _rules.Cards.FromId(id)));
         }
 
         public bool StepOpponent()
@@ -221,12 +249,13 @@ namespace SabberStoneCore.Campaigns
                 if (_match == null || _match.State != State.RUNNING || _match.CurrentPlayer != _match.Player2)
                     return false;
                 var options = _match.Player2.Options();
-                var action = options.FirstOrDefault(task => task.PlayerTaskType == PlayerTaskType.MINION_ATTACK &&
+                var action = _encounter?.ChoosePriorityPower(options)
+                    ?? options.FirstOrDefault(task => task.PlayerTaskType == PlayerTaskType.MINION_ATTACK &&
                     task.ActionTarget == _match.Player1.Hero)
                     ?? options.FirstOrDefault(task => task.PlayerTaskType == PlayerTaskType.MINION_ATTACK ||
                         task.PlayerTaskType == PlayerTaskType.HERO_ATTACK)
                     ?? options.FirstOrDefault(task => task.PlayerTaskType == PlayerTaskType.PLAY_CARD)
-                    ?? options.FirstOrDefault(task => task.PlayerTaskType == PlayerTaskType.HERO_POWER)
+                    ?? options.FirstOrDefault(task => _encounter?.PowerFirst != true && task.PlayerTaskType == PlayerTaskType.HERO_POWER)
                     ?? options.FirstOrDefault(task => task.PlayerTaskType == PlayerTaskType.CHOOSE ||
                         task.PlayerTaskType == PlayerTaskType.END_TURN);
                 return action != null && _match.Process(action);
@@ -247,8 +276,7 @@ namespace SabberStoneCore.Campaigns
                 var outcome = completed.Player1.PlayState == PlayState.WON ? LadderOutcome.Win :
                     completed.Player1.PlayState == PlayState.TIED ? LadderOutcome.Tie : LadderOutcome.Loss;
                 int gold = 0;
-                string cardId = null;
-                int copies = 0;
+                IReadOnlyList<CampaignCardReward> rewards = Array.Empty<CampaignCardReward>();
                 bool reachedLegend = false;
                 bool firstAdventureWin = false;
                 if (encounter == null)
@@ -260,15 +288,8 @@ namespace SabberStoneCore.Campaigns
                 }
                 else if (outcome == LadderOutcome.Win && !_adventureWins.Contains(AdventureKey(encounter)))
                 {
-                    cardId = encounter.RewardCardId;
-                    copies = encounter.RewardCopies;
-                    if (copies != 0)
-                    {
-                        _owned = new Dictionary<string, int>(_owned, StringComparer.Ordinal)
-                        {
-                            [cardId] = checked(Count(_owned, cardId) + copies)
-                        };
-                    }
+                    rewards = encounter.Rewards;
+                    GrantAdventureRewards(rewards);
                     firstAdventureWin = _adventureWins.Add(AdventureKey(encounter));
                 }
 
@@ -287,8 +308,17 @@ namespace SabberStoneCore.Campaigns
                     if (firstAdventureWin) _adventureWins.Remove(AdventureKey(encounter));
                     throw;
                 }
-                return new CampaignMatchReward(gold, cardId, copies);
+                return new CampaignMatchReward(gold, rewards);
             }
+        }
+
+        private void GrantAdventureRewards(IReadOnlyList<CampaignCardReward> rewards)
+        {
+            if (rewards.Count == 0) return;
+            var updated = new Dictionary<string, int>(_owned, StringComparer.Ordinal);
+            foreach (var reward in rewards)
+                updated[reward.CardId] = checked(Count(updated, reward.CardId) + reward.Copies);
+            _owned = updated;
         }
 
         public void CancelMatch(Game match)
@@ -307,10 +337,10 @@ namespace SabberStoneCore.Campaigns
             lock (_gate)
             {
                 if (_match != null) throw new InvalidOperationException("Settle the current match before saving progress.");
-                new XDocument(new XElement("CampaignRun", new XAttribute("schemaVersion", 2),
+                new XDocument(new XElement("CampaignRun", new XAttribute("schemaVersion", 3),
                     new XAttribute("era", Rules.EraId), new XAttribute("rules", Rules.RulesId),
                     new XAttribute("rulesHash", Rules.Hash),
-                    new XAttribute("catalog", Rules.Cards.Pools.Hash), new XAttribute("seed", _seed),
+                    new XAttribute("catalog", Rules.Cards.ProfileCatalogHash), new XAttribute("seed", _seed),
                     new XAttribute("gold", _gold), new XAttribute("dust", _dust), new XAttribute("packSequence", _packSequence),
                     new XElement("Collection", _owned.OrderBy(row => row.Key, StringComparer.Ordinal).Select(row =>
                         new XElement("Card", new XAttribute("id", row.Key), new XAttribute("count", row.Value)))),
@@ -344,9 +374,9 @@ namespace SabberStoneCore.Campaigns
             bool legacy = version == "1";
             string[] sections = legacy ? new[] { "Collection", "Packs" } :
                 new[] { "Collection", "Packs", "Ladder", "LegendEras", "AdventureWins" };
-            if (root == null || root.Name != "CampaignRun" || !legacy && version != "2" ||
+            if (root == null || root.Name != "CampaignRun" || !legacy && version != "2" && version != "3" ||
                 (string)root.Attribute("era") != rules.EraId || (string)root.Attribute("rules") != rules.RulesId ||
-                (string)root.Attribute("rulesHash") != rules.Hash || (string)root.Attribute("catalog") != rules.Cards.Pools.Hash ||
+                (string)root.Attribute("rulesHash") != rules.Hash || (string)root.Attribute("catalog") != rules.Cards.ProfileCatalogHash ||
                 root.Elements().Count() != sections.Length || sections.Any(name => root.Elements(name).Count() != 1))
                 throw new InvalidDataException("The profile is incompatible with the selected era.");
 
@@ -383,6 +413,7 @@ namespace SabberStoneCore.Campaigns
             }
             if (run._packs.Count > run._packSequence) throw new InvalidDataException("Invalid pack sequence.");
             if (!legacy) run.ReadProgress(root);
+            if (version == "2") run.MigrateAdventureRewards();
             return run;
         }
 
@@ -428,6 +459,28 @@ namespace SabberStoneCore.Campaigns
                     !_adventureWins.Add((era, adventure, scenario)))
                     throw new InvalidDataException("Invalid campaign adventure win.");
             }
+            foreach (var adventure in _adventureWins.Select(win => win.AdventureId).Distinct(StringComparer.Ordinal))
+            {
+                var registered = _eras.FindAdventure(adventure);
+                var wins = registered.Encounters.Select(encounter =>
+                    _adventureWins.Contains((registered.EraId, adventure, encounter.ScenarioId)));
+                if (wins.SkipWhile(won => won).Any(won => won))
+                    throw new InvalidDataException("Campaign adventure wins skip an encounter.");
+            }
+        }
+
+        private void MigrateAdventureRewards()
+        {
+            // Version 2 already recorded wins and awarded the original Anub'Rekhan reward.
+            var rewards = _adventureWins.GroupBy(win => win.AdventureId, StringComparer.Ordinal)
+                .SelectMany(group => _eras.FindAdventure(group.Key).Encounters
+                    .Where(encounter => group.Any(win => win.ScenarioId == encounter.ScenarioId))
+                    .SelectMany(encounter => encounter.Rewards))
+                .Where(reward => reward.Retroactive).ToArray();
+            if (rewards.Any(reward => !_rules.CanOwn(reward.CardId)))
+                throw new InvalidDataException("An earned adventure reward is unavailable in the selected era.");
+            GrantAdventureRewards(rewards);
+            MigratedAdventureRewardCopies = rewards.Sum(reward => reward.Copies);
         }
 
         private bool IsCurrentOrEarlierEra(string eraId) => _rules.EraId == eraId ||
@@ -458,15 +511,18 @@ namespace SabberStoneCore.Campaigns
 
     public readonly struct CampaignMatchReward
     {
-        public int Gold { get; }
-        public string CardId { get; }
-        public int Copies { get; }
+        private readonly IReadOnlyList<CampaignCardReward> _cards;
 
-        internal CampaignMatchReward(int gold, string cardId, int copies)
+        public int Gold { get; }
+        public IReadOnlyList<CampaignCardReward> Cards => _cards ?? Array.Empty<CampaignCardReward>();
+        public string CardId => Cards.FirstOrDefault().CardId;
+        public int Copies => Cards.FirstOrDefault().Copies;
+        public int TotalCopies => Cards.Sum(card => card.Copies);
+
+        internal CampaignMatchReward(int gold, IReadOnlyList<CampaignCardReward> cards)
         {
             Gold = gold;
-            CardId = cardId;
-            Copies = copies;
+            _cards = cards;
         }
     }
 }
