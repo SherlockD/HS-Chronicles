@@ -402,7 +402,7 @@ internal static partial class ClientBridge
         if (staged && !requested && Time.realtimeSinceStartup - stageTime > 90)
         {
             log.LogError("LOCAL_STAGE_TIMEOUT: native gameplay never requested match state");
-            if (OwnsCampaignMatch) EndCampaignMatch("The client did not start the campaign match.");
+            if (OwnsCampaignMatch) InterruptCampaignMatch("The client did not start the campaign match.");
             else if (OwnsAdventureMatch) InterruptAdventure();
             else
             {
@@ -1287,7 +1287,7 @@ internal static partial class ClientBridge
             catch (Exception error)
             {
                 log.LogError("LOCAL_MATCH_START_FAILED " + error);
-                if (OwnsCampaignMatch) EndCampaignMatch("The campaign match could not start.");
+                if (OwnsCampaignMatch) InterruptCampaignMatch("The campaign match could not start.");
                 else if (OwnsAdventureMatch) InterruptAdventure();
                 else
                 {

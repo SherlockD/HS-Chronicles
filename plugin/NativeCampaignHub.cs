@@ -17,6 +17,7 @@ internal static class NativeCampaignHub
     private static Box boundBox;
     private static Action opened;
     private static string matchResult;
+    private static bool matchInterrupted, reopenModes;
     private static bool hubRequested, hubReady;
     private static int visibleBalance = -1;
     private static int currencyBindAttempts;
@@ -47,6 +48,7 @@ internal static class NativeCampaignHub
         NativeProfileSelector.InitializeCampaign(harmony, logger);
         NativeCampaignScreens.Initialize(harmony, logger);
         NativeCampaignShop.Initialize(harmony, logger);
+        NativeCampaignAdventure.Initialize(harmony, logger);
         Patch(harmony, typeof(Hub), "Start", nameof(StartHub));
         Patch(harmony, typeof(ConnectionIndicator), "SetIndicator", nameof(HideConnectionIndicator), args: new[] { typeof(bool) });
         Patch(harmony, typeof(Box), "UpdateUIEvents", nameof(ConfigureButtons), postfix: true);
@@ -78,6 +80,7 @@ internal static class NativeCampaignHub
         NativeShop.UpdateCampaign();
         var scene = SceneMgr.IsInitialized() ? SceneMgr.Get() : null;
         if (scene == null) return;
+        NativeCampaignAdventure.Update(scene);
         var mode = scene.GetMode();
         bool transitioning = scene.IsTransitionNowOrPending();
         UpdateSectionShop(!transitioning && Profile != null && IsShopSection(mode));
@@ -89,11 +92,21 @@ internal static class NativeCampaignHub
             ConfirmOpened();
             RefreshStoreButton(boundBox);
             PrepareSectionShop(boundBox);
-            if (matchResult != null && menu.AtHub && !NativeProfileSelector.BlocksHome &&
-                UniversalInputManager.Get()?.IsDialogActive() == false)
+            if (menu.AtHub && !NativeProfileSelector.BlocksHome &&
+                UniversalInputManager.Get()?.IsDialogActive() == false && DialogManager.Get()?.ShowingDialog() == false)
             {
-                NativeProfileSelector.ShowNotice(matchResult, "Кампания");
-                matchResult = null;
+                if (matchResult != null)
+                {
+                    if (NativeCampaignText.Show(matchInterrupted ? "MATCH_INTERRUPTED" : "REWARDS_SAVED",
+                        matchInterrupted ? NativeCampaignText.Campaign : NativeCampaignText.Local("Полученные награды", "Rewards Received"),
+                        matchResult, NativeCampaignText.Continue))
+                        matchResult = null;
+                }
+                else if (reopenModes)
+                {
+                    reopenModes = false;
+                    OpenModes();
+                }
             }
         }
         else if (menu.HasProfile && menu.AtHub && !menu.Playing && !hubRequested &&
@@ -346,7 +359,7 @@ internal static class NativeCampaignHub
     {
         if (!ModesReady || !CanOpen()) return;
         menu.OpenModes();
-        NativeProfileSelector.ShowCampaign(menu);
+        if (!menu.AtHub) NativeProfileSelector.ShowCampaign(menu);
     }
 
     internal static void OpenProfiles()
@@ -356,10 +369,13 @@ internal static class NativeCampaignHub
         NativeProfileSelector.ShowCampaign(menu);
     }
 
-    internal static void ReturnFromMatch(string message)
+    internal static void ReopenModesAfterAdventureFailure() => reopenModes = true;
+
+    internal static void ReturnFromMatch(string message, bool interrupted)
     {
         menu.CloseToHub();
         matchResult = message;
+        matchInterrupted = interrupted;
     }
 }
 #endif

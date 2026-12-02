@@ -648,7 +648,14 @@ internal static class NativeShop
         catch (Exception error) { Refuse("sub-tab tick: " + error.Message); }
         if (campaignCommit == null) return;
         try { TickPurchaseWait(); }
-        catch (Exception error) { Refuse("campaign purchase: " + error); RecoverUI(); }
+        catch (Exception error) { Fail("campaign purchase", error); RecoverCampaignPurchase(); }
+    }
+
+    private static void RecoverCampaignPurchase()
+    {
+        string message = committed ? NativeCampaignText.PurchaseRefresh : NativeCampaignText.PurchaseFailed;
+        RecoverUI();
+        NativeCampaignText.Show("SHOP_PURCHASE", NativeCampaignText.Shop, message, NativeCampaignText.Back);
     }
 #endif
 
@@ -3003,9 +3010,8 @@ internal static class NativeShop
             if (resultShown) Acknowledge(StoreManager.Get(), committed, transaction);
             else
             {
-                Fail("purchase timeout", new InvalidOperationException(committed
+                RecoverFailedPurchase("purchase timeout", new InvalidOperationException(committed
                     ? "committed purchase projection timed out; restart reprojects ledger" : "purchase UI timed out; no debit"));
-                RecoverUI();
             }
             return;
         }
@@ -3057,9 +3063,17 @@ internal static class NativeShop
             }
             catch (Exception error)
             {
+                string message = (error.InnerException ?? error).Message;
+#if ENGINE_SOURCE
+                if (campaignCommit != null)
+                {
+                    log.LogWarning("CAMPAIGN_NATIVE purchase commit failed " + error);
+                    message = NativeCampaignText.PurchaseFailed;
+                }
+#endif
                 if (campaignCommit == null)
                     RecoverStep("purchase refresh", () => { RefreshWallet(); RefreshPrices(); products.UpdateProductStatus(); });
-                Call(store, "HandleCommercePurchaseFailure", (error.InnerException ?? error).Message);
+                Call(store, "HandleCommercePurchaseFailure", message);
                 successSent = true; Refuse("commit failed: " + (error.InnerException ?? error).Message); return;
             }
         }
@@ -3088,7 +3102,7 @@ internal static class NativeShop
         catch (Exception error)
         {
             Refuse("committed; projection/completion failed: " + (error.InnerException ?? error).Message);
-            if (successSent) { Fail("committed completion", error); RecoverUI(); } // Before dispatch, retry projection without another debit.
+            if (successSent) RecoverFailedPurchase("committed completion", error); // Before dispatch, retry projection without another debit.
         }
     }
     private static void SuccessShown(Transaction __0, bool __result)
@@ -3117,9 +3131,18 @@ internal static class NativeShop
                     auth.CompletePurchaseSuccess(purchase);
                 }
             }
-            catch (Exception error) { Fail("success UI", error); RecoverUI(); }
+            catch (Exception error) { RecoverFailedPurchase("success UI", error); }
             yield return null;
         }
+    }
+
+    private static void RecoverFailedPurchase(string step, Exception error)
+    {
+        Fail(step, error);
+#if ENGINE_SOURCE
+        if (campaignCommit != null) { RecoverCampaignPurchase(); return; }
+#endif
+        RecoverUI();
     }
 
     private static void RefreshPurchaseWallet(bool campaign)

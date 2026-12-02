@@ -181,6 +181,29 @@ site NativeBigCardWatchdog.ResolveAdmissionBindings | Field | HistoryManager.Run
 
 # NativeCosmeticCheck+<>c__DisplayClass28_0`1.<Asset>b__1
 
+# NativeCampaignAdventure.Patch
+row M AdventureConfig IsMissionAvailable (System.Int32) # the campaign owns mission availability while its adventure route is open
+row M AdventureMissionDisplay ShowAdventureCompletePopup () # campaign rewards follow the local match settlement path
+row M AdventureProgressMgr CanPlayScenario (System.Int32,System.Boolean) # project the campaign's unlock order to the native screen
+row M AdventureProgressMgr HasDefeatedScenario (System.Int32,System.Boolean&) # read completion from the active campaign save
+row M AdventureProgressMgr IsWingLocked (AdventureWingDef) # project campaign wing ownership to the native screen
+site NativeCampaignAdventure.Patch | Method | (unknown type) # shared patch forwarding; these rows and the existing adventure and matchmaking rows cover its targets
+
+# NativeCampaignHub.Initialize
+site NativeCampaignHub.Initialize | Method | GameSaveDataManager.Request (not on this type) # shared campaign screen initialization reaches the generic save request row above
+site NativeCampaignHub.Initialize | MoveNext | (unknown iterator) # shared initialization reaches the pack director iterator listed above
+
+# NativeCampaignScreens.Initialize / Patch / UsePublishedBatch
+site NativeCampaignScreens.Initialize | Method | CollectionManager.OnDeckCreated (not on this type) # native deck creation acknowledgement with nullable hero ID
+site NativeCampaignScreens.Patch | Method | (unknown type) # shared patch forwarding; targets are named in NativeCampaignScreens.Initialize
+row F NetCache+NetCacheBatchRequest m_requests # reads the native batch request map
+row F NetCache+Request m_reload # makes a native batch consume the locally published cache
+site NativeCampaignScreens.UsePublishedBatch | Field | (unknown type) # fields above are reached from the boxed native batch
+site NativeCampaignScreens.UsePublishedBatch | Property | (unknown type) # reads Key and Value from the BCL map entries
+
+# NativeCampaignShop.Initialize
+site NativeCampaignShop.<Initialize>g__Patch|11_0 | Method | (unknown type) # shared patch forwarding for native shop initialization and transaction hooks
+
 # NativeCosmeticCheck+<Asset>d__28`1.MoveNext
 
 # NativeCosmeticCheck+<CheckPet>d__33.MoveNext
@@ -405,7 +428,6 @@ site NativeRewardUI.FitLabel | Property | UnityEngine.Component.characterSize (n
 # NativeRewardUI.LoadRaw
 row M AssetLoader LoadGameObject # GetMethods().Single(name == LoadGameObject && 5 parameters): reward and rank prefab load; a miss falls back to the saved-rewards popup
 site NativeRewardUI.LoadRaw | Enumerate | (unknown type) # rows above: the loader Single(...); AssetReference op_Implicit is outside references/game
-site NativeRewardUI.LoadRaw | Method | (unknown type) # rows above: the loader Single(...); AssetReference op_Implicit is outside references/game
 
 # NativeShop.Hook
 site NativeShop.Hook | Patch | (target not known from the IL) # covered by the NativeShop ReflectionBindings row table, which the scanner reads (ShopRows)
@@ -514,10 +536,10 @@ site NativeTurnTimerOption.Initialize | Patch | (target not known from the IL) #
 row F DeckTemplatePicker m_currentSelectedDeck # recipe guide: which template is selected
 site NativeUIProbe+<>c__DisplayClass274_0.<CurrentRecipeGuide>b__0 | Field | (unknown type) # FindCurrentRecipeGuide reads the picker's selected template; recipe guide only
 
-# NativeUIProbe+<MassBoosterOpened>d__487.MoveNext
+# NativeUIProbe+<MassBoosterOpened>d__486.MoveNext
 row F PackOpeningDirector m_massPackOpeningHighlights # mass pack opening: the widgets must have loaded before the receipt is fed
 row F PackOpeningDirector m_massPackOpeningSummary # mass pack opening: the widgets must have loaded before the receipt is fed
-site NativeUIProbe+<MassBoosterOpened>d__487.MoveNext | Field | (unknown type) # director is a local typed PackOpeningDirector; rows above. A miss fails the pack opening closed
+site NativeUIProbe+<MassBoosterOpened>d__486.MoveNext | Field | (unknown type) # director is a local typed PackOpeningDirector; rows above. A miss fails the pack opening closed
 
 # NativeUIProbe.Batch
 row F NetCache+NetCacheBatchRequest m_requests # cache batch requests are made non-reloading while the probe is active
@@ -555,6 +577,7 @@ site NativeUIProbe.Hook | Method | (unknown type) # rows above cover the Hook ca
 # NativeUIProbe.Initialize
 row M EntityBase GetTag # GetMethods().Single(name == GetTag && 1 parameter of int or GAME_TAG): preview tag hooks
 row M NetCache OnNetCacheObjReceived # NativeUIProjection.ResolvePublisher: the one generic non-public publisher
+site NativeUIProjection.ResolvePublisher | Enumerate | (unknown type) # the publisher is discovered through the shared cache resolver
 row E PackOpeningDirector NewHighlightsReadyImpl # mass pack opening page iterator
 site NativeUIProbe.Initialize | Enumerate | EntityBase.(members chosen at run time) # rows above: EntityBase GetTag Single(...), the NetCache publisher lookup and the mass-page iterator (MassPageMoveNext)
 site NativeUIProbe.Initialize | Enumerate | NetCache.(members chosen at run time) # rows above: EntityBase GetTag Single(...), the NetCache publisher lookup and the mass-page iterator (MassPageMoveNext)
@@ -608,9 +631,9 @@ site ProfileFormKit.Request | Method | (unknown type) # NativeRewardUI.LoadRaw l
 # Added after the review: closures and table rows the scanner now follows
 site NativeAchievementStep+<>c__DisplayClass94_0.<SerializedAudioFields>b__1 | Property | (unknown type) # diagnostic: only logs, a missing member degrades to null
 site NativeBigCardWatchdog.ResolveAdmissionBindings | Field | HistoryManager+BigCardEntry.RunFinishedCallbackAndDestroyBigCard (not on this type) # the row table's Method rows read as Field names on the other type; the real rows are listed above
-site NativeShop+<>c__DisplayClass263_1.<.cctor>b__7 | Field | (unknown type) # the lazy resolver of NativeShop.ReflectionBindings, whose rows the scanner reads directly
-site NativeShop+<>c__DisplayClass263_1.<.cctor>b__7 | Method | (unknown type) # the lazy resolver of NativeShop.ReflectionBindings, whose rows the scanner reads directly
-site NativeShop+<>c__DisplayClass263_1.<.cctor>b__7 | Property | (unknown type) # the lazy resolver of NativeShop.ReflectionBindings, whose rows the scanner reads directly
+site NativeShop+<>c__DisplayClass280_1.<.cctor>b__7 | Field | (unknown type) # the lazy resolver of NativeShop.ReflectionBindings, whose rows the scanner reads directly
+site NativeShop+<>c__DisplayClass280_1.<.cctor>b__7 | Method | (unknown type) # the lazy resolver of NativeShop.ReflectionBindings, whose rows the scanner reads directly
+site NativeShop+<>c__DisplayClass280_1.<.cctor>b__7 | Property | (unknown type) # the lazy resolver of NativeShop.ReflectionBindings, whose rows the scanner reads directly
 site NativeUIProbe.BeforeMassRevealAll | Field | (unknown type) # reads the same PackOpeningDirector fields as MassPageCards, rowed under the pack reveal proof
 site NativeUIProbe.MassPageCards | Field | (unknown type) # m_massPackOpeningHiddenCards and HiddenCards.m_cards, rowed under the pack reveal proof
 site NativeBigCardWatchdog.ResolveAdmissionBindings | Field | HistoryManager+BigCardEntry.CutoffBigCardTransformEffects (not on this type) # the row table splits on row[0], and the scan reads both arms; the real field and method rows are listed under NativeBigCardWatchdog above

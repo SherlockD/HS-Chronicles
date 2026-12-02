@@ -369,7 +369,7 @@ public sealed class OfflineProbe : BaseUnityPlugin
             {
                 ClientChecks.ReleaseCardCheck();
                 SaveHold.Release();
-                campaignMenu = new NativeCampaignMenu(rules, launchContext.RootProfilePath);
+                campaignMenu = new NativeCampaignMenu(rules, launchContext.RootProfilePath, Logger);
                 NativeCampaignHub.Start(campaignMenu, () => WriteLoadedMarker(previewIdentity));
                 return;
             }

@@ -288,8 +288,8 @@ internal static class NativeCampaignScreens
 
     private static void ShowDeckError(Exception error)
     {
-        log.LogWarning("CAMPAIGN_NATIVE deck change refused: " + error.Message);
-        NativeProfileSelector.ShowError(error.Message, "Колода");
+        log.LogWarning("CAMPAIGN_NATIVE deck change refused: " + error);
+        NativeCampaignText.Show("DECK_EDIT", NativeCampaignText.Deck, NativeCampaignText.DeckChangeFailed, NativeCampaignText.Back);
     }
 
     private static void PublishLadder()
@@ -338,8 +338,10 @@ internal static class NativeCampaignScreens
         }
         catch (InvalidOperationException error)
         {
-            log.LogWarning("CAMPAIGN_NATIVE play refused: " + error.Message);
-            NativeProfileSelector.ShowError(error.Message);
+            log.LogWarning("CAMPAIGN_NATIVE play refused: " + error);
+            NativeCampaignText.Show("PLAY_DECK", NativeCampaignText.Deck,
+                deck.Cards.Values.Sum() == Profile.Rules.DeckSize ? NativeCampaignText.MatchInterrupted : NativeCampaignText.ChooseCompleteDeck,
+                NativeCampaignText.Back);
         }
         return false;
     }
@@ -428,11 +430,21 @@ internal static class NativeCampaignScreens
 
     internal static void OpenPacks()
     {
-        Prepare();
-        PublishBoosters();
-        openingPack = false;
-        SceneMgr.Get().SetNextMode(SceneMgr.Mode.PACKOPENING);
-        log.LogInfo("CAMPAIGN_NATIVE packs");
+        try
+        {
+            Prepare();
+            PublishBoosters();
+            openingPack = false;
+            SceneMgr.Get().SetNextMode(SceneMgr.Mode.PACKOPENING);
+            log.LogInfo("CAMPAIGN_NATIVE packs");
+        }
+        catch (Exception error)
+        {
+            log.LogError("CAMPAIGN_NATIVE pack screen failed " + error);
+            NativeCampaignText.Show("PACK_SCREEN", NativeCampaignText.Packs,
+                NativeCampaignText.Local("Экран комплектов не открылся. Попробуйте открыть его снова.",
+                    "The packs screen could not open. Try opening it again."), NativeCampaignText.Back);
+        }
     }
 
     internal static int BoosterId(string era, string offer) => era == "goblins-vs-gnomes" && offer == "gvg"
@@ -468,12 +480,14 @@ internal static class NativeCampaignScreens
     {
         __state = 0;
         if (!PackScene || openingPack || __0 == null || __1 != 1 || !boosters.ContainsKey(__0.GetBoosterId())) return false;
+        bool saved = false;
         try
         {
             int id = __0.GetBoosterId();
             if (!(fakeBoosterCards.GetValue(__instance) is System.Collections.IList list))
                 throw new InvalidOperationException("The native pack reveal is unavailable.");
             var cards = Profile.OpenPack((era, offer) => BoosterId(era, offer) == id);
+            saved = true;
             list.Clear();
             foreach (string card in cards) __instance.AddFakeBoosterCard(CampaignCardId(card), TAG_PREMIUM.NORMAL);
             openingPack = true;
@@ -484,7 +498,13 @@ internal static class NativeCampaignScreens
         catch (Exception error)
         {
             log.LogError("CAMPAIGN_NATIVE pack refused " + error);
-            NativeProfileSelector.ShowError(error.Message, "Комплекты");
+            if (saved)
+            {
+                try { PublishBoosters(); }
+                catch (Exception refreshError) { log.LogError("CAMPAIGN_NATIVE pack count refresh failed " + refreshError); }
+            }
+            NativeCampaignText.Show("PACK_OPEN", NativeCampaignText.Packs,
+                saved ? NativeCampaignText.PackRefresh : NativeCampaignText.PackFailed, NativeCampaignText.Back);
             return false;
         }
     }
@@ -500,9 +520,17 @@ internal static class NativeCampaignScreens
     {
         if (!openingPack) return;
         openingPack = false;
-        SyncCollection();
-        PublishBoosters();
-        log.LogInfo("CAMPAIGN_NATIVE pack finished");
+        try
+        {
+            PublishBoosters();
+            SyncCollection();
+            log.LogInfo("CAMPAIGN_NATIVE pack finished");
+        }
+        catch (Exception error)
+        {
+            log.LogError("CAMPAIGN_NATIVE pack projection failed " + error);
+            NativeCampaignText.Show("PACK_REFRESH", NativeCampaignText.Packs, NativeCampaignText.PackRefresh, NativeCampaignText.Back);
+        }
     }
 
     private static bool CanOpenPack(UnopenedPack __instance, ref string __0, ref bool __result)

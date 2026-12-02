@@ -4,50 +4,58 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Xml;
+using BepInEx.Logging;
 using SabberStoneCore.Campaigns;
 
 internal sealed class NativeCampaignMenu : IDisposable
 {
-    private enum Screen { Profiles, Hub, Advance, Adventure, Wing }
+    private enum Screen { Profiles, Hub, Adventures, Wings, Bosses }
     private const int PageSize = 5;
     private readonly CampaignRules startingRules;
     private readonly IReadOnlyDictionary<string, CampaignRules> installedRules;
     private readonly string folder;
+    private readonly ManualLogSource log;
     private NativeCampaignProfile profile;
     private Screen screen;
     private int page;
+    private string adventureId;
+    private Screen wingsBack;
     private IGrouping<(string AdventureId, string WingTitle), CampaignEncounter> wing;
 
     internal sealed class Row
     {
         internal readonly string Id, Label;
         internal readonly Action Action;
-        internal Row(string id, string label, Action action) { Id = id; Label = label; Action = action; }
+        internal readonly bool Selected, Refresh;
+        internal Row(string id, string label, Action action, bool selected = false, bool refresh = true)
+        { Id = id; Label = label; Action = action; Selected = selected; Refresh = refresh; }
     }
 
     internal NativeCampaignProfile Profile => profile;
     internal bool HasProfile => profile != null;
     internal bool AtHub => screen == Screen.Hub;
+    internal bool AtProfiles => screen == Screen.Profiles;
     internal bool HasModes => HasProfile && (Rules.Encounters.Count != 0 || NextRules != null);
     internal int UnopenedPacks => profile?.UnopenedPacks ?? 0;
     internal bool Playing { get; private set; }
     internal string Status { get; private set; }
     internal string Title => screen switch
     {
-        Screen.Profiles => "Историческая кампания · Профили",
-        Screen.Advance => "Переход в следующую эпоху",
-        Screen.Adventure => "Приключение · " + EraTitle(Rules.EraId),
-        Screen.Wing => wing.Key.WingTitle,
-        _ => "Историческая кампания"
+        Screen.Profiles => NativeCampaignText.Profiles,
+        Screen.Adventures => NativeCampaignText.Campaign,
+        Screen.Wings => AdventureTitle(adventureId),
+        Screen.Bosses => wing.Key.WingTitle,
+        _ => NativeCampaignText.Campaign
     };
 
     private CampaignRules Rules => profile.Rules;
 
-    internal NativeCampaignMenu(IReadOnlyDictionary<string, CampaignRules> rules, string rootProfile)
+    internal NativeCampaignMenu(IReadOnlyDictionary<string, CampaignRules> rules, string rootProfile, ManualLogSource logger)
     {
         installedRules = rules;
         startingRules = rules[CampaignEraCatalog.FirstEraId];
         folder = NativeCampaignProfile.Folder(rootProfile, startingRules);
+        log = logger;
     }
 
     internal void ResumeLastProfile()
@@ -57,16 +65,80 @@ internal sealed class NativeCampaignMenu : IDisposable
             string id = NativeCampaignProfile.SelectedId(folder);
             if (id != null) Enter(NativeCampaignProfile.Open(folder, FindRules, id));
         }
-        catch (Exception error) when (IsProfileError(error)) { Status = error.Message; }
+        catch (Exception error) when (IsProfileError(error))
+        {
+            log.LogWarning("CAMPAIGN_PROFILE_RESUME " + error);
+            Status = NativeCampaignText.ProfileUnavailable;
+        }
     }
 
     internal void OpenProfiles() => Open(Screen.Profiles);
     internal void CloseToHub() { Status = null; Open(Screen.Hub); }
-    internal void OpenModes() => Open(Screen.Adventure);
+    internal void OpenModes()
+    {
+        var adventures = Rules.Encounters.Select(encounter => encounter.AdventureId).Distinct().Take(2).ToArray();
+        if (adventures.Length == 1 && !CanAdvance) OpenAdventure(adventures[0], Screen.Hub);
+        else Open(Screen.Adventures);
+    }
+
+    internal bool Back()
+    {
+        if (screen == Screen.Bosses) Open(Screen.Wings);
+        else if (screen == Screen.Wings) Open(wingsBack);
+        else CloseToHub();
+        return AtHub;
+    }
 
     private CampaignRules FindRules(string id) => id != null && installedRules.TryGetValue(id, out var rules) ? rules : null;
     private CampaignRules NextRules => FindRules(CampaignEraCatalog.Installed.Next(Rules.EraId)?.Id);
+    private bool CanAdvance => NextRules is CampaignRules next && profile.CanAdvanceTo(next);
     internal static string EraTitle(string id) => CampaignEraCatalog.Installed.Find(id)?.Title ?? id;
+
+    private static string AdventureTitle(string id)
+    {
+        var adventure = CampaignEraCatalog.Installed.FindAdventure(id);
+        return adventure == null ? id : NativeCampaignText.Local(adventure.Title, adventure.EnglishTitle ?? adventure.Title);
+    }
+
+    private void OpenAdventure(string id, Screen back)
+    {
+        if (NativeCampaignAdventure.TryOpen(profile, id, StartAdventure)) CloseToHub();
+        else { adventureId = id; wingsBack = back; Open(Screen.Wings); }
+    }
+
+    private void ConfirmAdvance()
+    {
+        var target = NextRules;
+        if (target == null || !profile.CanAdvanceTo(target)) return;
+        var current = profile;
+        string title = EraTitle(target.EraId);
+        DialogManager.Get()?.ShowUniquePopup(new AlertPopup.PopupInfo {
+            m_id = "HS_CHRONICLES_ADVANCE_ERA",
+            m_headerText = NativeCampaignText.Local("Следующая эпоха", "Next Era"),
+            m_text = NativeCampaignText.Local($"Перейти в эпоху «{title}»? В новой эпохе рейтинг начнётся заново.",
+                $"Advance to {title}? Your rank starts over in the new era."),
+            m_showAlertIcon = false, m_iconSet = AlertPopup.PopupInfo.IconSet.None,
+            m_responseDisplay = AlertPopup.ResponseDisplay.CONFIRM_CANCEL,
+            m_confirmText = NativeCampaignText.Local("Перейти", "Advance"),
+            m_cancelText = NativeCampaignText.Back, m_keyboardEscIsCancel = true,
+            m_responseCallback = (response, _) => {
+                if (response != AlertPopup.Response.CONFIRM || profile != current || NextRules != target || !profile.CanAdvanceTo(target)) return;
+                try
+                {
+                    profile.AdvanceTo(target);
+                    CloseToHub();
+                    NativeProfileSelector.CloseCampaign();
+                }
+                catch (Exception error) when (IsProfileError(error))
+                {
+                    log.LogWarning("CAMPAIGN_ADVANCE_ERA " + error);
+                    NativeCampaignText.Show("ERA_FAILED", NativeCampaignText.Campaign,
+                        NativeCampaignText.Local("Не удалось перейти в новую эпоху. Попробуйте снова.",
+                            "The next era could not open. Try again."), NativeCampaignText.Back);
+                }
+            }
+        });
+    }
 
     internal IEnumerable<Row> Rows()
     {
@@ -74,62 +146,66 @@ internal sealed class NativeCampaignMenu : IDisposable
         {
             case Screen.Profiles:
                 var slots = NativeCampaignProfile.List(folder);
-                foreach (var row in Pages(slots.Select(slot => new Row("profile." + slot.Id, slot.Error == null ? slot.Name : slot.Name + " · недоступен",
+                foreach (var row in Pages(slots.Select(slot => new Row("profile." + slot.Id, slot.Error == null ? slot.Name :
+                    slot.Name + NativeCampaignText.Local(" · недоступен", " · unavailable"),
                     slot.Error == null ? () => { if (profile?.Id == slot.Id) CloseToHub(); else Enter(NativeCampaignProfile.Open(folder, FindRules, slot.Id)); }
-                        : null)))) yield return row;
+                        : null, selected: profile?.Id == slot.Id)))) yield return row;
                 if (slots.Count < ProfileCatalog.MaximumSlots)
-                    yield return new Row("profile.new", "Создать профиль", () => Enter(NativeCampaignProfile.Create(folder, startingRules, NewName(slots), NewSeed())));
+                    yield return new Row("profile.new", NativeCampaignText.Local("Создать профиль", "Create Profile"),
+                        () => Enter(NativeCampaignProfile.Create(folder, startingRules, NewName(slots), NewSeed())));
                 yield return HasProfile
-                    ? Navigate("back", "Назад", Screen.Hub)
-                    : new Row("quit", "Выход", () => UnityEngine.Application.Quit());
+                    ? Navigate("back", NativeCampaignText.Back, Screen.Hub)
+                    : new Row("quit", NativeStrings.Get("GLOBAL_QUIT", NativeCampaignText.Local("Выход", "Quit")), () => UnityEngine.Application.Quit());
                 break;
-            case Screen.Advance:
-                var target = NextRules;
-                if (target != null && profile.CanAdvanceTo(target))
-                    yield return new Row("era.confirm", "Перейти · " + EraTitle(target.EraId), () =>
-                    {
-                        profile.AdvanceTo(target);
-                        Open(Screen.Adventure);
-                        Status = "Открыта эпоха «" + EraTitle(target.EraId) + "». Начат новый рейтинг.";
-                    });
-                yield return Navigate("back", "Назад", Screen.Adventure);
-                break;
-            case Screen.Adventure:
+            case Screen.Adventures:
                 var next = NextRules;
-                if (next != null && profile.CanAdvanceTo(next))
-                    yield return Navigate("era.advance", "Следующая эпоха · " + EraTitle(next.EraId), Screen.Advance);
-                foreach (var group in Rules.Encounters.GroupBy(encounter => (encounter.AdventureId, encounter.WingTitle)))
+                if (next != null)
+                {
+                    bool canAdvance = profile.CanAdvanceTo(next);
+                    yield return new Row("era.advance", NativeCampaignText.Local("Следующая эпоха · ", "Next Era · ")
+                        + EraTitle(next.EraId) + State(false, canAdvance), canAdvance ? ConfirmAdvance : null, refresh: false);
+                }
+                foreach (string id in Rules.Encounters.Select(encounter => encounter.AdventureId).Distinct())
+                    yield return new Row("adventure." + id, AdventureTitle(id), () => OpenAdventure(id, Screen.Adventures));
+                yield return Navigate("back", NativeCampaignText.Back, Screen.Hub);
+                break;
+            case Screen.Wings:
+                foreach (var group in Rules.Encounters.Where(encounter => encounter.AdventureId == adventureId)
+                    .GroupBy(encounter => (encounter.AdventureId, encounter.WingTitle)))
                 {
                     var first = group.First();
                     bool unlocked = profile.IsAdventureUnlocked(first);
-                    string label = group.Key.WingTitle + (group.All(profile.HasWonAdventure) ? " · Пройдено"
-                        : unlocked ? "" : " · Закрыто");
+                    string label = group.Key.WingTitle + State(group.All(profile.HasWonAdventure), unlocked);
                     yield return new Row("wing." + first.ScenarioId, label,
-                        unlocked ? () => { wing = group; Open(Screen.Wing); } : null);
+                        unlocked ? () => { wing = group; Open(Screen.Bosses); } : null);
                 }
-                yield return Navigate("back", "Назад", Screen.Hub);
+                yield return Navigate("back", NativeCampaignText.Back, wingsBack);
                 break;
-            case Screen.Wing:
+            case Screen.Bosses:
                 foreach (var encounter in wing)
                 {
                     bool unlocked = profile.IsAdventureUnlocked(encounter);
-                    string label = (encounter.Title ?? CardName(encounter.HeroId)) + (profile.HasWonAdventure(encounter) ? " · Пройдено"
-                        : unlocked ? "" : " · Закрыто");
+                    string label = (encounter.Title ?? CardName(encounter.HeroId)) + State(profile.HasWonAdventure(encounter), unlocked);
                     yield return new Row("encounter." + encounter.ScenarioId, label,
                         unlocked && profile.HasCompleteDeck ? () => StartAdventure(encounter) : null);
                 }
-                yield return Navigate("back", "К крыльям", Screen.Adventure);
+                yield return Navigate("back", NativeCampaignText.Back, Screen.Wings);
                 break;
         }
     }
+
+    private static string State(bool completed, bool unlocked) => completed
+        ? NativeCampaignText.Local(" · Пройдено", " · Completed")
+        : unlocked ? "" : NativeCampaignText.Local(" · Закрыто", " · Locked");
 
     private IEnumerable<Row> Pages(IEnumerable<Row> source)
     {
         var rows = source.ToArray();
         page = Math.Min(page, Math.Max(0, (rows.Length - 1) / PageSize));
         foreach (var row in rows.Skip(page * PageSize).Take(PageSize)) yield return row;
-        if (page > 0) yield return new Row("previous", "Предыдущая страница", () => page--);
-        if ((page + 1) * PageSize < rows.Length) yield return new Row("next", "Следующая страница", () => page++);
+        if (page > 0) yield return new Row("previous", NativeCampaignText.Local("Предыдущая страница", "Previous Page"), () => page--);
+        if ((page + 1) * PageSize < rows.Length)
+            yield return new Row("next", NativeCampaignText.Local("Следующая страница", "Next Page"), () => page++);
     }
 
     private string CardName(string id) => CardName(Rules, id);
@@ -159,7 +235,8 @@ internal sealed class NativeCampaignMenu : IDisposable
     private static string NewName(IReadOnlyList<NativeCampaignProfile.Slot> slots)
     {
         var names = new HashSet<string>(slots.Select(slot => slot.Name), StringComparer.OrdinalIgnoreCase);
-        return Enumerable.Range(1, ProfileCatalog.MaximumSlots).Select(i => "Профиль " + i).First(name => !names.Contains(name));
+        return Enumerable.Range(1, ProfileCatalog.MaximumSlots).Select(i => NativeCampaignText.Local("Профиль ", "Profile ") + i)
+            .First(name => !names.Contains(name));
     }
 
     internal void StartSelectedMatch(NativeCampaignProfile.SavedDeck deck)
@@ -175,17 +252,21 @@ internal sealed class NativeCampaignMenu : IDisposable
         Playing = true;
     }
 
-    private void ReturnFromMatch(string message)
+    private void ReturnFromMatch(string message, bool interrupted)
     {
         Playing = false;
-        NativeCampaignHub.ReturnFromMatch(message);
+        NativeCampaignHub.ReturnFromMatch(message, interrupted);
     }
 
     internal void Execute(Row row)
     {
         Status = null;
         try { row.Action?.Invoke(); }
-        catch (Exception error) when (IsProfileError(error)) { Status = error.Message; }
+        catch (Exception error) when (IsProfileError(error))
+        {
+            log.LogWarning("CAMPAIGN_MENU " + row.Id + " " + error);
+            Status = screen == Screen.Profiles ? NativeCampaignText.ProfileUnavailable : NativeCampaignText.MatchInterrupted;
+        }
     }
 
     private static bool IsProfileError(Exception error) => error is InvalidOperationException || error is IOException ||

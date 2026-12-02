@@ -36,6 +36,8 @@ internal static class NativeProfileSelector
         emptyCampaignOpened = opened;
         startupPending = true;
     }
+
+    internal static void CloseCampaign() => popup?.Hide();
 #endif
 
     internal static bool BlocksHome => startupPending || popup != null && popup.IsShown();
@@ -531,6 +533,8 @@ internal sealed class NativeProfileMenu : ButtonListMenu
         campaign = menu;
         Build();
         Show();
+        if (menu.AtProfiles)
+            ProfileFormKit.Request(() => { if (this != null && IsShown() && campaign.AtProfiles) Build(); }, true);
     }
 
     private void BuildCampaign()
@@ -548,8 +552,14 @@ internal sealed class NativeProfileMenu : ButtonListMenu
             var control = Plank("Campaign-" + item.Id, "campaign." + item.Id, item.Label, _ =>
             {
                 campaign.Execute(item);
-                if (campaign.Playing || campaign.AtHub) Hide(); else Build();
+                if (campaign.Playing || campaign.AtHub) Hide();
+                else if (item.Refresh) Build();
             });
+            if (item.Selected)
+            {
+                selectedControls.Add(control);
+                MarkCurrent(control, ProfileFormKit.Ready, item.Label, NativeCampaignText.Local("Текущий", "Current"));
+            }
             if (item.Action == null) control.SetEnabled(false);
         }
     }
@@ -630,7 +640,7 @@ internal sealed class NativeProfileMenu : ButtonListMenu
         else if (action == ProfileEscape.Close)
         {
 #if ENGINE_SOURCE
-            campaign?.CloseToHub();
+            if (campaign != null && !campaign.Back()) { Build(); return true; }
 #endif
             Hide();
         }
@@ -1871,7 +1881,7 @@ internal sealed class NativeProfileMenu : ButtonListMenu
         if (startup || wizard || loading) return;
         if (pacePage) { LeavePace(); return; }
 #if ENGINE_SOURCE
-        campaign?.CloseToHub();
+        if (campaign != null && !campaign.Back()) { Build(); return; }
 #endif
         base.OnBlockerRelease(e);
     }

@@ -1,7 +1,6 @@
 #if ENGINE_SOURCE
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using BepInEx.Logging;
 using System.Collections;
@@ -60,12 +59,10 @@ internal static class NativeCampaignShop
         catch (Exception error)
         {
             log.LogError("CAMPAIGN_NATIVE shop failed " + error);
-            NativeProfileSelector.ShowError(error.InnerException?.Message ?? error.Message, ShopTitle);
+            NativeCampaignText.Show("SHOP_OPEN", NativeCampaignText.Shop, NativeCampaignText.ShopUnavailable, NativeCampaignText.Back);
         }
         finally { Opening = false; }
     }
-
-    private static string ShopTitle => NativeStrings.Get("GLUE_STORE_OPEN_BUTTON_TEXT", "Shop");
 
     private static void PrepareCatalog()
     {
@@ -168,6 +165,11 @@ internal static class NativeCampaignShop
         lastPurchase = __0;
         var profile = Profile;
         int quantity = __0.Quantity;
+        if (quantity > profile.Gold / offer.Gold)
+        {
+            NativeCampaignText.Show("SHOP_GOLD", NativeCampaignText.Shop, NativeCampaignText.NotEnoughGold, NativeCampaignText.Back);
+            return false;
+        }
         try
         {
             NativeShop.StartCampaignPurchase(__instance, __0, () =>
@@ -178,9 +180,10 @@ internal static class NativeCampaignShop
                 log.LogInfo("CAMPAIGN_NATIVE packs bought quantity=" + quantity);
             }, NativeCampaignScreens.PublishBoosters);
         }
-        catch (Exception error) when (error is InvalidOperationException || error is IOException || error is UnauthorizedAccessException)
+        catch (Exception error)
         {
-            NativeProfileSelector.ShowError(error.Message, ShopTitle);
+            log.LogWarning("CAMPAIGN_NATIVE purchase refused " + error);
+            NativeCampaignText.Show("SHOP_PURCHASE", NativeCampaignText.Shop, NativeCampaignText.PurchaseFailed, NativeCampaignText.Back);
         }
         return false;
     }

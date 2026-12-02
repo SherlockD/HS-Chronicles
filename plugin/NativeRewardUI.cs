@@ -17,7 +17,7 @@ internal static class NativeRewardUI
     private static string fallbackReason = "", ackRetryReason = "", summaryBody = "", summaryHeader = "", noItemsText = "";
     private static string playedDeck, placementFacts = "hub";
     private static int generation, createdMask, openedMask, narrativeSuppressions, detailsAttempt;
-    private static float loadBegan, revealBegan, allOpenedAt = -1, doneReadyAt, nextWatch;
+    private static float loadBegan, revealBegan, allOpenedAt = -1, doneReadyAt, closingBegan, nextWatch;
     private static int reachableMask;
     // GAMEPLAY only: the camera the boxes were framed for, and the one this presentation registered for PegUI input.
     private static Camera placedCamera, inputAdded;
@@ -152,15 +152,19 @@ internal static class NativeRewardUI
         if (phase == LocalRewardPhase.Revealing || phase == LocalRewardPhase.DoneReady) Watch();
     }
 
-    internal static bool BeginCampaignRewards(string id, EndGameScreen screen, int gold, int dust, Action<bool> done)
+    internal static bool BeginCampaignRewards(string id, EndGameScreen screen, int gold, int dust,
+        IEnumerable<CardRewardData> cards, Action<bool> done)
     {
-        if (phase != LocalRewardPhase.Idle || screen == null || (gold == 0 && dust == 0)) return false;
+        if (phase != LocalRewardPhase.Idle || screen == null) return false;
+        var items = new List<RewardData>();
+        if (gold > 0) items.Add(new GoldRewardData(gold));
+        if (dust > 0) items.Add(new ArcaneDustRewardData(dust));
+        items.AddRange(cards);
+        if (items.Count == 0) return false;
         campaignDone = done;
         campaignEndScreen = screen;
         fallbackReason = "";
-        rewards = new List<RewardData>(2);
-        if (gold > 0) rewards.Add(new GoldRewardData(gold));
-        if (dust > 0) rewards.Add(new ArcaneDustRewardData(dust));
+        rewards = items;
         BeginAnimation(id);
         GuardEndGameInput();
         return true;
@@ -171,6 +175,8 @@ internal static class NativeRewardUI
         if (campaignDone == null) return;
         GuardEndGameInput();
         UpdateBoxes();
+        if (phase == LocalRewardPhase.Closing && Time.realtimeSinceStartup - closingBegan > 10f)
+            Fallback("Native reward closing animation timed out.");
     }
 
     internal static void CancelCampaignRewards()
@@ -564,6 +570,12 @@ internal static class NativeRewardUI
     {
         try
         {
+            if (campaignDone != null && raw == null && phase == LocalRewardPhase.LoadingRewardBoxes
+                && expectedGeneration == generation && expectedMatchId == matchId)
+            {
+                Fallback("Native reward asset did not load.");
+                return;
+            }
             string pendingId = campaignDone != null ? matchId : NativeUIProbe.RewardProfile?.PendingRewardPresentation?.Id;
             bool mayInstantiate = LocalRewardPresentation.CanInstantiate(expectedMatchId, expectedGeneration,
                 matchId, generation, phase, pendingId, PresentContext,
@@ -994,6 +1006,9 @@ internal static class NativeRewardUI
         if (layout == null || layout.Count != rewards.Count
             || layout.Any(entry => entry == null || entry.m_StartBone == null || entry.m_TargetBone == null))
             throw new InvalidOperationException("Native reward prefab has no exact reward layout.");
+        if (rewards.OfType<CardRewardData>().Any(card =>
+            candidate.m_RewardSet.m_RewardCard == null || DefLoader.Get()?.GetEntityDef(card.CardID) == null))
+            throw new InvalidOperationException("Native card reward actor is unavailable.");
         foreach (int boosterId in rewards.OfType<BoosterPackRewardData>().Select(pack => pack.Id).Distinct())
             if (!BoosterActorAvailable(boosterId))
                 throw new InvalidOperationException("Native booster reward actor is unavailable.");
@@ -1063,6 +1078,14 @@ internal static class NativeRewardUI
         int complete = (1 << rewards.Count) - 1;
         if (createdMask == complete && openedMask == complete)
         {
+            if (campaignDone != null && rewards.Any(item => item is CardRewardData) &&
+                (!(RewardObjectsField?.GetValue(display) is GameObject[] actors) || rewards.Where((item, index) =>
+                    item is CardRewardData && (index >= actors.Length || actors[index] == null ||
+                        actors[index].GetComponentInChildren<RewardCard>(true)?.IsReady() != true)).Any()))
+            {
+                Fallback("Native card reward did not load.");
+                return;
+            }
             phase = LocalRewardPhase.DoneReady;
             doneReadyAt = Time.realtimeSinceStartup;
             Camera camera = placedCamera;
@@ -1089,6 +1112,7 @@ internal static class NativeRewardUI
         int complete = (1 << rewards.Count) - 1;
         if (phase != LocalRewardPhase.DoneReady || openedMask != complete) return true;
         phase = LocalRewardPhase.Closing;
+        closingBegan = Time.realtimeSinceStartup;
         RetireDetailedButton();
         Required(typeof(RewardBoxesDisplay), "FadeFullscreenEffectsOut").Invoke(__instance, null);
         return true;
@@ -1284,10 +1308,12 @@ internal static class NativeRewardUI
     private static bool SameReward(RewardData expected, RewardData actual) =>
         expected is GoldRewardData eg && actual is GoldRewardData ag && eg.Amount == ag.Amount
         || expected is ArcaneDustRewardData ed && actual is ArcaneDustRewardData ad && ed.Amount == ad.Amount
+        || expected is CardRewardData ec && actual is CardRewardData ac && ec.CardID == ac.CardID && ec.Count == ac.Count
         || expected is BoosterPackRewardData eb && actual is BoosterPackRewardData ab
             && LocalRewardSafety.SameBooster(eb.Id, eb.Count, ab.Id, ab.Count);
     private static string Describe(RewardData reward) => reward is GoldRewardData gold ? "GOLD:" + gold.Amount
         : reward is ArcaneDustRewardData dust ? "DUST:" + dust.Amount
+        : reward is CardRewardData card ? "CARD:" + card.CardID + ":" + card.Count
         : reward is BoosterPackRewardData pack ? "BOOSTER:" + pack.Id + ":" + pack.Count : reward.RewardType.ToString();
     private static string Actor(int index, RewardData reward, GameObject actor) => index + ":" + Describe(reward)
         + ":instance=" + actor.GetInstanceID() + ":active=" + actor.activeSelf;

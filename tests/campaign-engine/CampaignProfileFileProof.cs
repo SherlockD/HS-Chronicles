@@ -105,10 +105,31 @@ internal static class CampaignProfileFileProof
 
             Check((string)XDocument.Load(path).Root.Element("CampaignRun").Attribute("schemaVersion") == "4",
                 "migration is saved when opening the profile");
-            using var reopened = NativeCampaignProfile.Open(folder, ResolveRules, id);
-            Check(reopened.Collection["FP1_002"] == 2 && reopened.Collection["FP1_017"] == 3 &&
-                reopened.Collection["FP1_007"] == 2 && reopened.Collection["FP1_010"] == 1,
-                "migration occurs once even without starting a match");
+            var boss = naxx.Encounters[3];
+            CampaignMatchReward firstWin;
+            using (var reopened = NativeCampaignProfile.Open(folder, ResolveRules, id))
+            {
+                Check(reopened.Collection["FP1_002"] == 2 && reopened.Collection["FP1_017"] == 3 &&
+                    reopened.Collection["FP1_007"] == 2 && reopened.Collection["FP1_010"] == 1,
+                    "migration occurs once even without starting a match");
+                var game = reopened.StartAdventure(boss, 321);
+                Check(game.Process(ConcedeTask.Any(game.Player2)), "boss victory reaches settlement");
+                firstWin = reopened.CompleteMatch(game);
+                Check(firstWin.Cards.Count > 0, "boss victory returns the saved reward to the UI");
+                try { reopened.CompleteMatch(game); throw new Exception("Repeated settlement should fail."); }
+                catch (InvalidOperationException) { }
+            }
+            var savedVictory = XDocument.Load(path);
+            using (var reopened = NativeCampaignProfile.Open(folder, ResolveRules, id))
+            {
+                Check(reopened.HasWonAdventure(boss) && firstWin.Cards.All(card => reopened.Collection[card.CardId] >= card.Copies),
+                    "boss victory and reward survive closing before the reveal");
+                var game = reopened.StartAdventure(boss, 322);
+                Check(game.Process(ConcedeTask.Any(game.Player2)), "repeated boss victory reaches settlement");
+                Check(reopened.CompleteMatch(game).Cards.Count == 0 &&
+                    XNode.DeepEquals(savedVictory.Root.Element("Collection"), XDocument.Load(path).Root.Element("Collection")),
+                    "repeating a saved victory after restart grants no extra cards");
+            }
         }
         finally
         {
