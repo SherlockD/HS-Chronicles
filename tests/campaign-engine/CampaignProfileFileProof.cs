@@ -22,6 +22,7 @@ internal static class CampaignProfileFileProof
         var naxx = CampaignRules.Load(second, ResolveAsset);
         CheckLadder(classic, naxx);
         CheckPacks(classic);
+        ClassicHandGlowProof.Run(classic.Cards);
         CampaignRules ResolveRules(string id) => id == classic.EraId ? classic : id == naxx.EraId ? naxx : null;
 
         string folder = Path.Combine(Path.GetTempPath(), "hs-campaign-profile-" + Guid.NewGuid().ToString("N"));

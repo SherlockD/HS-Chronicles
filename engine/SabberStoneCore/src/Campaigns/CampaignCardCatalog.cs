@@ -106,6 +106,7 @@ namespace SabberStoneCore.Campaigns
                 if (card.Type == CardType.HERO && FromAssetId(card[GameTag.HERO_POWER])?.Type != CardType.HERO_POWER)
                     throw new InvalidDataException("Campaign hero has an unknown hero power: " + card.Id);
                 BindEffect(card, row.EffectId);
+                CampaignHandGlow.Bind(card, row.EffectId);
             }
             if (!cards.Any(IsStartingHero))
                 throw new InvalidDataException("Campaign card catalog has no starting hero: " + Id);
