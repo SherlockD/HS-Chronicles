@@ -290,14 +290,21 @@ internal static class NativeResultsUI
         try
         {
             flow.Complete(screenMatch, flow.Generation, LocalResultsPhase.Celebration);
-            if (__instance.m_twoScoop is VictoryTwoScoop victory) victory.StopFireworksAudio();
-            Call(__instance, "HideTwoScoop");
+            HideCelebration(__instance);
         }
         catch (Exception error) { Failed(error); }
         return false;
     }
-    private static bool CelebrationClickable => screen != null && !screen.IsPlayingBlockingAnim()
-        && (int)Get(screen, "m_inputBlocker") == 0 && (bool)Get(screen, "m_haveShownTwoScoop") && !(bool)Get(screen, "m_showingScoreScreen");
+    private static bool CelebrationClickable => CanContinueCelebration(screen);
+
+    internal static bool CanContinueCelebration(EndGameScreen result) => result != null && !result.IsPlayingBlockingAnim()
+        && (int)Get(result, "m_inputBlocker") == 0 && (bool)Get(result, "m_haveShownTwoScoop") && !(bool)Get(result, "m_showingScoreScreen");
+
+    internal static void HideCelebration(EndGameScreen result)
+    {
+        if (result.m_twoScoop is VictoryTwoScoop victory) victory.StopFireworksAudio();
+        Call(result, "HideTwoScoop");
+    }
     private static void AfterHidden(EndGameTwoScoop __instance)
     {
         if (screen == null || __instance != screen.m_twoScoop) return;

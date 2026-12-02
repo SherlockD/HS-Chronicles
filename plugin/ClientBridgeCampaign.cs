@@ -175,7 +175,7 @@ internal static partial class ClientBridge
     {
         var session = campaign;
         if (session != null && !session.Returning && !session.RewardsStarted && session.EndScreen == screen
-            && session.Native.Game?.State == EngineState.COMPLETE)
+            && session.Native.Game?.State == EngineState.COMPLETE && NativeResultsUI.CanContinueCelebration(screen))
         {
             ObserveCampaign(true);
             if (!session.Reward.HasValue) return false;

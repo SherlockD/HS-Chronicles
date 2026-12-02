@@ -40,6 +40,7 @@ internal static class NativeRewardUI
     private static readonly FieldInfo ShowAnimStateField = AccessTools.Field(typeof(DialogBase), "m_showAnimState");
     private static Action<bool> campaignDone;
     private static EndGameScreen campaignEndScreen;
+    private static float campaignHideBegan;
 
     internal static bool Active => phase != LocalRewardPhase.Idle;
     internal static RewardBoxesDisplay ControllerOwner => display;
@@ -165,8 +166,12 @@ internal static class NativeRewardUI
         campaignEndScreen = screen;
         fallbackReason = "";
         rewards = items;
-        BeginAnimation(id);
+        matchId = id;
+        phase = LocalRewardPhase.HidingResult;
+        campaignHideBegan = Time.realtimeSinceStartup;
         GuardEndGameInput();
+        try { NativeResultsUI.HideCelebration(screen); }
+        catch (Exception error) { Fallback("Native result could not hide: " + error.Message); }
         return true;
     }
 
@@ -174,6 +179,16 @@ internal static class NativeRewardUI
     {
         if (campaignDone == null) return;
         GuardEndGameInput();
+        if (phase == LocalRewardPhase.HidingResult)
+        {
+            // IsShown becomes false when the hide tween starts. Its completion deactivates the visual.
+            if (campaignEndScreen == null) Fallback("Native result screen was destroyed before rewards.");
+            else if (campaignEndScreen.m_twoScoop == null || !campaignEndScreen.m_twoScoop.gameObject.activeInHierarchy)
+                BeginAnimation(matchId);
+            else if (Time.realtimeSinceStartup - campaignHideBegan > 10f)
+                Fallback("Native result hide animation timed out.");
+            return;
+        }
         UpdateBoxes();
         if (phase == LocalRewardPhase.Closing && Time.realtimeSinceStartup - closingBegan > 10f)
             Fallback("Native reward closing animation timed out.");

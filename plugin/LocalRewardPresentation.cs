@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 
 internal enum LocalRewardKind { Gold, Pack, Dust }
-internal enum LocalRewardPhase { Idle, Summary, LoadingRewardBoxes, Revealing, DoneReady, Closing, Acknowledging, RouteChoice, NativeFallback, SaveError }
+internal enum LocalRewardPhase { Idle, Summary, HidingResult, LoadingRewardBoxes, Revealing, DoneReady, Closing, Acknowledging, RouteChoice, NativeFallback, SaveError }
 internal enum LocalRewardEscapeAction { Passthrough, Consume, NavigateBack }
 
 internal sealed class LocalRewardItem
