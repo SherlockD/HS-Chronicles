@@ -85,6 +85,24 @@ internal static class MatchmakingTests
         popup.gameObject.SetActive(false);
         Call("Update");
 
+        Time.realtimeSinceStartup = 33;
+        Call("Begin");
+        SceneMgr.Get().Transitioning = true;
+        SceneMgr.Get().FirePreLoad(SceneMgr.Mode.GAMEPLAY);
+        Time.realtimeSinceStartup = 36;
+        Call("Update");
+        Check(!(bool)Call("AllowHide", popup), "entering GAMEPLAY during a transition is not scene readiness");
+        SceneMgr.Get().Transitioning = false;
+        Call("Update");
+        Time.realtimeSinceStartup = 39.4f;
+        Check(!(bool)Call("AllowHide", popup), "stable gameplay fallback preserves the reveal interval");
+        Time.realtimeSinceStartup = 39.5f;
+        Call("Update");
+        Check(!popup.IsShown(), "stable gameplay can close the popup without the native callback");
+        popup.gameObject.SetActive(false);
+        Call("Update");
+        SceneMgr.Get().FirePreLoad(SceneMgr.Mode.TOURNAMENT);
+
         Time.realtimeSinceStartup = 40;
         Call("Begin");
         Time.realtimeSinceStartup = 85;
@@ -220,9 +238,11 @@ internal sealed class SceneMgr
     private readonly List<ScenePreLoadCallback> listeners = new();
     private Mode mode = Mode.HUB;
     internal int PreLoadListeners => listeners.Count;
+    internal bool Transitioning;
     public static bool IsInitialized() => true;
     public static SceneMgr Get() => instance;
     public Mode GetMode() => mode;
+    public bool IsTransitioning() => Transitioning;
     public void RegisterScenePreLoadEvent(ScenePreLoadCallback callback) => listeners.Add(callback);
     internal void FirePreLoad(Mode next)
     {
