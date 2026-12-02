@@ -75,7 +75,7 @@ internal static class NativeCampaignHub
 
     internal static void Update()
     {
-        NativeShop.UpdateCampaignPurchase();
+        NativeShop.UpdateCampaign();
         var scene = SceneMgr.IsInitialized() ? SceneMgr.Get() : null;
         if (scene == null) return;
         var mode = scene.GetMode();
@@ -281,6 +281,9 @@ internal static class NativeCampaignHub
         if (sectionShopButton.IsEnabled() != enabled) sectionShopButton.SetEnabled(enabled);
     }
 
+    internal static bool IsSectionShopButton(object value) =>
+        sectionShopButton != null && ReferenceEquals(sectionShopButton, value);
+
     private static void OnSectionShopReleased(UIEvent _) => OpenShop();
 
     private static bool CanOpenSectionShop()
@@ -295,9 +298,10 @@ internal static class NativeCampaignHub
     private static void HideConnectionIndicator(ref bool __0) => __0 = false;
 
     private static void KeepStoreVisible(ref bool __0) { if (StoreReady) __0 = true; }
-    private static void KeepStoreShown(ref StoreButton.State __0)
+    private static void KeepStoreShown(StoreButton __instance, ref StoreButton.State __0)
     {
-        if (StoreReady && __0 == StoreButton.State.HIDDEN) __0 = StoreButton.State.SHOWN;
+        if (__0 == StoreButton.State.HIDDEN && (StoreReady || IsSectionShopButton(__instance)))
+            __0 = StoreButton.State.SHOWN;
     }
     private static void StoreHover(StoreButton __instance)
     {

@@ -612,10 +612,13 @@ internal static class NativeShop
     internal static bool PresentationBusy => opening || confirmation != null || auth != null || transaction != null || kitQuestion != null;
 
 #if ENGINE_SOURCE
-    internal static void InitializeCampaignPurchases(Harmony harmony, ManualLogSource logger)
+    internal static void InitializeCampaign(Harmony harmony, ManualLogSource logger)
     {
         log = logger;
-        var callbacks = new HashSet<string> { nameof(Acknowledge), nameof(SuccessJob), nameof(SuccessShown), nameof(FailureShown) };
+        var callbacks = new HashSet<string> {
+            nameof(Acknowledge), nameof(SuccessJob), nameof(SuccessShown), nameof(FailureShown),
+            nameof(LocalTabs), nameof(HideEmptySlot), nameof(ShowUsedSubTabs), nameof(HideUnusedSubTabs)
+        };
         foreach (var row in ReflectionBindings.Where(row => callbacks.Contains(row[4])))
             Hook(harmony, row[1], row[2], row[4], row[5] == "postfix");
     }
@@ -639,8 +642,10 @@ internal static class NativeShop
         }
     }
 
-    internal static void UpdateCampaignPurchase()
+    internal static void UpdateCampaign()
     {
+        try { TickSubTabs(); }
+        catch (Exception error) { Refuse("sub-tab tick: " + error.Message); }
         if (campaignCommit == null) return;
         try { TickPurchaseWait(); }
         catch (Exception error) { Refuse("campaign purchase: " + error); RecoverUI(); }
@@ -2187,7 +2192,12 @@ internal static class NativeShop
 
     private static void LocalTabs(ref List<ShopTabController.TabData> __result)
     {
-        try { if (Isolated) __result.RemoveAll(tab => !NativeShopTabs.Ids.Contains(tab.ParentTabData?.Id)); }
+        try
+        {
+            // BuildTabData can append the client's currency tab even when the offline catalog has only packs.
+            if (CampaignLayout()) __result.RemoveAll(tab => tab.ParentTabData?.Id != NativeShopTabs.Cards);
+            else if (Isolated) __result.RemoveAll(tab => !NativeShopTabs.Ids.Contains(tab.ParentTabData?.Id));
+        }
         catch (Exception error) { Fail("local tabs", error); }
     }
 
@@ -2236,7 +2246,7 @@ internal static class NativeShop
     // section load re-enables it through ShopSlot.RefreshData. A failure leaves the native slot as it was.
     private static bool HideEmptySlot(ShopSection __instance, ShopSlot __0)
     {
-        if (!Isolated) return true;
+        if (!Isolated && !CampaignLayout()) return true;
         try
         {
             if (__instance == null || __0 == null || !NativeShopLayout.HideEmptySlot(__instance.ProductSectionData?.SectionId, __0.IsEmpty)) return true;
@@ -2253,11 +2263,22 @@ internal static class NativeShop
     // reactivated before a rebind that shows its slot, so SHOW_TAB never reaches an inactive widget. Objects the game
     // deactivated itself are never touched.
     private static readonly HashSet<GameObject> hiddenSubTabs = new HashSet<GameObject>();
+    private static bool CampaignLayout()
+    {
+#if ENGINE_SOURCE
+        return NativeCampaignHub.Active;
+#else
+        return false;
+#endif
+    }
+
     private static void ShowUsedSubTabs(ShopTabController __instance) => SyncSubTabs(__instance, false);
     private static void HideUnusedSubTabs(ShopTabController __instance) => SyncSubTabs(__instance, true);
     private static void SyncSubTabs(ShopTabController controller, bool hide)
     {
-        if (!Isolated || controller == null) return;
+        bool campaign = CampaignLayout();
+        if (controller == null || (!Isolated && !campaign)) return;
+        bool enabled = campaign || Enabled;
         try
         {
             subTabRoots = null; subTabSlots = null; // Recomputed below; a failing or partial sync leaves no cache.
@@ -2272,7 +2293,7 @@ internal static class NativeShop
                 var subTab = tab as ShopSubTab;
                 if (subTab == null) // Still loading: roots are only computed over the whole bar.
                 {
-                    if (!Enabled) { foreach (var root in hiddenSubTabs) root.SetActive(true); hiddenSubTabs.Clear(); }
+                    if (!enabled) { foreach (var root in hiddenSubTabs) root.SetActive(true); hiddenSubTabs.Clear(); }
                     return;
                 }
                 slots.Add(subTab.transform);
@@ -2289,7 +2310,7 @@ internal static class NativeShop
             }
             for (int i = 0; i < roots.Count; i++)
             {
-                bool unused = Enabled && NativeShopLayout.UnusedSubTab(i, used);
+                bool unused = enabled && NativeShopLayout.UnusedSubTab(i, used);
                 if (!unused)
                 {
                     if (hiddenSubTabs.Count == 0) continue; // Per-frame idle: nothing to restore, no allocation.
@@ -2325,7 +2346,9 @@ internal static class NativeShop
     }
     private static void SyncSubTabsFrame(ShopTabController controller)
     {
-        if (!Isolated || controller == null) return;
+        bool campaign = CampaignLayout();
+        if (controller == null || (!Isolated && !campaign)) return;
+        bool enabled = campaign || Enabled;
         var roots = subTabRoots; var slots = subTabSlots; var list = subTabList;
         bool cached = roots != null && slots != null && list != null && ReferenceEquals(controller, subTabController) && list.Count == slots.Length;
         for (int i = 0; cached && i < slots.Length; i++) cached = ReferenceEquals(list[i], slots[i]);
@@ -2340,7 +2363,7 @@ internal static class NativeShop
             {
                 var root = roots[i];
                 // Exclusive roots: the only hidden root on a used slot's chain is its own (the full sync restored older ones).
-                if (!(Enabled && NativeShopLayout.UnusedSubTab(i, used))) { if (hiddenSubTabs.Count != 0 && hiddenSubTabs.Remove(root)) root.SetActive(true); }
+                if (!(enabled && NativeShopLayout.UnusedSubTab(i, used))) { if (hiddenSubTabs.Count != 0 && hiddenSubTabs.Remove(root)) root.SetActive(true); }
                 else if (root.activeSelf) { root.SetActive(false); hiddenSubTabs.Add(root); }
             }
         }
@@ -2376,7 +2399,7 @@ internal static class NativeShop
         // The per-frame path reads the cached sub-tab list (SubTabList, refreshed by the rebind sync), never reflection.
         var list = ReferenceEquals(controller, subTabController) ? subTabList : null;
         if (list == null) return;
-        bool hide = NativeShopArtMath.HideCradle(Enabled, cradleMode?.Value, controller.GetNumberOfActiveSubTabs(), list.Count);
+        bool hide = NativeShopArtMath.HideCradle(CampaignLayout() || Enabled, cradleMode?.Value, controller.GetNumberOfActiveSubTabs(), list.Count);
         foreach (var renderer in cradle) if (renderer != null && renderer.enabled == hide) renderer.enabled = !hide;
     }
 #if !SOLOSTONE_RELEASE

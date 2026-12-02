@@ -5,6 +5,7 @@ partial class NativeBundleHarness
 {
     private static LocalProfile Profile;
     private static bool Isolated = true, Enabled = true;
+    private static class NativeCampaignHub { internal static bool Active; }
     private static Service products;
     private enum CurrencyType { GOLD, REAL_MONEY }
     private enum ProductAvailability { UNDEFINED, CAN_PURCHASE, ALREADY_OWNED, RESTRICTED, LOCKED }
@@ -445,6 +446,11 @@ partial class NativeBundleHarness
             new() { ParentTabData = new Tab { Id = "featured" } }, new() { ParentTabData = new Tab { Id = "skins" } },
             new() { ParentTabData = new Tab { Id = "themes" } }, new() { ParentTabData = new Tab { Id = "solostone" } } };
         Isolated = false; LocalTabs(ref tabs); check(tabs.Count == 8, "retail tabs untouched outside isolation");
+        var campaignTabs = new List<ShopTabController.TabData>(tabs);
+        NativeCampaignHub.Active = true;
+        LocalTabs(ref campaignTabs);
+        NativeCampaignHub.Active = false;
+        check(campaignTabs.SequenceEqual(new[] { tabs[1] }), "campaign keeps its Cards tab and removes unsupported client tabs");
         Isolated = true; LocalTabs(ref tabs); check(tabs.Select(t => t.ParentTabData.Id).SequenceEqual(new[] { "cards", "decks_1", "decks_2", "skins", "themes" }), "five local categories survive filtering; foreign tabs hidden");
         foreach (string kind in new[] { "CardBack", "HeroSkin" }) {
             var cosmetic = NativeShopPurchase.Products.First(p => p.Kind == kind);

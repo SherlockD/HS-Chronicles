@@ -38,7 +38,7 @@ internal static class NativeCampaignShop
             nameof(PackQuantitySelect), postfix: true, owner: typeof(NativeCampaignShop));
         NativeCampaignHub.Patch(harmony, typeof(ProductExtensions), "GetMaxBulkPurchaseCount",
             nameof(PackBuyCap), postfix: true, owner: typeof(NativeCampaignShop));
-        NativeShop.InitializeCampaignPurchases(harmony, logger);
+        NativeShop.InitializeCampaign(harmony, logger);
 
         void Patch(Type type, string method, string hook) =>
             NativeCampaignHub.Patch(harmony, type, method, hook, owner: typeof(NativeCampaignShop));
@@ -119,7 +119,7 @@ internal static class NativeCampaignShop
             },
             new Network.ShopSection
             {
-                InternalName = "campaign-packs", Label = NativeShop.CampaignStoreText(packs), SortOrder = 2,
+                InternalName = "local-campaign-packs", Label = NativeShop.CampaignStoreText(packs), SortOrder = 2,
                 Attributes = NativeShop.CampaignStoreAttributes("tags", "hide_marketing_images,show_if_all_owned",
                     "max_layout_count", NativeShopLayout.MaxRows.ToString()),
                 ProductOrder = offers.Keys.Select((id, index) => Tuple.Create(id, (uint)index)).ToList()

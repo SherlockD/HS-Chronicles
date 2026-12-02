@@ -70,6 +70,13 @@ partial class NativeBundleHarness
         Isolated = false;
         var outside = new ShopSlot { IsEmpty = true };
         check(HideEmptySlot(local, outside) && outside.Enabled, "hook inert outside isolation");
+        NativeCampaignHub.Active = true;
+        var campaign = new ShopSection { ProductSectionData = { SectionId = "local-campaign-packs" } };
+        var emptyPackSlot = new ShopSlot { IsEmpty = true };
+        var packSlot = new ShopSlot { IsEmpty = false };
+        check(!HideEmptySlot(campaign, emptyPackSlot) && !emptyPackSlot.Enabled, "campaign hides the reserved pack tile");
+        check(HideEmptySlot(campaign, packSlot) && packSlot.Enabled, "campaign keeps actual pack offers");
+        NativeCampaignHub.Active = false;
         Isolated = true;
         var product = new ShopSlot { IsEmpty = false };
         check(HideEmptySlot(local, product) && product.Enabled, "product slot untouched");
@@ -178,6 +185,14 @@ partial class NativeBundleHarness
         check(Shown().All(a => a) && hiddenSubTabs.Count == 0, "disabled local shop restores every hidden slot");
         Enabled = true;
         Isolated = false; Rebind(); check(Shown().All(a => a), "inert outside isolation");
+        NativeCampaignHub.Active = true;
+        controller.Used = 1;
+        Rebind();
+        check(Shown().SequenceEqual(new[] { true, false, false, false, false, false }), "campaign shows only its Packs sub-tab");
+        controller.Used = 6;
+        Rebind();
+        controller.Used = 4;
+        NativeCampaignHub.Active = false;
         Isolated = true;
         // Flat bar (plates are siblings of the slots): each root is the slot's own widget chain below the bar.
         var flat = new Transform(controllerRoot);

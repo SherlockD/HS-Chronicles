@@ -8,7 +8,7 @@ for name in ("CollectionCardBackProduct", "CollectionHeroSkinProduct", "ActiveCo
              "GuardPurchase", "ClickFailed", "LocalPurchase", "ShowNotEnoughGold", "ShowPurchaseFailure", "ClearFinishedPurchase", "BuyPackTile",
              "PackQuantitySelect", "PackBuyCap", "LocalPack", "LocalPackSelection",
              "NoteDragRelease", "NoteTilePress", "ClearTilePress", "ExpireTilePress", "PackTileRelease", "SuccessShown",
-             "DeckSectionDividers", "ShouldFetchDivider", "HideEmptySlot", "SyncSubTabs", "SubTabList", "SyncSubTabsFrame", "Equip", "Quote", "FullPrice", "DeckVariants", "DeckFirstVariant", "RecipeTileText", "Priced"):
+             "DeckSectionDividers", "ShouldFetchDivider", "HideEmptySlot", "CampaignLayout", "SyncSubTabs", "SubTabList", "SyncSubTabsFrame", "Equip", "Quote", "FullPrice", "DeckVariants", "DeckFirstVariant", "RecipeTileText", "Priced"):
     # RecipeTileText is internal (NativeShopTilePrices calls it); Priced is an expression body.
     access = "(?:private|internal)" if name in ("RecipeTileText", "Priced") else "private"
     method = re.search(r"^    " + access + r" static [^\n]+\b" + name + r"\([^\n]*\)(?:\n    \{.*?^    \}| =>\n[^\n]+;)", source, re.S | re.M)

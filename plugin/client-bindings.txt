@@ -719,6 +719,7 @@ F	Assembly-CSharp	UniversalInputManager+TextInputParams	m_showBackground	System.
 F	Assembly-CSharp	UniversalInputManager+TextInputParams	m_text	System.String
 F	Assembly-CSharp	UniversalInputManager+TextInputParams	m_unfocusedCallback	UniversalInputManager+TextInputUnfocusedCallback
 F	Assembly-CSharp	UniversalInputManager+TextInputParams	m_updatedCallback	UniversalInputManager+TextInputUpdatedCallback
+F	Assembly-CSharp	UnopenedPack	m_LockRibbon	*
 F	Assembly-CSharp	Zone	m_ServerTag	TAG_ZONE
 F	Assembly-CSharp	ZoneChangeList	m_dirtyZones	*
 F	Assembly-CSharp	ZoneMgr	m_activeLocalChangeLists	*
@@ -2283,6 +2284,7 @@ M	Assembly-CSharp	PRTBButton	ShowInternal	*
 M	Assembly-CSharp	PRTBButton	Start	*
 M	Assembly-CSharp	PackOpening	AddFakeBoosterCard	System.Void(System.String,TAG_PREMIUM)
 M	Assembly-CSharp	PackOpening	Get	PackOpening()
+M	Assembly-CSharp	PackOpening	HoldPack	(UnopenedPack)
 M	Assembly-CSharp	PackOpening	IsMassPackOpenable	*
 M	Assembly-CSharp	PackOpening	NavigateToBoxAfterDisconnect	*
 M	Assembly-CSharp	PackOpening	OnDirectorFinished	*
@@ -2647,6 +2649,7 @@ M	Assembly-CSharp	UniversalInputManager	UseTextInput	System.Void(UniversalInputM
 M	Assembly-CSharp	UnopenedPack	CanOpenPack	*
 M	Assembly-CSharp	UnopenedPack	GetBoosterId	System.Int32()
 M	Assembly-CSharp	UnopenedPack	SetCount	System.Void(System.Int32)
+M	Assembly-CSharp	UnopenedPack	UpdateState	()
 M	Assembly-CSharp	UpgradeToGoldenPopup	HandleEvent	(System.String)
 M	Assembly-CSharp	UpgradeToGoldenPopup	HandleEvent	*
 M	Assembly-CSharp	VictoryScreen	JustEarnedHeroReward	*

@@ -206,7 +206,12 @@ var hooks = new[] {
     ("BoxScrollButton", "TriggerOver", "NativeUIProbe", "HomeScrollHover"),
     ("BoxScrollButton", "TriggerOut", "NativeUIProbe", "HomeScrollOut"),
     ("UnopenedPack", "CanOpenPack", "NativeUIProbe", "OpenLocalPack"),
+    ("UnopenedPack", "CanOpenPack", "NativeCampaignScreens", "CanOpenPack"),
+    ("UnopenedPack", "UpdateState", "NativeCampaignScreens", "HidePackLock"),
+    ("PackOpening", "HoldPack", "NativeCampaignScreens", "HoldPack"),
     ("PackOpening", "OpenBooster", "NativeUIProbe", "BeforeOpen"),
+    ("PackOpening", "OpenBooster", "NativeCampaignScreens", "OpenBooster"),
+    ("PackOpening", "OpenBooster", "NativeCampaignScreens", "OpenedBooster"),
     ("PackOpening", "IsMassPackOpenable", "NativeUIProbe", "MassOpenableOnly"),
     ("PackOpeningDirector", "FinishMassPackOpen", "NativeUIProbe", "BeforeMassDone"),
     ("Gameplay", "OnBoardLoaded", "ClientBridge", "RetryBoardLoad"),
@@ -218,6 +223,8 @@ var hooks = new[] {
     ("DeckRule_CountCopiesOfEachCard", "GetCopiesInDeck", "NativeUIProbe", "LocalDeckCopyCount"),
     ("BnetBarMenuButton", "UpdateHighlight", "NativeHubState", "HighlightVisibleMenuButton"),
     ("StoreManager", "StartStoreBuy", "NativeCampaignShop", "Buy"),
+    ("ShopTabController", "BuildTabData", "NativeShop", "LocalTabs"),
+    ("ShopSection", "SetReservedSlotDataModel", "NativeShop", "HideEmptySlot"),
     ("ProductExtensions", "ProductSupportsQuantitySelect", "NativeCampaignShop", "PackQuantitySelect"),
     ("ProductExtensions", "GetMaxBulkPurchaseCount", "NativeCampaignShop", "PackBuyCap"),
     ("Options", "GetBoolImpl", "NativeUIProbe", "OnboardingOption"),
@@ -406,7 +413,7 @@ foreach (var (typeName, methodName, patchType, patchName) in hooks)
             : Method(gameMetadata, typeName, methodName);
     var patch = Method(pluginMetadata, patchType, patchName);
     var arguments = Parameters(gameMetadata, original);
-    if (typeName == "UnopenedPack"
+    if (typeName == "UnopenedPack" && methodName == "CanOpenPack"
         && ((original.Attributes & MethodAttributes.MemberAccessMask) != MethodAttributes.Public
             || (arguments.Single().Attributes & ParameterAttributes.Out) == 0))
         failures.Add("UnopenedPack::CanOpenPack must be public Boolean with out String");
@@ -424,8 +431,9 @@ foreach (var (typeName, methodName, patchType, patchName) in hooks)
         }
         else if (name == "__state")
         {
-            expected = patchName == "BeforeOpen" ? "Int32&" : "Boolean&";
-            if ((parameter.Attributes & ParameterAttributes.Out) == 0)
+            bool afterOpen = methodName == "OpenBooster" && patchSignature.ReturnType == "Void";
+            expected = methodName == "OpenBooster" ? (afterOpen ? "Int32" : "Int32&") : "Boolean&";
+            if (!afterOpen && (parameter.Attributes & ParameterAttributes.Out) == 0)
                 failures.Add(patchName + ": __state must be an out parameter owned by this invocation");
         }
         else if (name == "__result")

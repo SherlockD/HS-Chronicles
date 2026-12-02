@@ -227,6 +227,10 @@ internal static class NativeHiddenEntries
             if (Applies(binding.Entry) && Hides(binding.Entry))
             {
                 object value = binding.Read(__instance);
+#if ENGINE_SOURCE
+                if (campaignMode && binding.Entry.Id == "home.store" && NativeCampaignHub.IsSectionShopButton(value))
+                    continue;
+#endif
                 if (binding.Entry.DisabledMode)
                 {
                     NativeHomeUI.DisableMode(__instance as Box, value as BoxMenuButton);
