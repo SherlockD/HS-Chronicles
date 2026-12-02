@@ -147,10 +147,12 @@ namespace SabberStoneCore.Campaigns
                         bool reserve = (plan is CampaignDeckPlan.Freeze or CampaignDeckPlan.Miracle) && source.Card.Type != CardType.HERO_POWER;
                         score += damage >= theirLife ? 10000 :
                             damage + readyAttack >= theirLife ? 100 :
-                            damage * face - (reserve ? 4.2 : 1.0);
+                            damage * face - (source.Card.Type == CardType.MINION ? 0 : reserve ? 4.2 : 1.0);
                     }
                     if (damage > 0 && minion != null)
                         score += friendly ? -Worth(minion) : Hit(minion, damage) * trade + (danger ? .45 : 0);
+                    if (damage > 0 && target == own.Hero)
+                        score -= damage >= own.Hero.Health + own.Hero.Armor ? 10000 : damage * (danger ? 2 : 1);
 
                     score += id switch
                     {
@@ -216,6 +218,7 @@ namespace SabberStoneCore.Campaigns
                             card.Cost + source.Cost <= own.RemainingMana) && enemy.Length >= 2 ? 8 : -4,
                         "EX1_002" or "EX1_246" or "EX1_622" or "CS2_022" or "CS2_108" or "EX1_005" or "CS2_076" or "CS2_234" or "EX1_309" or "EX1_581" or "CS2_063" =>
                             minion != null && !friendly ? Worth(minion) * .9 - 1.5 : -6,
+                        "EX1_371" when minion?.HasDivineShield == true => -8,
                         "CS2_087" or "CS2_009" or "CS2_092" or "CS2_188" or "EX1_019" or "EX1_046" or "CS2_004" or "EX1_316" or "EX1_371" or "CS2_073" or "CS2_039" or "EX1_587" =>
                             minion != null && friendly ? 2 + (minion[GameTag.EXHAUSTED] != 0 ? 0 : 1.3) : -8,
                         "EX1_538" => Math.Min(enemy.Length, 7 - board.Length) * (plan == CampaignDeckPlan.FaceHunter ? 1.55 : 1.3)

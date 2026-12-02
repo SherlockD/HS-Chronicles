@@ -9,6 +9,8 @@ internal static class CampaignTacticsProof
 {
     internal static void Run(CampaignCardCatalog classic, CampaignCardCatalog naxx)
     {
+        CheckPaladinOpening(classic);
+
         var druid = Start(classic, CardClass.DRUID, 8, 14);
         AddHand(druid.Player1, "GAME_005", "EX1_571", "CS2_011");
         PlayToWin(druid, CampaignDeckPlan.Token);
@@ -88,6 +90,26 @@ internal static class CampaignTacticsProof
 
         CheckHiddenDeck(naxx, "CS2_182");
         CheckHiddenDeck(naxx, "CS2_179");
+    }
+
+    private static void CheckPaladinOpening(CampaignCardCatalog classic)
+    {
+        var game = Start(classic, CardClass.PALADIN, 1, 30, seat: 2);
+        var paladin = game.CurrentPlayer;
+        AddHand(paladin, "CS2_189", "EX1_371", "EX1_371");
+        var archerPlay = Choose(game, CampaignDeckPlan.Tempo);
+        Check(archerPlay.Source?.Card.Id == "CS2_189" && archerPlay.Target == paladin.Opponent.Hero &&
+            game.Process(archerPlay) && paladin.Hero.Health == 30 && paladin.Opponent.Hero.Health == 29,
+            "the opening Archer damages the opposing hero");
+        PassRound(game);
+        AddMinion(paladin.Opponent, "CS2_120");
+        var archer = paladin.BoardZone.Single();
+        var shield = Choose(game, CampaignDeckPlan.Tempo);
+        Check(shield.Source?.Card.Id == "EX1_371" && shield.Target == archer &&
+            game.Process(shield) && archer.HasDivineShield, "the first shield protects the Archer");
+        var next = Choose(game, CampaignDeckPlan.Tempo);
+        Check(next.Source?.Card.Id != "EX1_371" && paladin.HandZone.Count(card => card.Card.Id == "EX1_371") == 1,
+            "the second shield stays in hand while the Archer is already shielded");
     }
 
     private static void CheckHiddenDeck(CampaignCardCatalog naxx, string hiddenCard)
