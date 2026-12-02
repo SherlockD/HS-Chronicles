@@ -19,6 +19,7 @@ namespace SabberStoneCore.Campaigns
     public sealed class CampaignRun
     {
         public const int MaxPackPurchase = 50;
+        public const int MetaDeckPrice = 100;
 
         private readonly object _gate = new object();
         private readonly CampaignEraCatalog _eras;
@@ -27,8 +28,10 @@ namespace SabberStoneCore.Campaigns
         private readonly HashSet<(string EraId, string AdventureId, int ScenarioId)> _adventureWins =
             new HashSet<(string, string, int)>();
         private Dictionary<string, int> _owned;
+        private HashSet<string> _newCards = new HashSet<string>(StringComparer.Ordinal);
         private readonly Queue<SealedPack> _packs = new Queue<SealedPack>();
         private readonly Dictionary<string, PackOdds> _packOdds = new Dictionary<string, PackOdds>(StringComparer.Ordinal);
+        private readonly Dictionary<string, CampaignRoadmap> _roadmaps = new Dictionary<string, CampaignRoadmap>(StringComparer.Ordinal);
         private int _gold;
         private int _dust;
         private int _packSequence;
@@ -37,6 +40,7 @@ namespace SabberStoneCore.Campaigns
         private Game _match;
         private CampaignEncounter _encounter;
         private CampaignLadderDeck _rankedOpponent;
+        private ClassicMissions _missions = new ClassicMissions();
 
         public CampaignLadderDeck RankedOpponent { get { lock (_gate) return _rankedOpponent; } }
         public CampaignRules Rules { get { lock (_gate) return _rules; } }
@@ -47,6 +51,53 @@ namespace SabberStoneCore.Campaigns
         {
             get { lock (_gate) return _packs.Select(pack => (pack.EraId, pack.OfferId)).ToArray(); }
         }
+        public bool HasMissions { get { lock (_gate) return ClassicMissions.Available(_rules); } }
+        public IReadOnlyList<CampaignMissionProgress> Missions
+        {
+            get { lock (_gate) return ClassicMissions.Available(_rules) ? _missions.View(_rules.EraId) : Array.Empty<CampaignMissionProgress>(); }
+        }
+
+        public IReadOnlyList<string> NewCards { get { lock (_gate) return _newCards.ToArray(); } }
+
+        public (int Scrolls, IReadOnlyList<CampaignRoadmapReward> Rewards) Roadmap(string era)
+        {
+            lock (_gate)
+            {
+                if (!ClassicMissions.SupportedEra(era) || !IsCurrentOrEarlierEra(era))
+                    throw new InvalidOperationException("This campaign roadmap is unavailable.");
+                _roadmaps.TryGetValue(era, out var roadmap);
+                return (roadmap.Scrolls, roadmap.Rewards(era));
+            }
+        }
+
+        public void ClaimRoadmapReward(CampaignRules origin, int level)
+        {
+            lock (_gate)
+            {
+                if (_match != null || origin == null || !ClassicMissions.Available(origin))
+                    throw new InvalidOperationException("This campaign reward is unavailable.");
+                string era = origin.EraId;
+                var rewards = Roadmap(era).Rewards;
+                if (level < 0 || level >= rewards.Count || !rewards[level].Unlocked || rewards[level].Claimed)
+                    throw new InvalidOperationException("This campaign reward is unavailable.");
+                var offer = origin.PackOffers.First(pack => era != "goblins-vs-gnomes" || pack.Id == "gvg");
+                if (offer.Pool.Any(id => !_rules.CanOwn(id)))
+                    throw new InvalidOperationException("This reward pack is unavailable in the current era.");
+                AddPacks(offer, rewards[level].Packs, origin);
+                _roadmaps[era] = _roadmaps[era].Claim(level);
+            }
+        }
+
+        public bool MarkCardsSeen(IEnumerable<string> ids)
+        {
+            lock (_gate)
+            {
+                int previous = _newCards.Count;
+                _newCards.ExceptWith(ids);
+                return previous != _newCards.Count;
+            }
+        }
+
         public int MigratedAdventureRewardCopies { get; private set; }
         public LadderPosition Ladder { get { lock (_gate) return _ladder.Copy(); } }
         public string RankLabel { get { lock (_gate) return LadderRules.RankName(_ladder.StarIndex); } }
@@ -93,10 +144,12 @@ namespace SabberStoneCore.Campaigns
 
                 var previousRules = _rules;
                 var previousLadder = _ladder;
+                var previousMissions = _missions;
                 _rules = rules;
                 _ladder = LadderRules.Fresh();
+                _missions = new ClassicMissions();
                 try { commit?.Invoke(this); }
-                catch { _rules = previousRules; _ladder = previousLadder; throw; }
+                catch { _rules = previousRules; _ladder = previousLadder; _missions = previousMissions; throw; }
             }
         }
 
@@ -122,23 +175,66 @@ namespace SabberStoneCore.Campaigns
                     ?? throw new InvalidOperationException("Choose an available pack offer.");
                 if (quantity < 1 || quantity > MaxPackPurchase) throw new ArgumentOutOfRangeException(nameof(quantity));
                 if (quantity > _gold / offer.Gold) throw new InvalidOperationException("Not enough gold for these packs.");
-                int last = checked(_packSequence + quantity);
-                // Classic remains the same booster when Naxxramas and Goblins vs Gnomes become available.
-                string oddsKey = offer.Id ?? "classic";
-                _packOdds.TryGetValue(oddsKey, out var odds);
-                var sealedPacks = new SealedPack[quantity];
-                for (int i = 0; i < quantity; i++)
-                {
-                    int sequence = _packSequence + i + 1;
-                    var random = new Util.DeepCloneableRandom(((long)_seed << 32) | (uint)sequence);
-                    var cards = RollPack(offer, random, ref odds);
-                    sealedPacks[i] = new SealedPack(_rules, offer.Id, cards);
-                }
-                foreach (var pack in sealedPacks) _packs.Enqueue(pack);
-                if (offer.HasNormalRarities) _packOdds[oddsKey] = odds;
-                _packSequence = last;
+                AddPacks(offer, quantity);
                 _gold -= offer.Gold * quantity;
             }
+        }
+
+        public IReadOnlyDictionary<string, int> BuyMetaDeck(CampaignMetaDeck offer)
+        {
+            lock (_gate)
+            {
+                if (_match != null || offer == null || !_rules.MetaDecks.Contains(offer))
+                    throw new InvalidOperationException("This deck recipe is unavailable.");
+                if (_gold < MetaDeckPrice) throw new InvalidOperationException("Not enough gold.");
+                var cards = offer.OwnedCopies(_owned);
+                ValidateDeck(offer.HeroId, cards);
+                _gold -= MetaDeckPrice;
+                return cards;
+            }
+        }
+
+        public void PayArenaEntry(int gold)
+        {
+            lock (_gate)
+            {
+                if (gold <= 0) throw new ArgumentOutOfRangeException(nameof(gold));
+                if (_gold < gold) throw new InvalidOperationException("Not enough gold to enter the Arena.");
+                _gold -= gold;
+            }
+        }
+
+        public void GrantArenaReward(int gold, int dust, int packs)
+        {
+            lock (_gate)
+            {
+                if (gold < 0 || dust < 0 || packs < 1 || packs > MaxPackPurchase)
+                    throw new ArgumentOutOfRangeException(nameof(packs), "Invalid Arena reward.");
+                int balance = checked(_gold + gold);
+                int newDust = checked(_dust + dust);
+                AddPacks(_rules.PackOffers.Single(), packs);
+                _gold = balance;
+                _dust = newDust;
+            }
+        }
+
+        private void AddPacks(CampaignRules.PackOffer offer, int quantity, CampaignRules origin = null)
+        {
+            int last = checked(_packSequence + quantity);
+            // Classic remains the same booster when Naxxramas and Goblins vs Gnomes become available.
+            string oddsKey = offer.Id ?? "classic";
+            _packOdds.TryGetValue(oddsKey, out var odds);
+            var sealedPacks = new SealedPack[quantity];
+            for (int i = 0; i < quantity; i++)
+            {
+                int sequence = _packSequence + i + 1;
+                var random = new Util.DeepCloneableRandom(((long)_seed << 32) | (uint)sequence);
+                var cards = RollPack(offer, random, ref odds);
+                sealedPacks[i] = new SealedPack(origin ?? _rules, offer.Id, cards);
+            }
+            foreach (var pack in sealedPacks) _packs.Enqueue(pack);
+            if (offer.HasNormalRarities) _packOdds[oddsKey] = odds;
+            _packSequence = last;
         }
 
         private static string[] RollPack(CampaignRules.PackOffer offer, Util.DeepCloneableRandom random, ref PackOdds odds)
@@ -195,6 +291,8 @@ namespace SabberStoneCore.Campaigns
                 for (int i = 0; i < packs.Length; i++)
                     if (i != index) _packs.Enqueue(packs[i]);
                 _owned = updated;
+                _newCards.UnionWith(cards);
+                if (ClassicMissions.Available(_rules)) _missions.RecordAcquisition(cards);
                 return Array.AsReadOnly(cards);
             }
         }
@@ -207,6 +305,7 @@ namespace SabberStoneCore.Campaigns
                 if (_dust < price.Cost) throw new InvalidOperationException("Not enough dust.");
                 _owned[id] = checked(Count(_owned, id) + 1);
                 _dust -= price.Cost;
+                if (ClassicMissions.Available(_rules)) _missions.RecordAcquisition(new[] { id });
             }
         }
 
@@ -224,6 +323,7 @@ namespace SabberStoneCore.Campaigns
                 if (Rules.FindDeck(updated).HeroId == null)
                     throw new InvalidOperationException("Keep enough cards to build a legal deck before disenchanting this card.");
                 _owned = updated;
+                if (count == 1) _newCards.Remove(id);
                 _dust = dust;
             }
         }
@@ -287,25 +387,38 @@ namespace SabberStoneCore.Campaigns
             }
         }
 
+        public Game CreateArenaMatch(string heroId, IReadOnlyList<string> deck, string opponentHeroId,
+            IReadOnlyList<string> opponentDeck, string opponentName, int seed, bool openingMulligan = false)
+        {
+            lock (_gate)
+            {
+                if (_match != null) throw new InvalidOperationException("Settle the current match first.");
+                var hero = _rules.Hero(heroId);
+                var opponent = _rules.Hero(opponentHeroId);
+                var game = CreateMatch(hero, ResolveDraftDeck(hero, deck), opponent, ResolveDraftDeck(opponent, opponentDeck),
+                    opponentName, seed, openingMulligan);
+                game.StartGame();
+                return game;
+            }
+        }
+
+        private List<Card> ResolveDraftDeck(Card hero, IReadOnlyList<string> deck)
+        {
+            if (deck == null || deck.Count != _rules.DeckSize)
+                throw new InvalidOperationException("An Arena deck must be complete.");
+            var cards = deck.Select(_rules.Cards.FromId).ToList();
+            if (cards.Any(card => card == null || !card.Implemented || !_rules.CanOwn(card.Id) ||
+                !Actions.CardClassRules.IsAllowedInDeck(card, hero.Class)))
+                throw new InvalidOperationException("The draft contains a card unavailable to this hero.");
+            return cards;
+        }
+
         private Game StartMatch(string heroId, IReadOnlyDictionary<string, int> deck, Card opponentHero,
             IReadOnlyList<Card> opponentDeck, string opponentName, int seed, bool openingMulligan, CampaignEncounter encounter)
         {
             var cards = ResolveOwnedDeck(heroId, deck, requireComplete: true);
             var hero = _rules.Hero(heroId);
-            var game = new Game(new GameConfig
-            {
-                CampaignCards = _rules.Cards,
-                Player1HeroCard = hero,
-                Player1HeroClass = hero.Class,
-                Player1Deck = cards,
-                Player2Name = opponentName,
-                Player2HeroCard = opponentHero,
-                Player2HeroClass = opponentHero.Class,
-                Player2Deck = opponentDeck.ToList(),
-                RandomSeed = seed,
-                SkipMulligan = !openingMulligan,
-                Logging = false
-            });
+            var game = CreateMatch(hero, cards, opponentHero, opponentDeck, opponentName, seed, openingMulligan);
             if (encounter != null)
             {
                 if (encounter.SkipBossDraw) Actions.DrawReplacementRules.SuppressOpeningAndTurnDraw(game.Player2);
@@ -324,6 +437,22 @@ namespace SabberStoneCore.Campaigns
             _encounter = encounter;
             return game;
         }
+
+        private Game CreateMatch(Card hero, List<Card> cards, Card opponentHero, IReadOnlyList<Card> opponentDeck,
+            string opponentName, int seed, bool openingMulligan) => ClassicMissionMatch.Track(new Game(new GameConfig
+        {
+            CampaignCards = _rules.Cards,
+            Player1HeroCard = hero,
+            Player1HeroClass = hero.Class,
+            Player1Deck = cards,
+            Player2Name = opponentName,
+            Player2HeroCard = opponentHero,
+            Player2HeroClass = opponentHero.Class,
+            Player2Deck = opponentDeck.ToList(),
+            RandomSeed = seed,
+            SkipMulligan = !openingMulligan,
+            Logging = false
+        }), hero);
 
         private void SetupBoard(Controller controller, IReadOnlyList<string> board)
         {
@@ -369,48 +498,87 @@ namespace SabberStoneCore.Campaigns
                 var previousCollection = _owned;
                 var outcome = completed.Player1.PlayState == PlayState.WON ? LadderOutcome.Win :
                     completed.Player1.PlayState == PlayState.TIED ? LadderOutcome.Tie : LadderOutcome.Loss;
-                int gold = 0, dust = 0;
+                int oldGold = _gold, oldDust = _dust;
+                bool hadRoadmap = _roadmaps.TryGetValue(_rules.EraId, out var previousRoadmap);
+                var previousMissions = _missions;
+                var rankedOpponent = _rankedOpponent;
                 IReadOnlyList<CampaignCardReward> rewards = Array.Empty<CampaignCardReward>();
+                var missionChanges = Array.Empty<CampaignMissionProgress>();
                 bool reachedLegend = false;
                 bool firstAdventureWin = false;
-                if (encounter == null)
+                try
                 {
-                    var award = RankedCurrencies(completed, outcome);
-                    gold = Math.Min(award.Gold, int.MaxValue - _gold);
-                    dust = Math.Min(award.Dust, int.MaxValue - _dust);
-                    var step = LadderRules.Apply(_ladder, outcome, LadderRules.RatingForIndex(_ladder.StarIndex));
-                    _ladder = step.After;
-                    if (step.LegendReachedNow) reachedLegend = _legendEras.Add(_rules.EraId);
+                    if (encounter == null)
+                    {
+                        var award = RankedCurrencies(completed, outcome);
+                        _gold += Math.Min(award.Gold, int.MaxValue - _gold);
+                        _dust += Math.Min(award.Dust, int.MaxValue - _dust);
+                        var step = LadderRules.Apply(_ladder, outcome, LadderRules.RatingForIndex(_ladder.StarIndex));
+                        _ladder = step.After;
+                        if (step.LegendReachedNow) reachedLegend = _legendEras.Add(_rules.EraId);
+                        if (ClassicMissions.Available(_rules))
+                            missionChanges = ApplyMissions(completed, award.Gold > 0, outcome, previousLadder);
+                    }
+                    else if (outcome == LadderOutcome.Win && !_adventureWins.Contains(AdventureKey(encounter)))
+                    {
+                        rewards = encounter.Rewards;
+                        GrantAdventureRewards(rewards);
+                        firstAdventureWin = _adventureWins.Add(AdventureKey(encounter));
+                    }
+                    _rankedOpponent = null;
+                    _match = null;
+                    _encounter = null;
+                    commit?.Invoke(this);
                 }
-                else if (outcome == LadderOutcome.Win && !_adventureWins.Contains(AdventureKey(encounter)))
-                {
-                    rewards = encounter.Rewards;
-                    GrantAdventureRewards(rewards);
-                    firstAdventureWin = _adventureWins.Add(AdventureKey(encounter));
-                }
-
-                _gold += gold;
-                _dust += dust;
-                var rankedOpponent = _rankedOpponent;
-                _rankedOpponent = null;
-                _match = null;
-                _encounter = null;
-                try { commit?.Invoke(this); }
                 catch
                 {
                     _match = completed;
                     _rankedOpponent = rankedOpponent;
                     _encounter = encounter;
-                    _gold -= gold;
-                    _dust -= dust;
+                    _gold = oldGold;
+                    _dust = oldDust;
                     _ladder = previousLadder;
                     _owned = previousCollection;
+                    _missions = previousMissions;
+                    if (hadRoadmap) _roadmaps[_rules.EraId] = previousRoadmap;
+                    else _roadmaps.Remove(_rules.EraId);
                     if (reachedLegend) _legendEras.Remove(_rules.EraId);
                     if (firstAdventureWin) _adventureWins.Remove(AdventureKey(encounter));
                     throw;
                 }
-                return new CampaignMatchReward(gold, dust, rewards);
+                return new CampaignMatchReward(_gold - oldGold, _dust - oldDust, rewards, missionChanges);
             }
+        }
+
+        public CampaignMatchReward SettleArenaMissions(Game match, int runWins, bool runEnded)
+        {
+            lock (_gate)
+            {
+                if (!ClassicMissions.Available(_rules) || !ClassicMissions.HasArena(_rules.EraId) ||
+                    !ReferenceEquals(match?.CampaignCards, _rules.Cards) ||
+                    match.State != State.COMPLETE || runWins < 0 || runWins > 12)
+                    throw new InvalidOperationException("Invalid completed Classic Arena match.");
+                var outcome = match.Player1.PlayState == PlayState.WON ? LadderOutcome.Win :
+                    match.Player1.PlayState == PlayState.TIED ? LadderOutcome.Tie : LadderOutcome.Loss;
+                var changes = ApplyMissions(match, RankedCurrencies(match, outcome).Gold > 0, outcome,
+                    null, runWins, runEnded);
+                return new CampaignMatchReward(0, 0, null, changes);
+            }
+        }
+
+        private CampaignMissionProgress[] ApplyMissions(Game match, bool qualified, LadderOutcome outcome,
+            LadderPosition before, int? runWins = null, bool runEnded = false)
+        {
+            string era = _rules.EraId;
+            var next = _missions.WithMatch(era, match, qualified, outcome, before, _ladder, runWins, runEnded, out var changes);
+            int scrolls = changes.Where(change => change.Completed).Sum(change => change.Mission.Scrolls);
+            if (scrolls > 0)
+            {
+                _roadmaps.TryGetValue(era, out var roadmap);
+                _roadmaps[era] = roadmap.Add(scrolls);
+            }
+            _missions = next;
+            return changes;
         }
 
         private static (int Gold, int Dust) RankedCurrencies(Game match, LadderOutcome outcome)
@@ -461,7 +629,7 @@ namespace SabberStoneCore.Campaigns
             lock (_gate)
             {
                 if (_match != null) throw new InvalidOperationException("Settle the current match before saving progress.");
-                new XDocument(new XElement("CampaignRun", new XAttribute("schemaVersion", 4),
+                new XDocument(new XElement("CampaignRun", new XAttribute("schemaVersion", 6),
                     new XAttribute("era", Rules.EraId), new XAttribute("rules", Rules.RulesId),
                     new XAttribute("rulesHash", Rules.Hash),
                     new XAttribute("catalog", Rules.Cards.ProfileCatalogHash), new XAttribute("seed", _seed),
@@ -484,7 +652,12 @@ namespace SabberStoneCore.Campaigns
                     new XElement("AdventureWins", _adventureWins.OrderBy(win => win.EraId, StringComparer.Ordinal)
                         .ThenBy(win => win.AdventureId, StringComparer.Ordinal).ThenBy(win => win.ScenarioId).Select(win =>
                             new XElement("Encounter", new XAttribute("era", win.EraId),
-                                new XAttribute("adventure", win.AdventureId), new XAttribute("scenario", win.ScenarioId)))))).Save(stream);
+                                new XAttribute("adventure", win.AdventureId), new XAttribute("scenario", win.ScenarioId)))),
+                    _missions.Write(),
+                    new XElement("Roadmaps", _roadmaps.OrderBy(row => row.Key, StringComparer.Ordinal)
+                        .Select(row => row.Value.Write(row.Key))),
+                    new XElement("NewCards", _newCards.OrderBy(id => id, StringComparer.Ordinal)
+                        .Select(id => new XElement("Card", new XAttribute("id", id)))))).Save(stream);
             }
         }
 
@@ -501,8 +674,10 @@ namespace SabberStoneCore.Campaigns
             bool legacy = version == "1";
             string[] sections = legacy ? new[] { "Collection", "Packs" } :
                 new[] { "Collection", "Packs", "Ladder", "LegendEras", "AdventureWins" };
-            if (version == "4") sections = sections.Append("PackOdds").ToArray();
-            if (root == null || root.Name != "CampaignRun" || !legacy && version != "2" && version != "3" && version != "4" ||
+            if (version is "4" or "5" or "6") sections = sections.Append("PackOdds").ToArray();
+            if (version is "5" or "6") sections = sections.Append("Missions").ToArray();
+            if (version == "6") sections = sections.Concat(new[] { "Roadmaps", "NewCards" }).ToArray();
+            if (root == null || root.Name != "CampaignRun" || version is not ("1" or "2" or "3" or "4" or "5" or "6") ||
                 (string)root.Attribute("era") != rules.EraId || (string)root.Attribute("rules") != rules.RulesId ||
                 (string)root.Attribute("rulesHash") != rules.Hash || (string)root.Attribute("catalog") != rules.Cards.ProfileCatalogHash ||
                 root.Elements().Count() != sections.Length || sections.Any(name => root.Elements(name).Count() != 1))
@@ -541,10 +716,45 @@ namespace SabberStoneCore.Campaigns
                 run._packs.Enqueue(new SealedPack(origin, offer.Id, ids));
             }
             if (run._packs.Count > run._packSequence) throw new InvalidDataException("Invalid pack sequence.");
-            if (version == "4") run.ReadPackOdds(root.Element("PackOdds"));
+            if (version is "4" or "5" or "6") run.ReadPackOdds(root.Element("PackOdds"));
             if (!legacy) run.ReadProgress(root);
+            if (version == "6") run.ReadRoadmaps(root);
+            else if (version == "5") run.MigratePackMissions(root.Element("Missions"));
+            else if (ClassicMissions.Available(rules))
+                run._missions.RecordAcquisition(run._owned.Where(pair => pair.Value > Count(rules.Starter, pair.Key)).Select(pair => pair.Key));
             if (version == "2") run.MigrateAdventureRewards();
             return run;
+        }
+
+        private void MigratePackMissions(XElement missions)
+        {
+            const string classic = CampaignEraCatalog.FirstEraId;
+            var old = ClassicMissions.Read(missions, _rules, classic);
+            int scrolls = old.View(classic).Where(progress => progress.Completed).Sum(progress => progress.Mission.Scrolls);
+            if (scrolls > 0 && IsCurrentOrEarlierEra(classic))
+                _roadmaps.Add(classic, CampaignRoadmap.FromPackMissions(classic, scrolls));
+            if (_rules.EraId == classic) _missions = old;
+        }
+
+        private void ReadRoadmaps(XElement root)
+        {
+            _missions = ClassicMissions.Read(root.Element("Missions"), _rules, _rules.EraId);
+            foreach (var row in root.Element("Roadmaps").Elements())
+            {
+                string era = CampaignRules.Required(row, "id");
+                if (row.Name != "Era" || row.HasElements || !ClassicMissions.SupportedEra(era) || !IsCurrentOrEarlierEra(era) ||
+                    !_roadmaps.TryAdd(era, CampaignRoadmap.Read(era, row)))
+                    throw new InvalidDataException("Invalid campaign roadmap.");
+            }
+            _roadmaps.TryGetValue(_rules.EraId, out var current);
+            if (current.Scrolls != _missions.View(_rules.EraId).Where(progress => progress.Completed).Sum(progress => progress.Mission.Scrolls))
+                throw new InvalidDataException("Campaign missions and roadmap disagree.");
+            foreach (var row in root.Element("NewCards").Elements())
+            {
+                string id = CampaignRules.Required(row, "id");
+                if (row.Name != "Card" || row.HasElements || !_owned.ContainsKey(id) || !_newCards.Add(id))
+                    throw new InvalidDataException("Invalid new campaign card.");
+            }
         }
 
         private void ReadPackOdds(XElement root)
@@ -661,19 +871,23 @@ namespace SabberStoneCore.Campaigns
     public readonly struct CampaignMatchReward
     {
         private readonly IReadOnlyList<CampaignCardReward> _cards;
+        private readonly IReadOnlyList<CampaignMissionProgress> _missions;
 
         public int Gold { get; }
         public int Dust { get; }
         public IReadOnlyList<CampaignCardReward> Cards => _cards ?? Array.Empty<CampaignCardReward>();
+        public IReadOnlyList<CampaignMissionProgress> Missions => _missions ?? Array.Empty<CampaignMissionProgress>();
         public string CardId => Cards.FirstOrDefault().CardId;
         public int Copies => Cards.FirstOrDefault().Copies;
         public int TotalCopies => Cards.Sum(card => card.Copies);
 
-        internal CampaignMatchReward(int gold, int dust, IReadOnlyList<CampaignCardReward> cards)
+        internal CampaignMatchReward(int gold, int dust, IReadOnlyList<CampaignCardReward> cards,
+            CampaignMissionProgress[] missions = null)
         {
             Gold = gold;
             Dust = dust;
             _cards = cards;
+            _missions = missions == null ? null : Array.AsReadOnly(missions);
         }
     }
 }

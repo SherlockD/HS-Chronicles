@@ -19,19 +19,39 @@ internal static class NativeCampaignHub
     private static string matchResult;
     private static bool matchInterrupted, reopenModes;
     private static bool hubRequested, hubReady;
+    private static NativeCampaignProfile arenaProfile;
+    private static IArenaService arenaService;
+    private static bool? arenaButtonEnabled;
     private static int visibleBalance = -1;
     private static int currencyBindAttempts;
     private static CurrencyType barCurrency = CurrencyType.NONE;
+    private static BnetBar currencyBar;
     private static StoreButton sectionShopButton;
+    private static bool sectionShopLoaded;
     private static Transform sectionShopAnchor;
     private static readonly FieldInfo FriendButton = AccessTools.Field(typeof(BnetBar), "m_friendButton");
 
     internal static bool Active => log != null;
     internal static NativeCampaignProfile Profile => menu?.Profile;
     internal static SabberStoneCore.Campaigns.CampaignCardCatalog Cards => Profile?.Rules.Cards;
+    internal static IArenaService ArenaService
+    {
+        get
+        {
+            var profile = Profile;
+            if (profile?.ArenaAvailable != true) return null;
+            if (arenaProfile != profile)
+            {
+                arenaService = new CampaignArenaService(profile, ClientBridge.StartCampaignArena);
+                arenaProfile = profile;
+            }
+            return arenaService;
+        }
+    }
+    private static bool ArenaEnabled => Profile?.ArenaAvailable == true && NativeArena.HomeEntryAvailable;
     internal static bool StoreReady => hubReady && SceneMgr.Get()?.GetMode() == SceneMgr.Mode.HUB;
     private static bool IsShopSection(SceneMgr.Mode mode) => mode == SceneMgr.Mode.COLLECTIONMANAGER ||
-        mode == SceneMgr.Mode.TOURNAMENT || mode == SceneMgr.Mode.PACKOPENING;
+        mode == SceneMgr.Mode.TOURNAMENT || mode == SceneMgr.Mode.PACKOPENING || mode == SceneMgr.Mode.ADVENTURE;
     internal static bool ModesReady => StoreReady && menu.HasModes;
     internal static string ModesLabel => NativeLanguageOption.Running == "ruRU" ? "Кампания" : "Campaign";
 
@@ -49,6 +69,10 @@ internal static class NativeCampaignHub
         NativeCampaignScreens.Initialize(harmony, logger);
         NativeCampaignShop.Initialize(harmony, logger);
         NativeCampaignAdventure.Initialize(harmony, logger);
+        try { NativeCampaignQuests.Initialize(harmony, logger); }
+        catch (Exception error) { log.LogWarning("CAMPAIGN_QUESTS unavailable: " + error); }
+        try { NativeArena.Initialize(harmony, logger); }
+        catch (Exception error) { NativeArena.Disable("patching failed", error); }
         Patch(harmony, typeof(Hub), "Start", nameof(StartHub));
         Patch(harmony, typeof(ConnectionIndicator), "SetIndicator", nameof(HideConnectionIndicator), args: new[] { typeof(bool) });
         Patch(harmony, typeof(Box), "UpdateUIEvents", nameof(ConfigureButtons), postfix: true);
@@ -81,18 +105,26 @@ internal static class NativeCampaignHub
         var scene = SceneMgr.IsInitialized() ? SceneMgr.Get() : null;
         if (scene == null) return;
         NativeCampaignAdventure.Update(scene);
+        NativeArena.Update();
+        NativeArena.WatchSceneLoad();
         var mode = scene.GetMode();
         bool transitioning = scene.IsTransitionNowOrPending();
-        UpdateSectionShop(!transitioning && Profile != null && IsShopSection(mode));
+        bool sectionVisible = Profile != null && IsShopSection(mode);
+        if (!transitioning && Profile != null && (StoreReady || sectionVisible || mode == SceneMgr.Mode.DRAFT))
+        {
+            var bar = BnetBar.Get();
+            UpdateBar(bar, mode == SceneMgr.Mode.COLLECTIONMANAGER ? CurrencyType.DUST : CurrencyType.GOLD);
+            PrepareSectionShop(boundBox, bar);
+        }
+        UpdateSectionShop(sectionVisible);
         if (transitioning) return;
-        if (Profile != null && (StoreReady || IsShopSection(mode)))
-            UpdateBar(mode == SceneMgr.Mode.COLLECTIONMANAGER ? CurrencyType.DUST : CurrencyType.GOLD);
+        if (scene.IsSceneLoaded()) NativeCampaignQuests.Update(mode, boundBox);
         if (mode == SceneMgr.Mode.HUB && hubReady)
         {
             ConfirmOpened();
             RefreshStoreButton(boundBox);
-            PrepareSectionShop(boundBox);
-            if (menu.AtHub && !NativeProfileSelector.BlocksHome &&
+            if (arenaButtonEnabled != ArenaEnabled) ConfigureArenaButton(boundBox);
+            if (menu.AtHub && !NativeProfileSelector.BlocksHome && !NativeCampaignQuests.BlocksHome &&
                 UniversalInputManager.Get()?.IsDialogActive() == false && DialogManager.Get()?.ShowingDialog() == false)
             {
                 if (matchResult != null)
@@ -122,10 +154,14 @@ internal static class NativeCampaignHub
         }
     }
 
-    private static void UpdateBar(CurrencyType currency)
+    private static void UpdateBar(BnetBar bar, CurrencyType currency)
     {
-        var bar = BnetBar.Get();
         if (bar == null) return;
+        if (currencyBar != bar)
+        {
+            currencyBar = bar;
+            visibleBalance = -1;
+        }
         if (!bar.gameObject.activeSelf)
         {
             NativeHubState.SetBarLayoutReady(bar, true);
@@ -162,6 +198,7 @@ internal static class NativeCampaignHub
     {
         var features = NativeHubState.CreateFeatures();
         features.Games.Tournament = true;
+        features.Games.Forge = true;
         features.Games.RankedStandard = true;
         features.Collection.Manager = true;
         features.Collection.Crafting = true;
@@ -175,6 +212,10 @@ internal static class NativeCampaignHub
         savePreference.Invoke(saves, new object[]
         {
             new GameSaveDataManager.SubkeySaveRequest(flags, GameSaveKeySubkeyId.PLAYER_FLAGS_HAS_COMPLETED_APPRENTICE, 1L)
+        });
+        savePreference.Invoke(saves, new object[]
+        {
+            new GameSaveDataManager.SubkeySaveRequest(flags, GameSaveKeySubkeyId.PLAYER_FLAGS_HAS_UNLOCKED_ARENA, 1L)
         });
 
         NativeCampaignScreens.Prepare();
@@ -219,18 +260,32 @@ internal static class NativeCampaignHub
         if (!hubReady || __instance == null || SceneMgr.Get()?.GetMode() != SceneMgr.Mode.HUB) return;
         __instance.DisableAllButtons();
         __instance.SetBoxButtonInteractions(true, __instance.m_PlayButton, true);
-        if (__instance.m_ArenaButton != null)
-        {
-            __instance.m_ArenaButton.gameObject.SetActive(true);
-            NativeHomeUI.DisableMode(__instance, __instance.m_ArenaButton);
-            var title = NativeStrings.Get("GLOBAL_ARENA", "Arena");
-            if (__instance.m_ArenaButton.GetText() != title) __instance.m_ArenaButton.SetText(title);
-        }
+        ConfigureArenaButton(__instance);
         __instance.SetButtonEnabled(true, __instance.m_OpenPacksButton);
         __instance.SetButtonEnabled(true, __instance.m_CollectionButton);
         NativeHiddenEntries.Apply(__instance);
         RefreshStoreButton(__instance);
-        NativeHomeUI.RefreshDrawer(__instance, menu.UnopenedPacks, message => log.LogInfo(message), allowFeats: false);
+        NativeHomeUI.RefreshDrawer(__instance, menu.UnopenedPacks, message => log.LogInfo(message),
+            allowFeats: false, campaignJournal: NativeCampaignQuests.Available);
+    }
+
+    private static void ConfigureArenaButton(Box box)
+    {
+        var button = box?.m_ArenaButton;
+        if (button == null) return;
+        bool enabled = ArenaEnabled;
+        arenaButtonEnabled = enabled;
+        button.gameObject.SetActive(true);
+        if (enabled) box.SetBoxButtonInteractions(true, button, true);
+        else NativeHomeUI.DisableMode(box, button);
+        var title = NativeStrings.Get("GLOBAL_ARENA", "Arena");
+        if (button.GetText() != title) button.SetText(title);
+    }
+
+    internal static void OpenArena()
+    {
+        if (ArenaEnabled && CanOpen() && ArenaService != null && NativeArena.PrepareScene())
+            SceneMgr.Get().SetNextMode(SceneMgr.Mode.DRAFT);
     }
 
     private static void RefreshStoreButton(Box box)
@@ -249,30 +304,36 @@ internal static class NativeCampaignHub
         if (CanOpen() && !store.IsEnabled()) box.EnableButton(store);
     }
 
-    private static void PrepareSectionShop(Box box)
+    private static void PrepareSectionShop(Box box, BnetBar bar)
     {
-        if (sectionShopButton != null || box?.m_StoreButton == null || BnetBar.Get() == null) return;
-        if (!(FriendButton?.GetValue(BnetBar.Get()) is Component friend) || friend == null) return;
+        if (bar == null || !(FriendButton?.GetValue(bar) is Component friend) || friend == null) return;
         // The offline bar has an unused slot where the social icon would sit.
         Transform anchor = friend.transform;
-        var source = box.m_StoreButton;
-        var button = UnityEngine.Object.Instantiate(source, anchor.parent, false);
-        button.name = "CampaignSectionShop";
-        button.transform.SetLocalPositionAndRotation(anchor.localPosition, anchor.localRotation);
-        button.transform.localScale = anchor.localScale;
-        foreach (var child in button.GetComponentsInChildren<Transform>(true))
-            child.gameObject.layer = anchor.gameObject.layer;
-        button.gameObject.SetActive(false);
-        sectionShopButton = button;
+        if (sectionShopButton == null)
+        {
+            if (box?.m_StoreButton == null) return;
+            sectionShopButton = UnityEngine.Object.Instantiate(box.m_StoreButton, bar.transform, false);
+            sectionShopButton.name = "CampaignSectionShop";
+            sectionShopButton.gameObject.SetActive(false);
+            sectionShopLoaded = false;
+            sectionShopAnchor = null;
+        }
+        if (sectionShopAnchor == anchor && sectionShopButton.transform.parent == bar.transform) return;
         sectionShopAnchor = anchor;
+        sectionShopButton.transform.SetParent(bar.transform, false);
+        foreach (var child in sectionShopButton.GetComponentsInChildren<Transform>(true))
+            child.gameObject.layer = anchor.gameObject.layer;
     }
 
     private static void UpdateSectionShop(bool visible)
     {
-        if (sectionShopButton == null || sectionShopAnchor == null) return;
+        if (sectionShopButton == null) return;
+        visible = visible && sectionShopAnchor != null;
         if (sectionShopButton.gameObject.activeSelf != visible)
-        {
             sectionShopButton.gameObject.SetActive(visible);
+        if (sectionShopLoaded != visible)
+        {
+            sectionShopLoaded = visible;
             if (visible)
             {
                 sectionShopButton.Load();
@@ -287,8 +348,14 @@ internal static class NativeCampaignHub
         }
         if (visible)
         {
-            sectionShopButton.transform.SetLocalPositionAndRotation(sectionShopAnchor.localPosition, sectionShopAnchor.localRotation);
-            sectionShopButton.transform.localScale = sectionShopAnchor.localScale;
+            var button = sectionShopButton.transform;
+            button.SetPositionAndRotation(sectionShopAnchor.position, sectionShopAnchor.rotation);
+            var scale = sectionShopAnchor.lossyScale;
+            var parentScale = button.parent.lossyScale;
+            button.localScale = new Vector3(
+                parentScale.x != 0 ? scale.x / parentScale.x : 1,
+                parentScale.y != 0 ? scale.y / parentScale.y : 1,
+                parentScale.z != 0 ? scale.z / parentScale.z : 1);
         }
         bool enabled = visible && CanOpenSectionShop();
         if (sectionShopButton.IsEnabled() != enabled) sectionShopButton.SetEnabled(enabled);
@@ -319,9 +386,10 @@ internal static class NativeCampaignHub
     private static void StoreHover(StoreButton __instance)
     {
         if (StoreReady) NativeHomeUI.StoreTooltip(__instance, NativeLanguageOption.Running == "ruRU"
-            ? "Покупка комплектов за золото." : "Buy packs with gold.");
+            ? "Комплекты и рецепты колод за золото." : "Packs and deck recipes for gold.");
     }
-    private static bool AllowBoxInput() => !NativeProfileSelector.BlocksHome && !ClientBridge.OwnsCampaignMatch;
+    private static bool AllowBoxInput() => !NativeProfileSelector.BlocksHome && !NativeCampaignQuests.BlocksHome && !ClientBridge.OwnsCampaignMatch;
+    internal static bool CanOpenJournal => CanOpen() && DialogManager.Get()?.ShowingDialog() == false;
 
     private static bool OnOpenPacks(Box __instance)
     {

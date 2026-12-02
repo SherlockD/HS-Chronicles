@@ -56,6 +56,7 @@ internal static class NativeCampaignScreens
         Patch(harmony, typeof(CollectionDeckTray), "DeleteEditingDeck", nameof(DeleteEditingDeck), args: new[] { typeof(bool) });
         // The campaign saves the deletion before the client queues it. Leave the native tray's offline acknowledgement intact.
         Patch(harmony, typeof(Network), "DeleteDeck", nameof(SkipTransport));
+        Patch(harmony, typeof(Network), "AckCardSeenBefore", nameof(AckCardSeen));
         Patch(harmony, typeof(CollectionManager), "AddTrialCardCounts", nameof(SkipRetailCollection));
         Patch(harmony, typeof(GameUtils), "GetCardSetFormat", nameof(EraSetFormat), args: new[] { typeof(TAG_CARD_SET) });
         Patch(harmony, typeof(GameUtils), "IsSetRotated", nameof(EraSetFlag), args: new[] { typeof(TAG_CARD_SET), typeof(DateTime) });
@@ -139,6 +140,7 @@ internal static class NativeCampaignScreens
     private static void SyncCollection()
     {
         var collection = new PegasusUtil.Collection();
+        var unseen = new HashSet<string>(Profile.NewCards, StringComparer.Ordinal);
         foreach (var row in Profile.Collection.GroupBy(card => CollectionCardId(card.Key)))
         {
             int asset = GameUtils.TranslateCardIdToDbId(row.Key);
@@ -148,11 +150,23 @@ internal static class NativeCampaignScreens
             {
                 CardDef = new PegasusShared.CardDef { Asset = asset, Premium = (int)TAG_PREMIUM.NORMAL },
                 Count = count,
-                NumSeen = count,
+                NumSeen = row.Any(card => unseen.Contains(card.Key)) ? 0 : count,
                 LatestInsertDate = new Date { Year = 2026, Month = 1, Day = 1 }
             });
         }
         Publish(CollectionManager.Get().OnInitialCollectionReceived(collection));
+    }
+
+    private static bool AckCardSeen(int __0, TAG_PREMIUM __1)
+    {
+        if (CollectionScene && Profile != null && __1 == TAG_PREMIUM.NORMAL)
+        {
+            string native = GameUtils.TranslateDbIdToCardId(__0, false);
+            var seen = Profile.NewCards.Where(id => CollectionCardId(id) == native).ToArray();
+            try { Profile.MarkCardsSeen(seen); }
+            catch (Exception error) { log.LogWarning("CAMPAIGN_NATIVE card acknowledgement failed " + error); }
+        }
+        return false;
     }
 
     internal static void OpenCollection()
@@ -180,7 +194,7 @@ internal static class NativeCampaignScreens
         log.LogInfo("CAMPAIGN_NATIVE tournament decks=" + Profile.SavedDecks.Count);
     }
 
-    private static void PublishDecks()
+    internal static void PublishDecks()
     {
         var headers = new NetCache.NetCacheDecks();
         var contents = new List<PegasusUtil.DeckContents>();
@@ -465,7 +479,7 @@ internal static class NativeCampaignScreens
         var screen = PackScene ? PackOpening.Get() : null;
         if (screen != null && unopenedPacks.GetValue(screen) is Blizzard.T5.Core.Map<int, UnopenedPack> actors)
         {
-            foreach (int id in NativeUIProjection.BoosterIdsToZero(actors.Keys, stacks))
+            foreach (int id in actors.Keys.Where(id => !boosters.ContainsKey(id)).ToArray())
             {
                 var actor = actors[id];
                 if (actor == null) continue;
@@ -503,8 +517,12 @@ internal static class NativeCampaignScreens
                 try { PublishBoosters(); }
                 catch (Exception refreshError) { log.LogError("CAMPAIGN_NATIVE pack count refresh failed " + refreshError); }
             }
-            NativeCampaignText.Show("PACK_OPEN", NativeCampaignText.Packs,
-                saved ? NativeCampaignText.PackRefresh : NativeCampaignText.PackFailed, NativeCampaignText.Back);
+            if (saved)
+            {
+                try { SyncCollection(); }
+                catch (Exception refreshError) { log.LogError("CAMPAIGN_NATIVE pack collection refresh failed " + refreshError); }
+            }
+            else NativeCampaignText.Show("PACK_OPEN", NativeCampaignText.Packs, NativeCampaignText.PackFailed, NativeCampaignText.Back);
             return false;
         }
     }
@@ -522,15 +540,18 @@ internal static class NativeCampaignScreens
         openingPack = false;
         try
         {
-            PublishBoosters();
             SyncCollection();
-            log.LogInfo("CAMPAIGN_NATIVE pack finished");
         }
         catch (Exception error)
         {
-            log.LogError("CAMPAIGN_NATIVE pack projection failed " + error);
-            NativeCampaignText.Show("PACK_REFRESH", NativeCampaignText.Packs, NativeCampaignText.PackRefresh, NativeCampaignText.Back);
+            log.LogError("CAMPAIGN_NATIVE pack collection refresh failed " + error);
         }
+        try
+        {
+            PublishBoosters();
+            log.LogInfo("CAMPAIGN_NATIVE pack finished");
+        }
+        catch (Exception error) { log.LogError("CAMPAIGN_NATIVE pack count refresh failed " + error); }
     }
 
     private static bool CanOpenPack(UnopenedPack __instance, ref string __0, ref bool __result)
@@ -563,7 +584,7 @@ internal static class NativeCampaignScreens
     }
     private static void SinglePackOnly(ref bool __result) => __result = false;
     private static bool KeepPackScene() => !PackScene;
-    private static string CollectionCardId(string id)
+    internal static string CollectionCardId(string id)
     {
         string native = Profile.Rules.Cards.ClientIdFor(id) ?? id;
         return GameUtils.TranslateCardIdToDbId(native) > 0 ? native : CampaignCardId(id);

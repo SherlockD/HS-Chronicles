@@ -9,7 +9,7 @@ using System.Xml;
 using SabberStoneCore.Campaigns;
 using EngineGame = SabberStoneCore.Model.Game;
 
-internal sealed class NativeCampaignProfile : IDisposable
+internal sealed partial class NativeCampaignProfile : IDisposable
 {
     private readonly string path;
     private readonly FileStream lease;
@@ -24,10 +24,10 @@ internal sealed class NativeCampaignProfile : IDisposable
     internal sealed class SavedDeck
     {
         internal readonly long Id;
-        internal readonly string Name, Hero;
+        internal readonly string Name, Hero, Recipe;
         internal readonly IReadOnlyDictionary<string, int> Cards;
-        internal SavedDeck(long id, string name, string hero, IReadOnlyDictionary<string, int> cards)
-        { Id = id; Name = name; Hero = hero; Cards = Freeze(cards); }
+        internal SavedDeck(long id, string name, string hero, IReadOnlyDictionary<string, int> cards, string recipe = null)
+        { Id = id; Name = name; Hero = hero; Cards = Freeze(cards); Recipe = recipe; }
     }
 
     internal string Id => Path.GetFileNameWithoutExtension(path);
@@ -43,8 +43,11 @@ internal sealed class NativeCampaignProfile : IDisposable
     internal string RankLabel => run.RankLabel;
     internal bool HasCompleteDeck => Deck.Values.Sum() == Rules.DeckSize;
     internal IReadOnlyDictionary<string, int> Collection => run.Collection;
+    internal IReadOnlyList<string> NewCards => run.NewCards;
     internal IReadOnlyList<SavedDeck> SavedDecks => savedDecks;
     internal IReadOnlyList<(string EraId, string OfferId)> SealedPacks => run.SealedPacks;
+    internal bool HasMissions => run.HasMissions;
+    internal IReadOnlyList<CampaignMissionProgress> Missions => run.Missions;
 
     internal sealed class Slot
     {
@@ -168,7 +171,8 @@ internal sealed class NativeCampaignProfile : IDisposable
         var root = document.DocumentElement;
         if (root?.Name != "LocalCampaignProfile" || root.GetAttribute("version") != "1" ||
             root["Deck"] == null || root["CampaignRun"] == null ||
-            root.ChildNodes.OfType<XmlElement>().Count() != (root["CustomDecks"] == null ? 2 : 3))
+            root.ChildNodes.OfType<XmlElement>().Count() != 2 + (root["CustomDecks"] == null ? 0 : 1) +
+                (root["Arena"] == null ? 0 : 1))
             throw new InvalidDataException("Invalid campaign profile.");
         return root;
     }
@@ -188,6 +192,7 @@ internal sealed class NativeCampaignProfile : IDisposable
         string era = savedRun.GetAttribute("era");
         var rules = ResolveRules(era) ?? throw new InvalidDataException("Campaign rules are unavailable for " + era);
         var next = ReadRun(rules, savedRun);
+        arena = CampaignArenaState.Read(rules, root["Arena"]);
         var deckElement = root["Deck"];
         string hero = deckElement.GetAttribute("hero");
         var cards = ReadDeckCards(deckElement);
@@ -203,7 +208,7 @@ internal sealed class NativeCampaignProfile : IDisposable
                     id <= 0 || drafts.Any(deck => deck.Id == id) || drafts.Count >= MaximumDecks)
                     throw new InvalidDataException("Invalid campaign deck list.");
                 var deck = new SavedDeck(id, ValidateDeckName(draft.GetAttribute("name")),
-                    draft.GetAttribute("hero"), ReadDeckCards(draft));
+                    draft.GetAttribute("hero"), ReadDeckCards(draft), draft.HasAttribute("recipe") ? draft.GetAttribute("recipe") : null);
                 next.ValidateDeck(deck.Hero, deck.Cards);
                 drafts.Add(deck);
             }
@@ -252,7 +257,7 @@ internal sealed class NativeCampaignProfile : IDisposable
     {
         RequireIdle();
         var previous = savedDecks.Single(deck => deck.Id == id);
-        var deck = new SavedDeck(id, ValidateDeckName(name), hero, cards);
+        var deck = new SavedDeck(id, ValidateDeckName(name), hero, cards, previous.Recipe);
         run.ValidateDeck(hero, deck.Cards);
         if (previous.Name == deck.Name && previous.Hero == hero && previous.Cards.Count == deck.Cards.Count &&
             deck.Cards.All(row => previous.Cards.TryGetValue(row.Key, out int count) && row.Value == count))
@@ -295,6 +300,35 @@ internal sealed class NativeCampaignProfile : IDisposable
 
     internal void BuyPack(string offerId = null, int quantity = 1) => Mutate(next => { next.BuyPack(offerId, quantity); return true; });
     internal IReadOnlyList<string> OpenPack(Func<string, string, bool> select = null) => Mutate(next => next.OpenPack(select));
+    internal (int Scrolls, IReadOnlyList<CampaignRoadmapReward> Rewards) Roadmap(string era) => run.Roadmap(era);
+    internal void ClaimRoadmapReward(string era, int level) => Mutate(next =>
+    {
+        next.ClaimRoadmapReward(era == Rules.EraId ? Rules : ResolveRules(era), level);
+        return true;
+    });
+
+    internal void MarkCardsSeen(IReadOnlyList<string> ids)
+    {
+        if (ids.Count == 0) return;
+        Mutate(next => next.MarkCardsSeen(ids));
+    }
+
+    internal bool OwnsRecipe(string id) => savedDecks.Any(deck => deck.Recipe == Rules.EraId + "/" + id);
+
+    internal SavedDeck BuyMetaDeck(string id)
+    {
+        RequireIdle();
+        if (savedDecks.Count >= MaximumDecks || OwnsRecipe(id))
+            throw new InvalidOperationException("This deck recipe cannot be purchased.");
+        var offer = Rules.MetaDecks.SingleOrDefault(deck => deck.Id == id)
+            ?? throw new InvalidOperationException("This deck recipe is unavailable.");
+        var next = ReadRun(Rules, ReadRoot(path)["CampaignRun"]);
+        var cards = next.BuyMetaDeck(offer);
+        long deckId = nextDeckId;
+        var draft = new SavedDeck(deckId, ValidateDeckName(offer.Name), offer.HeroId, cards, Rules.EraId + "/" + id);
+        Commit(next, HeroId, Deck, Array.AsReadOnly(savedDecks.Append(draft).ToArray()), checked(deckId + 1));
+        return draft;
+    }
     internal void Craft(string id) => ChangeCollection(id, 1, disenchant: false);
     internal void Disenchant(string id) => ChangeCollection(id, 1, disenchant: true);
 
@@ -314,18 +348,19 @@ internal sealed class NativeCampaignProfile : IDisposable
         return true;
     });
 
-    internal bool CanAdvanceTo(CampaignRules rules) => run.CanAdvanceTo(rules);
+    internal bool CanAdvanceTo(CampaignRules rules) => arena.Run == null && run.CanAdvanceTo(rules);
 
     internal void AdvanceTo(CampaignRules rules)
     {
         RequireIdle();
+        if (arena.Run != null) throw new InvalidOperationException("Finish the Arena run before advancing.");
         var current = Rules;
         previousRules[current.EraId] = current;
         run.AdvanceTo(rules, next =>
         {
             next.ValidateDeck(HeroId, Deck);
             foreach (var deck in savedDecks) next.ValidateDeck(deck.Hero, deck.Cards);
-            Commit(next, HeroId, Deck);
+            Commit(next, HeroId, Deck, newArena: CampaignArenaState.Empty);
         });
     }
 
@@ -381,6 +416,7 @@ internal sealed class NativeCampaignProfile : IDisposable
     internal CampaignMatchReward CompleteMatch(EngineGame game)
     {
         if (game == null || !ReferenceEquals(game, activeMatch)) throw new InvalidOperationException("Unknown campaign match.");
+        if (arenaMatch) return CompleteArenaMatch(game);
         var reward = run.SettleMatchWithReward(next => Commit(next, HeroId, Deck));
         activeMatch = null;
         return reward;
@@ -389,8 +425,9 @@ internal sealed class NativeCampaignProfile : IDisposable
     internal void CancelMatch()
     {
         if (activeMatch == null) return;
-        run.CancelMatch(activeMatch);
+        if (!arenaMatch) run.CancelMatch(activeMatch);
         activeMatch = null;
+        arenaMatch = false;
     }
 
     private void RequireIdle()
@@ -399,11 +436,12 @@ internal sealed class NativeCampaignProfile : IDisposable
     }
 
     private void Commit(CampaignRun next, string heroId, IReadOnlyDictionary<string, int> cards,
-        IReadOnlyList<SavedDeck> drafts = null, long? newNextId = null)
+        IReadOnlyList<SavedDeck> drafts = null, long? newNextId = null, CampaignArenaState newArena = null)
     {
         SaveHold.Require("saving a campaign profile");
         var savedDeck = Freeze(cards);
         drafts ??= savedDecks;
+        newArena ??= arena;
         using var data = new MemoryStream();
         next.Write(data);
         data.Position = 0;
@@ -421,6 +459,7 @@ internal sealed class NativeCampaignProfile : IDisposable
                     writer.WriteAttributeString("version", "1");
                     writer.WriteAttributeString("name", Name);
                     writer.WriteNode(runReader, true);
+                    newArena.Write(writer);
                     writer.WriteStartElement("Deck");
                     writer.WriteAttributeString("hero", heroId);
                     WriteDeckCards(writer, savedDeck);
@@ -433,6 +472,7 @@ internal sealed class NativeCampaignProfile : IDisposable
                         writer.WriteAttributeString("id", XmlConvert.ToString(deck.Id));
                         writer.WriteAttributeString("name", deck.Name);
                         writer.WriteAttributeString("hero", deck.Hero);
+                        if (deck.Recipe != null) writer.WriteAttributeString("recipe", deck.Recipe);
                         WriteDeckCards(writer, deck.Cards);
                         writer.WriteEndElement();
                     }
@@ -446,6 +486,7 @@ internal sealed class NativeCampaignProfile : IDisposable
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
         Adopt(next, heroId, savedDeck);
         savedDecks = drafts;
+        arena = newArena;
         nextDeckId = newNextId ?? nextDeckId;
     }
 

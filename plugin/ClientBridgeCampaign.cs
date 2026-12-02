@@ -20,10 +20,12 @@ internal static partial class ClientBridge
         internal bool RewardsStarted;
         internal string ReturnMessage;
         internal bool Interrupted;
+        internal bool Arena;
     }
 
     private static CampaignMatch campaign;
     internal static bool OwnsCampaignMatch => campaign != null;
+    internal static bool OwnsCampaignArenaMatch => campaign?.Arena == true;
 
     private static readonly string[] CampaignOpponentsRu =
     {
@@ -56,8 +58,16 @@ internal static partial class ClientBridge
         StartCampaignGame(profile, profile.HasCompleteDeck, seed, () => profile.StartAdventure(encounter, seed, opponentName), onReturn, encounter);
     }
 
+    internal static void StartCampaignArena(NativeCampaignProfile profile, DraftBotResult opponent, int seed)
+    {
+        var names = NativeLanguageOption.Running == "ruRU" ? CampaignOpponentsRu : CampaignOpponentsEn;
+        string name = names[seed % names.Length];
+        StartCampaignGame(profile, true, seed, () => profile.StartArenaMatch(opponent, name, seed),
+            NativeCampaignHub.ReturnFromMatch, null, arena: true);
+    }
+
     private static void StartCampaignGame(NativeCampaignProfile profile, bool completeDeck, int seed, Func<EngineGame> start,
-        Action<string, bool> onReturn, CampaignEncounter encounter)
+        Action<string, bool> onReturn, CampaignEncounter encounter, bool arena = false)
     {
         if (!campaignMode || staged || GameMgr.Get() == null || Network.Get() == null || !SceneMgr.IsInitialized() || SceneMgr.Get().IsTransitioning())
             throw new InvalidOperationException("The campaign match is not ready.");
@@ -65,10 +75,11 @@ internal static partial class ClientBridge
             throw new InvalidOperationException("Choose a complete deck before starting a match.");
         match = new NativeMatch(Send, profile.Rules.Cards, seed, start);
         match.CampaignEncounter = encounter;
-        if (encounter == null)
+        match.CampaignArena = arena;
+        if (encounter == null && !arena)
             match.CampaignLadderOpponent = () => profile.RankedOpponent;
         match.MatchId = matchId = Guid.NewGuid().ToString("N");
-        campaign = new CampaignMatch { Profile = profile, Native = match, Return = onReturn };
+        campaign = new CampaignMatch { Profile = profile, Native = match, Return = onReturn, Arena = arena };
         npcFailed = false;
         try
         {
@@ -153,14 +164,21 @@ internal static partial class ClientBridge
             session.Returning = true;
             session.ReturnMessage = message;
             session.Interrupted = interrupted;
-            SceneMgr.Get().SetNextMode(SceneMgr.Mode.HUB);
+            SceneMgr.Get().SetNextMode(session.Arena && !interrupted ? SceneMgr.Mode.DRAFT : SceneMgr.Mode.HUB);
             return;
         }
+        if (session.Reward.HasValue)
+            NativeCampaignQuests.QueueProgress(session.Profile, session.Reward.Value.Missions);
         session.Profile.CancelMatch();
         NativeMatchmaking.Cancel();
         campaign = null;
         ClearLocalStage();
-        session.Return(message, interrupted);
+        if (session.Arena && !interrupted)
+        {
+            var scene = SceneMgr.Get();
+            if (scene.GetMode() != SceneMgr.Mode.DRAFT) scene.SetNextMode(SceneMgr.Mode.DRAFT);
+        }
+        else session.Return(message, interrupted);
     }
 
     private static void CampaignEndScreenShown(EndGameScreen screen)
@@ -180,6 +198,11 @@ internal static partial class ClientBridge
             ObserveCampaign(true);
             if (!session.Reward.HasValue) return false;
             session.RewardsStarted = true;
+            if (session.Arena)
+            {
+                EndCampaignMatch(null);
+                return false;
+            }
             try
             {
                 var reward = session.Reward.Value;

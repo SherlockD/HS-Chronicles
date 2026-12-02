@@ -9,7 +9,7 @@ using SabberStoneCore.Campaigns;
 
 internal sealed class NativeCampaignMenu : IDisposable
 {
-    private enum Screen { Profiles, Hub, Adventures, Wings, Bosses }
+    private enum Screen { Profiles, Hub, Campaign, Roadmaps, Roadmap, Recipes, Recipe, Adventures, Wings, Bosses }
     private const int PageSize = 5;
     private readonly CampaignRules startingRules;
     private readonly IReadOnlyDictionary<string, CampaignRules> installedRules;
@@ -18,7 +18,8 @@ internal sealed class NativeCampaignMenu : IDisposable
     private NativeCampaignProfile profile;
     private Screen screen;
     private int page;
-    private string adventureId;
+    private string adventureId, roadmapEra;
+    private CampaignMetaDeck recipe;
     private Screen wingsBack;
     private IGrouping<(string AdventureId, string WingTitle), CampaignEncounter> wing;
 
@@ -35,18 +36,29 @@ internal sealed class NativeCampaignMenu : IDisposable
     internal bool HasProfile => profile != null;
     internal bool AtHub => screen == Screen.Hub;
     internal bool AtProfiles => screen == Screen.Profiles;
-    internal bool HasModes => HasProfile && (Rules.Encounters.Count != 0 || NextRules != null);
+    internal bool HasModes => HasProfile && (Profile.HasMissions || Rules.Encounters.Count != 0 || NextRules != null);
     internal int UnopenedPacks => profile?.UnopenedPacks ?? 0;
     internal bool Playing { get; private set; }
     internal string Status { get; private set; }
     internal string Title => screen switch
     {
         Screen.Profiles => NativeCampaignText.Profiles,
-        Screen.Adventures => NativeCampaignText.Campaign,
+        Screen.Roadmaps => NativeCampaignText.Roadmap,
+        Screen.Roadmap => RoadmapTitle(),
+        Screen.Recipes => NativeCampaignText.Local("Рецепты колод", "Deck Recipes"),
+        Screen.Recipe => NativeCampaignText.Local("Недостающие карты", "Missing Cards"),
+        Screen.Adventures => NativeCampaignText.Adventures,
         Screen.Wings => AdventureTitle(adventureId),
         Screen.Bosses => wing.Key.WingTitle,
         _ => NativeCampaignText.Campaign
     };
+
+    private string RoadmapTitle()
+    {
+        var track = profile.Roadmap(roadmapEra);
+        int total = track.Rewards.Last().Scrolls;
+        return NativeCampaignText.Local($"Свитки {track.Scrolls}/{total}", $"Scrolls {track.Scrolls}/{total}");
+    }
 
     private CampaignRules Rules => profile.Rules;
 
@@ -74,10 +86,12 @@ internal sealed class NativeCampaignMenu : IDisposable
 
     internal void OpenProfiles() => Open(Screen.Profiles);
     internal void CloseToHub() { Status = null; Open(Screen.Hub); }
-    internal void OpenModes()
+    internal void OpenModes() => Open(Screen.Campaign);
+
+    private void OpenAdventures()
     {
         var adventures = Rules.Encounters.Select(encounter => encounter.AdventureId).Distinct().Take(2).ToArray();
-        if (adventures.Length == 1 && !CanAdvance) OpenAdventure(adventures[0], Screen.Hub);
+        if (adventures.Length == 1) OpenAdventure(adventures[0], Screen.Campaign);
         else Open(Screen.Adventures);
     }
 
@@ -85,13 +99,15 @@ internal sealed class NativeCampaignMenu : IDisposable
     {
         if (screen == Screen.Bosses) Open(Screen.Wings);
         else if (screen == Screen.Wings) Open(wingsBack);
+        else if (screen == Screen.Roadmap) Open(Screen.Roadmaps);
+        else if (screen == Screen.Recipe) Open(Screen.Recipes);
+        else if (screen == Screen.Roadmaps || screen == Screen.Recipes || screen == Screen.Adventures) Open(Screen.Campaign);
         else CloseToHub();
         return AtHub;
     }
 
     private CampaignRules FindRules(string id) => id != null && installedRules.TryGetValue(id, out var rules) ? rules : null;
     private CampaignRules NextRules => FindRules(CampaignEraCatalog.Installed.Next(Rules.EraId)?.Id);
-    private bool CanAdvance => NextRules is CampaignRules next && profile.CanAdvanceTo(next);
     internal static string EraTitle(string id) => CampaignEraCatalog.Installed.Find(id)?.Title ?? id;
 
     private static string AdventureTitle(string id)
@@ -104,6 +120,32 @@ internal sealed class NativeCampaignMenu : IDisposable
     {
         if (NativeCampaignAdventure.TryOpen(profile, id, StartAdventure)) CloseToHub();
         else { adventureId = id; wingsBack = back; Open(Screen.Wings); }
+    }
+
+    private void OpenRoadmap(string era)
+    {
+        roadmapEra = era;
+        Open(Screen.Roadmap);
+        var rewards = profile.Roadmap(era).Rewards;
+        int first = Array.FindIndex(rewards.ToArray(), reward => !reward.Claimed);
+        page = Math.Max(0, first) / PageSize;
+        log.LogInfo("CAMPAIGN_NATIVE roadmap era=" + era);
+    }
+
+    private void ClaimRoadmapReward(int level)
+    {
+        profile.ClaimRoadmapReward(roadmapEra, level);
+        NativeCampaignScreens.PublishBoosters();
+        log.LogInfo("CAMPAIGN_NATIVE roadmap claimed era=" + roadmapEra + " level=" + (level + 1));
+    }
+
+    private Row RewardRow(CampaignRoadmapReward reward, int level)
+    {
+        string title = NativeCampaignText.Local($"{reward.Scrolls} → {reward.Packs} пак.", $"{reward.Scrolls} → {reward.Packs} pack(s)");
+        string state = reward.Claimed ? NativeCampaignText.Local(" · Получено", " · Claimed")
+            : reward.Unlocked ? NativeCampaignText.Local(" · Забрать", " · Claim") : NativeCampaignText.Local(" · Закрыто", " · Locked");
+        return new Row("roadmap.reward." + (level + 1), title + state,
+            reward.Unlocked && !reward.Claimed ? () => ClaimRoadmapReward(level) : null);
     }
 
     private void ConfirmAdvance()
@@ -157,7 +199,13 @@ internal sealed class NativeCampaignMenu : IDisposable
                     ? Navigate("back", NativeCampaignText.Back, Screen.Hub)
                     : new Row("quit", NativeStrings.Get("GLOBAL_QUIT", NativeCampaignText.Local("Выход", "Quit")), () => UnityEngine.Application.Quit());
                 break;
-            case Screen.Adventures:
+            case Screen.Campaign:
+                if (profile.HasMissions)
+                    yield return Navigate("roadmaps", NativeCampaignText.Roadmap, Screen.Roadmaps);
+                if (profile.SavedDecks.Any(deck => deck.Recipe != null))
+                    yield return Navigate("recipes", NativeCampaignText.Local("Рецепты колод", "Deck Recipes"), Screen.Recipes);
+                if (Rules.Encounters.Count != 0)
+                    yield return new Row("adventures", NativeCampaignText.Adventures, OpenAdventures);
                 var next = NextRules;
                 if (next != null)
                 {
@@ -165,9 +213,35 @@ internal sealed class NativeCampaignMenu : IDisposable
                     yield return new Row("era.advance", NativeCampaignText.Local("Следующая эпоха · ", "Next Era · ")
                         + EraTitle(next.EraId) + State(false, canAdvance), canAdvance ? ConfirmAdvance : null, refresh: false);
                 }
+                yield return Navigate("back", NativeCampaignText.Back, Screen.Hub);
+                break;
+            case Screen.Roadmaps:
+                var visited = CampaignEraCatalog.Installed.Eras.TakeWhile(era => era.Id != Rules.EraId)
+                    .Where(era => installedRules.ContainsKey(era.Id)).Select(era => era.Id).Reverse();
+                foreach (string id in visited.Prepend(Rules.EraId))
+                {
+                    int ready = profile.Roadmap(id).Rewards.Count(reward => reward.Unlocked && !reward.Claimed);
+                    string label = EraTitle(id) + (ready > 0 ? NativeCampaignText.Local($" · Награды ×{ready}", $" · Rewards ×{ready}") : "");
+                    yield return new Row("roadmap." + id, label, () => OpenRoadmap(id));
+                }
+                yield return Navigate("back", NativeCampaignText.Back, Screen.Campaign);
+                break;
+            case Screen.Roadmap:
+                foreach (var row in Pages(profile.Roadmap(roadmapEra).Rewards.Select(RewardRow))) yield return row;
+                yield return Navigate("back", NativeCampaignText.Back, Screen.Roadmaps);
+                break;
+            case Screen.Recipes:
+                foreach (var row in Pages(PurchasedRecipes())) yield return row;
+                yield return Navigate("back", NativeCampaignText.Back, Screen.Campaign);
+                break;
+            case Screen.Recipe:
+                foreach (var row in Pages(MissingRecipeCards())) yield return row;
+                yield return Navigate("back", NativeCampaignText.Back, Screen.Recipes);
+                break;
+            case Screen.Adventures:
                 foreach (string id in Rules.Encounters.Select(encounter => encounter.AdventureId).Distinct())
                     yield return new Row("adventure." + id, AdventureTitle(id), () => OpenAdventure(id, Screen.Adventures));
-                yield return Navigate("back", NativeCampaignText.Back, Screen.Hub);
+                yield return Navigate("back", NativeCampaignText.Back, Screen.Campaign);
                 break;
             case Screen.Wings:
                 foreach (var group in Rules.Encounters.Where(encounter => encounter.AdventureId == adventureId)
@@ -192,6 +266,35 @@ internal sealed class NativeCampaignMenu : IDisposable
                 yield return Navigate("back", NativeCampaignText.Back, Screen.Wings);
                 break;
         }
+    }
+
+    private IEnumerable<Row> PurchasedRecipes()
+    {
+        foreach (var saved in profile.SavedDecks.Where(deck => deck.Recipe != null))
+        {
+            var parts = saved.Recipe.Split('/');
+            if (parts.Length != 2) continue;
+            var offer = FindRules(parts[0])?.MetaDecks.SingleOrDefault(deck => deck.Id == parts[1]);
+            if (offer != null)
+                yield return new Row("recipe." + saved.Id, saved.Name, () => { recipe = offer; Open(Screen.Recipe); });
+        }
+    }
+
+    private IEnumerable<Row> MissingRecipeCards()
+    {
+        var owned = recipe.OwnedCopies(profile.Collection);
+        bool hasMissing = false;
+        foreach (var card in recipe.Cards)
+        {
+            owned.TryGetValue(card.Key, out int count);
+            if (count == card.Value) continue;
+            hasMissing = true;
+            string name = CardName(card.Key);
+            string label = name == card.Key ? name : $"{name} ({card.Key})";
+            yield return new Row("missing." + card.Key, $"{label} ×{card.Value - count}", null);
+        }
+        if (!hasMissing)
+            yield return new Row("recipe.complete", NativeCampaignText.Local("Все карты собраны", "All cards collected"), null);
     }
 
     private static string State(bool completed, bool unlocked) => completed
@@ -265,7 +368,9 @@ internal sealed class NativeCampaignMenu : IDisposable
         catch (Exception error) when (IsProfileError(error))
         {
             log.LogWarning("CAMPAIGN_MENU " + row.Id + " " + error);
-            Status = screen == Screen.Profiles ? NativeCampaignText.ProfileUnavailable : NativeCampaignText.MatchInterrupted;
+            Status = screen == Screen.Profiles ? NativeCampaignText.ProfileUnavailable :
+                screen == Screen.Roadmap ? NativeCampaignText.Local("Не удалось забрать награду.", "The reward could not be claimed.")
+                : NativeCampaignText.MatchInterrupted;
         }
     }
 

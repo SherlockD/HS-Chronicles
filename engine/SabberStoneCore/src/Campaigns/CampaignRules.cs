@@ -34,6 +34,7 @@ namespace SabberStoneCore.Campaigns
         public IReadOnlyList<string> HeroIds { get; }
         public IReadOnlyList<string> OpponentIds { get; }
         public CampaignLadder LadderOpponents { get; }
+        public IReadOnlyList<CampaignMetaDeck> MetaDecks { get; }
         public IReadOnlyList<CampaignEncounter> Encounters { get; }
         private readonly Dictionary<CampaignEncounter, CampaignEncounter> _previousEncounters =
             new Dictionary<CampaignEncounter, CampaignEncounter>();
@@ -119,6 +120,23 @@ namespace SabberStoneCore.Campaigns
             if (_opponents.Count == 0) throw Invalid("The rules require at least one opponent.");
             OpponentIds = Array.AsReadOnly(_opponents.Keys.ToArray());
             LadderOpponents = CampaignLadder.Load(this, ReadCardCounts);
+            var meta = LadderOpponents?.Decks.Where(deck => deck.Group == 2)
+                .Select(deck => new CampaignMetaDeck(deck.Id, deck.Name, deck.Hero.Id, deck.Cards));
+            if (meta == null)
+            {
+                string[] ids = EraId switch
+                {
+                    "curse-of-naxxramas" => new[] { "deathrattle-hunter", "secret-mage" },
+                    "goblins-vs-gnomes" => new[] { "gvg-mech-mage", "gvg-recruit-paladin" },
+                    _ => Array.Empty<string>()
+                };
+                meta = ids.Where(_opponents.ContainsKey).Select(id =>
+                {
+                    var opponent = _opponents[id];
+                    return new CampaignMetaDeck(id, opponent.Name, opponent.Hero.Id, opponent.Deck);
+                });
+            }
+            MetaDecks = Array.AsReadOnly(meta.ToArray());
 
             Encounters = Array.AsReadOnly(era.Adventures.Where(adventure => era.Content.AdventureIds.Contains(adventure.Id))
                 .SelectMany(adventure => adventure.Encounters).ToArray());

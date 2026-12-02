@@ -21,7 +21,7 @@ internal static partial class NativeArena
         if (button != null)
         {
             button.SetText("Enter Arena");
-            button.SetSecondaryText(GoldCostText(view.EntryCost));
+            button.SetSecondaryText(EntryCostLabel(view));
             button.SetTertiaryText(view.GoldBalance + " gold available");
         }
         // Ticket UI has no offline meaning. Hide only leaf visuals of its own: never an object that holds the Arena screen itself.
@@ -42,6 +42,9 @@ internal static partial class NativeArena
         }
         NoRating(landing);
     }
+    private static string EntryCostLabel(ArenaView view) => view.EntryCost == 0 && NativeLanguageOption.Running == "ruRU"
+        ? "Бесплатно" : GoldCostText(view.EntryCost);
+
     private static readonly HashSet<string> partsLogged = new HashSet<string>();
     private static readonly HashSet<int> hiddenOnce = new HashSet<int>();
     // True when target is, or is an ancestor of, a part of the screen: SetActive(false) on it stops DraftDisplay's coroutines
@@ -87,7 +90,7 @@ internal static partial class NativeArena
             if (Mentions(value, "ticket"))
             {
                 // On the play button the label becomes the gold cost; anywhere else the ticket count is blanked.
-                string replacement = inPlay ? GoldCostText(view.EntryCost) : "";
+                string replacement = inPlay ? EntryCostLabel(view) : "";
                 if (value != replacement)
                 {
                     if (hiddenOnce.Add(text.GetInstanceID()))

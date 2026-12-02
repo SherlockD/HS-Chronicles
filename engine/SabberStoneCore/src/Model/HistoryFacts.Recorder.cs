@@ -84,6 +84,7 @@ namespace SabberStoneCore.Model
 			if(summon && _otherBoardEntry==0)
             {
 				Store.Append(new MinionSummonedFact(Seq,Turn,e.Controller.Id,Active,e.Id,Store.Definition(e.Card),e.Card,Original(e),incarnation,play?.PlayId??0));
+                Campaigns.ClassicMissionMatch.Summoned(_executingSource, e);
                 Actions.OldGodRules.RecordSummon(e);
             }
             RecordRebirth(e);

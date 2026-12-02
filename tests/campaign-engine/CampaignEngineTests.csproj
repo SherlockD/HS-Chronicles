@@ -8,5 +8,10 @@
   <ItemGroup>
     <ProjectReference Include="../../engine/SabberStoneCore/SabberStoneCore.csproj" />
     <Compile Include="../../plugin/NativeCampaignProfile.cs" Link="NativeCampaignProfile.cs" />
+    <Compile Include="../../plugin/arena/ArenaContract.cs;../../plugin/arena/ArenaRun.cs;../../plugin/arena/DraftRules.cs" />
+    <Compile Include="../../plugin/arena/CampaignArenaState.cs;../../plugin/arena/CampaignArenaService.cs" />
+    <Compile Include="../../plugin/StableSeed.cs;../../plugin/GrindTiers.cs;../../plugin/LadderRules.cs" />
+    <Compile Include="../shared/MiniJSON.cs" />
+    <EmbeddedResource Include="../../data/arena/arena-rules-v1.json" LogicalName="SoloStone.Arena.arena-rules-v1.json" />
   </ItemGroup>
 </Project>

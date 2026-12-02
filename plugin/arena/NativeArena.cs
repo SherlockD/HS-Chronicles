@@ -50,7 +50,7 @@ internal static partial class NativeArena
     private static int errorSeq;
     private static bool mutationPending, startingMatch, disabled, homePatched;
     // The Home Arena button is offered only when its prefix is installed and Arena is not disabled (else retail's online path runs).
-    internal static bool HomeEntryAvailable => homePatched && !disabled;
+    internal static bool HomeEntryAvailable => homePatched && !EntryBlocked;
     // Leaving DRAFT drops replies queued for that screen: a later visit is filled from the saved run, never from a stale reply.
     internal static void LeftDraft() { while (replies.Count > 0) { if (replies.Dequeue().Mutating) mutationPending = false; } }
     // Set when the DRAFT scene never finished loading (NativeArenaLoad): entry is refused for the session, but every offline
@@ -60,8 +60,19 @@ internal static partial class NativeArena
     internal static bool MatchActive => OwnsArenaMatch();
     // Offline = every Arena patch is armed (the offline UI is active), also after Arena disabled itself: a DRAFT scene that is still
     // open must never fall through to retail code (SpendTicket, matchmaking, MakeDraftChoice, store). Live = Arena actually works.
-    private static bool Offline => NativeUIProbe.Active;
-    private static bool Live => NativeUIProbe.Active && !disabled;
+    private static bool CampaignOffline
+    {
+        get
+        {
+#if ENGINE_SOURCE
+            return NativeCampaignHub.Active;
+#else
+            return false;
+#endif
+        }
+    }
+    private static bool Offline => NativeUIProbe.Active || CampaignOffline;
+    private static bool Live => Offline && !disabled;
     private static bool Inert(bool popup = true) { Notice("Arena is unavailable in this session.", popup); return false; }
     private static bool EntryBlocked => disabled || loadFailure != null;
     // A failure anywhere in Arena disables Arena only. Every patch is gated on Offline, so the rest of the game is untouched.
@@ -71,7 +82,7 @@ internal static partial class NativeArena
         disabled = true;
         log?.LogError("NATIVE_ARENA disabled: " + reason + (error == null ? "" : " " + error.GetBaseException().Message));
         // A DRAFT scene open right now would keep showing Arena that no longer answers: leave it through the client's own navigation.
-        try { if (InDraft) log?.LogError("NATIVE_ARENA_DISABLED " + (NativeUIProbe.LeaveStuckScene(SceneMgr.Mode.DRAFT, SceneMgr.Mode.HUB) ?? "returning to HUB")); }
+        try { if (InDraft) log?.LogError("NATIVE_ARENA_DISABLED " + (LeaveDraftScene() ?? "returning to HUB")); }
         catch (Exception) { }
     }
     internal static void Unavailable() => Notice("Arena is unavailable in this session.");
@@ -169,10 +180,24 @@ internal static partial class NativeArena
         manager.SetUndergroundState(false);
         manager.OnArenaSessionResponsePacket(BuildSession(Read()));
     }
-    private static ArenaView Read() => ArenaServiceRegistry.Current?.View() ?? new ArenaView { EntryCost = 150 };
-    private static IArenaService Service() => ArenaServiceRegistry.Current ?? throw new InvalidOperationException("Arena service unavailable.");
+    private static IArenaService BoundService
+    {
+        get
+        {
+#if ENGINE_SOURCE
+            if (CampaignOffline) return NativeCampaignHub.ArenaService;
+#endif
+            return ArenaServiceRegistry.Current;
+        }
+    }
+
+    private static ArenaView Read() => BoundService?.View() ?? new ArenaView { EntryCost = 150 };
+    private static IArenaService Service() => BoundService ?? throw new InvalidOperationException("Arena service unavailable.");
     private static bool HomeButton(Box __instance)
     {
+#if ENGINE_SOURCE
+        if (CampaignOffline) { NativeCampaignHub.OpenArena(); return false; }
+#endif
         if (!NativeUIProbe.Active) return true;
         if (EntryBlocked) { Unavailable(); return false; }
         if (!NativeRewardUI.BlocksHome && !NativeAchievements.Active && !NativeProfileSelector.BlocksHome)
@@ -181,6 +206,9 @@ internal static partial class NativeArena
     }
     private static bool HomeArena()
     {
+#if ENGINE_SOURCE
+        if (CampaignOffline) { NativeCampaignHub.OpenArena(); return false; }
+#endif
         if (!NativeUIProbe.Active) return true;
         if (EntryBlocked) { Unavailable(); return false; }
         NativeUIProbe.Navigate(SceneMgr.Mode.DRAFT);
@@ -196,7 +224,7 @@ internal static partial class NativeArena
         for (int i = 0; i < count; i++)
         {
             Reply reply = replies.Dequeue();
-            if (!ReferenceEquals(reply.Service, ArenaServiceRegistry.Current)) { if (reply.Mutating) mutationPending = false; continue; }
+            if (!ReferenceEquals(reply.Service, BoundService)) { if (reply.Mutating) mutationPending = false; continue; }
             if (reply.Frame >= Time.frameCount || reply.Display && DraftDisplay.Get() == null)
             {
                 if (Time.realtimeSinceStartup - reply.Born < ReplyTimeoutSeconds) replies.Enqueue(reply);
@@ -220,7 +248,7 @@ internal static partial class NativeArena
     private static void Queue(int id, string accessor, object payload, bool display = true)
     {
         replies.Enqueue(new Reply { Id = id, Accessor = accessor, Payload = payload, Frame = Time.frameCount, Born = Time.realtimeSinceStartup,
-            Service = ArenaServiceRegistry.Current, Display = display,
+            Service = BoundService, Display = display,
             Mutating = mutationPending && (id == BeginId || id == ChosenId || id == RetiredId || id == AckId) });
     }
     private static bool Result<T>(string accessor, ref T result)
@@ -400,7 +428,7 @@ internal static partial class NativeArena
         if (__0 != DeckId || __5) { Refuse("Arena deck is stale."); return false; }
         var deck = new PegasusUtil.DeckContents { DeckId = DeckId };
         foreach (var group in Read().Deck.GroupBy(id => id))
-            deck.Cards.Add(new DeckCardData { Def = new PegasusShared.CardDef { Asset = GameUtils.TranslateCardIdToDbId(group.Key), Premium = 0 }, Qty = group.Count() });
+            deck.Cards.Add(new DeckCardData { Def = new PegasusShared.CardDef { Asset = GameUtils.TranslateCardIdToDbId(DraftCardId(group.Key)), Premium = 0 }, Qty = group.Count() });
         Queue(SaveId, "GetSaveArenaDeckResponse", new SaveArenaDeckResponse { Decks = deck });
         return false;
     }
@@ -422,7 +450,7 @@ internal static partial class NativeArena
     }
     // Keep GT_VS_AI transport/presentation. Only post-game routing changes; retail's OnGameOver must not count a second result.
     internal static SceneMgr.Mode NavigationTarget(SceneMgr.Mode mode) => Live && MatchActive && mode == SceneMgr.Mode.TOURNAMENT ? SceneMgr.Mode.DRAFT : mode;
-    private static void ReturnToDraft(ref SceneMgr.Mode __result) { if (Live && MatchActive && !EntryBlocked) __result = SceneMgr.Mode.DRAFT; }
+    private static void ReturnToDraft(ref SceneMgr.Mode __result) { if (!CampaignOffline && Live && MatchActive && !EntryBlocked) __result = SceneMgr.Mode.DRAFT; }
     private static bool Underground() { if (!Offline) return true; if (disabled) return Inert(); Notice(UndergroundNotice); return false; }
     private static bool Disclaimer() { if (!Offline) return true; if (disabled) return Inert(); Notice(RulesText(Read())); return false; }
     internal const string UndergroundNotice = "This Arena mode is coming in a later SoloStone update.";
@@ -430,9 +458,10 @@ internal static partial class NativeArena
     internal static string RulesText(ArenaView view) =>
         "Draft a deck of " + 30 + " cards, then play NPC opponents who drafted decks of their own. "
         + "Your run ends at " + view.MaxWins + " wins or " + view.MaxLosses + " losses. "
-        + "Entry costs " + view.EntryCost + " gold. Rewards grow with every win. "
+        + (view.EntryCost == 0 ? "Your first entry is free. " : "Entry costs " + view.EntryCost + " gold. ")
+        + "Rewards grow with every win. "
         + "You can retire at any time and keep the reward you have earned so far.";
-    internal static string GoldCostText(int cost) => cost + " Gold";
+    internal static string GoldCostText(int cost) => cost == 0 ? "Free" : cost + " Gold";
     private static void NormalMode(ref bool __0) { if (Offline) __0 = false; }
     // The phase header still shows; only the one-time phase popup (first visit) is treated as already seen, like the tutorial slides.
     private static bool PhaseSeen(ref bool __result) { if (!Offline) return true; __result = true; return false; }
@@ -443,7 +472,7 @@ internal static partial class NativeArena
     private static bool MaxLosses(ref int __result) { if (!Offline) return true; __result = Read().MaxLosses; return false; }
     private static bool NoPresence() => !Offline || !InDraft && !MatchActive;
     private static bool AchievementsReady(ref bool __result) { if (!InDraft) return true; __result = true; return false; }
-    private static bool NoStore() { if (!InDraft) return true; Notice("Entry costs " + Read().EntryCost + " gold. Use the play button."); return false; }
+    private static bool NoStore() { if (!InDraft) return true; Notice(GoldCostText(Read().EntryCost) + " to enter. Use the play button."); return false; }
     private static bool ToggleStartingState(ArenaModeToggleButton __instance)
     {
         if (!Offline) return true;
@@ -472,7 +501,7 @@ internal static partial class NativeArena
         foreach (var pack in reward.PackTypes.GroupBy(type => type))
         {
             var slot = new ArenaRewardSlot();
-            slot.SpecificBoosterRewards.Add(new ArenaRewardSpecificBoosterSlot { BoosterType = FairPackRules.NativeBoosterId(pack.Key),
+            slot.SpecificBoosterRewards.Add(new ArenaRewardSpecificBoosterSlot { BoosterType = RewardBoosterId(pack.Key),
                 MinBoosterCount = pack.Count(), MaxBoosterCount = pack.Count() });
             level.Rewards.Add(slot);
         }
@@ -490,7 +519,19 @@ internal static partial class NativeArena
             : view.Phase == ArenaPhase.RewardPending ? ArenaSessionState.REWARDS : ArenaSessionState.DRAFTING, Info = Season(view) };
     private static DraftSlotType SlotType(ArenaView view) => view.Phase == ArenaPhase.ChoosingHero ? DraftSlotType.DRAFT_SLOT_HERO : DraftSlotType.DRAFT_SLOT_CARD;
     private static List<DraftSlotType> SlotTypes() => new List<DraftSlotType> { DraftSlotType.DRAFT_SLOT_HERO, DraftSlotType.DRAFT_SLOT_CARD };
-    private static NetCache.CardDefinition Card(string id) => new NetCache.CardDefinition { Name = id ?? string.Empty, Premium = TAG_PREMIUM.NORMAL };
+    private static int RewardBoosterId(string packType) => packType == ArenaReward.ClassicPack
+        ? (int)BoosterDbId.CLASSIC : FairPackRules.NativeBoosterId(packType);
+
+    private static string DraftCardId(string id)
+    {
+#if ENGINE_SOURCE
+        if (CampaignOffline && !string.IsNullOrEmpty(id))
+            return NativeMatch.TransportCardId(NativeCampaignHub.Cards?.ClientIdFor(id) ?? id);
+#endif
+        return id;
+    }
+
+    private static NetCache.CardDefinition Card(string id) => new NetCache.CardDefinition { Name = DraftCardId(id) ?? string.Empty, Premium = TAG_PREMIUM.NORMAL };
     private static List<Network.CardChoice> Choices(ArenaView view) => (view.Phase == ArenaPhase.ChoosingHero ? view.HeroOffers : view.Offers)
         .Select(id => new Network.CardChoice { CardDef = Card(id) }).ToList();
     internal static Network.DraftChoicesAndContents BuildContents(ArenaView view)
@@ -499,12 +540,12 @@ internal static partial class NativeArena
             MaxWins = view.MaxWins, MaxLosses = view.MaxLosses, Wins = view.Wins, Losses = view.Losses,
             SlotType = SlotType(view), Session = BuildRunSession(view), Chest = Chest(view.Reward) };
         contents.DeckInfo.Deck = DeckIdFor(view);
-        contents.Hero.Name = view.HeroCardId ?? string.Empty;
-        contents.HeroPower.Name = string.IsNullOrEmpty(view.HeroCardId) ? string.Empty : GameUtils.GetHeroPowerCardIdFromHero(view.HeroCardId);
+        contents.Hero.Name = DraftCardId(view.HeroCardId) ?? string.Empty;
+        contents.HeroPower.Name = string.IsNullOrEmpty(contents.Hero.Name) ? string.Empty : GameUtils.GetHeroPowerCardIdFromHero(contents.Hero.Name);
         contents.Choices.AddRange(Choices(view));
         contents.UniqueSlotTypesForDraft.AddRange(SlotTypes());
         foreach (var group in view.Deck.GroupBy(id => id)) contents.DeckInfo.Cards.Add(new Network.CardUserData {
-            DbId = GameUtils.TranslateCardIdToDbId(group.Key), Count = group.Count(), Premium = TAG_PREMIUM.NORMAL });
+            DbId = GameUtils.TranslateCardIdToDbId(DraftCardId(group.Key)), Count = group.Count(), Premium = TAG_PREMIUM.NORMAL });
         return contents;
     }
     private static Network.RewardChest Chest(ArenaReward reward)
@@ -513,7 +554,7 @@ internal static partial class NativeArena
         var chest = new Network.RewardChest();
         if (reward.Gold > 0) chest.Rewards.Add(new GoldRewardData(reward.Gold));
         if (reward.Dust > 0) chest.Rewards.Add(new ArcaneDustRewardData(reward.Dust));
-        foreach (var pack in reward.PackTypes.GroupBy(type => type)) chest.Rewards.Add(new BoosterPackRewardData(FairPackRules.NativeBoosterId(pack.Key), pack.Count()));
+        foreach (var pack in reward.PackTypes.GroupBy(type => type)) chest.Rewards.Add(new BoosterPackRewardData(RewardBoosterId(pack.Key), pack.Count()));
         return chest;
     }
 }

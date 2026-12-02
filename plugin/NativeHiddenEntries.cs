@@ -154,7 +154,19 @@ internal static class NativeHiddenEntries
     private static bool Applies(Entry entry) => (entry.Id != "home.store" || campaignMode || !NativeShop.HomeStoreReady)
         && (!entry.OutsideMatch || !SceneMgr.IsInitialized() || SceneMgr.Get().GetMode() != SceneMgr.Mode.GAMEPLAY);
     // Feats belongs to the legacy hub. The shop and modes checks must not load its card catalog for a campaign.
-    private static bool Hides(Entry entry) => (entry.Id != "home.journal" || campaignMode || !NativeAchievements.HomeJournalReady)
+    private static string CampaignJournal
+    {
+        get
+        {
+#if ENGINE_SOURCE
+            if (campaignMode && NativeCampaignQuests.Available) return NativeCampaignQuests.JournalLabel;
+#endif
+            return null;
+        }
+    }
+
+    private static bool Hides(Entry entry) => (entry.Id != "home.journal" ||
+        (campaignMode ? CampaignJournal == null : !NativeAchievements.HomeJournalReady))
         && (entry.Id != "home.modes" || !HomeModesReady)
 #if ENGINE_SOURCE
         && (entry.Id != "home.store" || !campaignMode || !NativeCampaignHub.StoreReady)
@@ -216,12 +228,14 @@ internal static class NativeHiddenEntries
     {
         if (__instance is Box box)
         {
-            NativeHomeUI.HideJournalLabels(box, message => log?.LogInfo(message), allowFeats: !campaignMode);
+            NativeHomeUI.HideJournalLabels(box, message => log?.LogInfo(message), allowFeats: !campaignMode,
+                campaignJournal: CampaignJournal);
             if (!campaignMode) NativeHomeUI.ApplyModePolicy(box, message => log?.LogInfo(message), Active);
             if (HomeModesReady) NativeHomeUI.EnableModes(box, HomeModesLabel);
         }
         else if (__instance is Hearthstone.Progression.JournalButton)
-            NativeHomeUI.HideJournalLabels(Box.Get(), message => log?.LogInfo(message), allowFeats: !campaignMode);
+            NativeHomeUI.HideJournalLabels(Box.Get(), message => log?.LogInfo(message), allowFeats: !campaignMode,
+                campaignJournal: CampaignJournal);
         if (__instance == null || !bindings.TryGetValue(__instance.GetType(), out var list)) return;
         foreach (var binding in list)
             if (Applies(binding.Entry) && Hides(binding.Entry))

@@ -43,10 +43,67 @@ public sealed class ArenaRun
         RunId = reward.RunId, Wins = reward.Wins, Gold = reward.Gold, Dust = reward.Dust, PackTypes = reward.PackTypes.ToList()
     };
 
+    internal static ArenaView View(ArenaRun run, DraftRules rules, long gold, string tier, string packType)
+    {
+        return new ArenaView
+        {
+            Phase = run?.Phase ?? ArenaPhase.None, RunId = run?.RunId, Wins = run?.Wins ?? 0, Losses = run?.Losses ?? 0,
+            MaxWins = rules.MaxWins, MaxLosses = rules.MaxLosses, MaxSlot = rules.DeckSize,
+            Slot = run?.Hero == null ? 0 : run.Picks.Count + (run.Phase == ArenaPhase.Drafting ? 1 : 0),
+            HeroCardId = run?.Hero, HeroOffers = run?.HeroOffers.ToList() ?? new List<string>(),
+            Offers = run?.Phase == ArenaPhase.Drafting ? run.PendingOffers.ToList() : new List<string>(),
+            Deck = run?.Deck.ToList() ?? new List<string>(), Reward = CopyReward(run?.Reward),
+            EntryCost = rules.EntryGold, GoldBalance = gold,
+            RewardTable = rules.RewardTable(run?.GrindTier ?? tier, packType).Select(CopyReward).ToList()
+        };
+    }
+
+    internal static ArenaRun Begin(DraftRules rules, string requestId, string tier, int? entryGold = null)
+    {
+        long seed = BitConverter.ToInt64(Guid.NewGuid().ToByteArray(), 0);
+        return new ArenaRun
+        {
+            RunId = Guid.NewGuid().ToString("D"), Seed = seed, RulesVersion = rules.Version, GrindTier = tier,
+            Phase = ArenaPhase.ChoosingHero, HeroOffers = rules.HeroOffers(seed).ToList(),
+            EntryGold = entryGold ?? rules.EntryGold, EntryRequestId = requestId
+        };
+    }
+
+    internal bool TryChoose(DraftRules rules, int slot, int index, out string error)
+    {
+        error = "Invalid choice index.";
+        if (index < 0 || index >= rules.OfferSize) return false;
+        int expected = Hero == null ? 0 : Picks.Count + 1;
+        error = null;
+        if (expected > 0 && slot == expected - 1 && (slot == 0 ? HeroIndex : Picks[slot - 1].Index) == index)
+            return false;
+        if (slot != expected || Phase != ArenaPhase.ChoosingHero && Phase != ArenaPhase.Drafting)
+        {
+            error = "Invalid choice slot.";
+            return false;
+        }
+        if (slot == 0)
+        {
+            HeroIndex = index;
+            Hero = HeroOffers[index];
+            Phase = ArenaPhase.Drafting;
+        }
+        else
+        {
+            Picks.Add(new ArenaPick { Offers = PendingOffers, Index = index });
+            Deck.Add(PendingOffers[index]);
+            if (Picks.Count == rules.DeckSize) Phase = ArenaPhase.Ready;
+        }
+        PendingOffers = Phase == ArenaPhase.Ready ? new List<string>() :
+            rules.Offers(Seed, Picks.Count + 1, Hero, Deck).ToList();
+        return true;
+    }
+
     // Pure transition. The caller credits Reward and stores this returned record in the same profile commit.
     public ArenaRun SettleMatch(string result, string packType)
     {
-        Validate();
+        bool classic = packType == ArenaReward.ClassicPack;
+        Validate(allowFreeEntry: classic);
         if (Phase != ArenaPhase.Ready) throw new InvalidOperationException("Arena run is not ready.");
         var next = Copy();
         if (result == "Won") next.Wins++;
@@ -54,7 +111,7 @@ public sealed class ArenaRun
         else if (result != "Tied") throw new InvalidOperationException("Invalid Arena match result.");
         var rules = DraftRules.Arena(RulesVersion);
         if (next.Wins == rules.MaxWins || next.Losses == rules.MaxLosses) next.End(false, packType);
-        next.Validate();
+        next.Validate(allowFreeEntry: classic);
         return next;
     }
 
@@ -66,11 +123,12 @@ public sealed class ArenaRun
 
     // Structure only (the legendary-first-pick rule lives in the generator, never in Validate: a card-data rarity fix must not lock a save). Stored offers and rewards are history: they are never recomputed from today's card pool, rules or paces, so an
     // update that changes any of them can never make a saved run or receipt unloadable. Rules are read for constants only.
-    internal void Validate()
+    internal void Validate(DraftRules rules = null, bool allowFreeEntry = false)
     {
-        var rules = DraftRules.Arena(RulesVersion);
+        rules ??= DraftRules.Arena(RulesVersion);
+        if (rules.Version != RulesVersion) Invalid();
         if (!Guid.TryParseExact(RunId, "D", out _) || !ValidRequest(EntryRequestId) || !GrindTiers.IsKnown(GrindTier)
-            || EntryGold <= 0 || HeroOffers == null || Picks == null || Deck == null || PendingOffers == null
+            || EntryGold < 0 || EntryGold == 0 && !allowFreeEntry || HeroOffers == null || Picks == null || Deck == null || PendingOffers == null
             || !ValidOffer(HeroOffers, rules.OfferSize) || Picks.Count > rules.DeckSize
             || Wins < 0 || Wins > rules.MaxWins || Losses < 0 || Losses > rules.MaxLosses
             || Wins == rules.MaxWins && Losses == rules.MaxLosses

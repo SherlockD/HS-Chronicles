@@ -8,6 +8,7 @@ using PegasusUtil;
 internal static partial class NativeArena
 {
     private static void UpdatePresentation() { }
+    private static string LeaveDraftScene() => NativeUIProbe.LeaveStuckScene(SceneMgr.Mode.DRAFT, SceneMgr.Mode.HUB);
     // Production derives this from the pending/last settled match record (plugin/arena/NativeArenaMatch.cs).
     internal static bool ArenaMatchOwned;
     private static bool OwnsArenaMatch() => ArenaMatchOwned;
@@ -53,6 +54,7 @@ internal static class GameUtils
 internal enum DeckType { NORMAL_DECK, DRAFT_DECK }
 internal sealed class CollectionDeck { internal enum ChangeSource { Arena } internal long ID; internal DeckType Type; }
 internal enum TAG_PREMIUM { NORMAL, GOLDEN }
+internal enum BoosterDbId { CLASSIC = 1 }
 internal abstract class RewardData { }
 internal sealed class GoldRewardData(int amount) : RewardData { internal int Amount = amount; }
 internal sealed class ArcaneDustRewardData(int amount) : RewardData { internal int Amount = amount; }

@@ -2039,7 +2039,7 @@ internal static class NativeShop
         MethodInfo setProduct = Method(typeof(ProductDataService), "SetProduct");
         foreach (var bundle in bundles)
             if (!(bool)setProduct.Invoke(service, new object[] { bundle }))
-                throw new InvalidOperationException("Native shop rejected a campaign pack.");
+                throw new InvalidOperationException("Native shop rejected a campaign product.");
         InstallShopPage(service, sections);
         service.CreateDataModels();
     }
@@ -2201,8 +2201,9 @@ internal static class NativeShop
     {
         try
         {
-            // BuildTabData can append the client's currency tab even when the offline catalog has only packs.
-            if (CampaignLayout()) __result.RemoveAll(tab => tab.ParentTabData?.Id != NativeShopTabs.Cards);
+            // BuildTabData can append the client's currency tab to the campaign catalog.
+            if (CampaignLayout()) __result.RemoveAll(tab => tab.ParentTabData?.Id != NativeShopTabs.Cards &&
+                tab.ParentTabData?.Id != NativeShopTabs.Decks1);
             else if (Isolated) __result.RemoveAll(tab => !NativeShopTabs.Ids.Contains(tab.ParentTabData?.Id));
         }
         catch (Exception error) { Fail("local tabs", error); }

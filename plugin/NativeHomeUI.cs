@@ -53,11 +53,12 @@ internal static class NativeHomeUI
         LayoutDrawer(box, report); // re-apply if native code re-lays out the drawer
     }
 
-    internal static void HideJournalLabels(Box box, Action<string> report, bool allowFeats = true)
+    internal static void HideJournalLabels(Box box, Action<string> report, bool allowFeats = true, string campaignJournal = null)
     {
         if (box == null) return;
         // The drawer Journal slot is SoloStone's Feats entry (NativeAchievements) unless Feats retired itself.
-        if (allowFeats && NativeAchievements.HomeJournalReady) { LabelFeats(box, report); return; }
+        if (campaignJournal != null) { ShowJournalDrawer(box, campaignJournal, report); return; }
+        if (allowFeats && NativeAchievements.HomeJournalReady) { ShowJournalDrawer(box, NativeAchievements.ButtonLabel, report); return; }
         var widget = box.m_journalButtonWidget;
         // WidgetInstance.Hide forwards to its asynchronously spawned template; disabling the host alone does not.
         if (widget != null && widget.IsInitialized) widget.Hide();
@@ -76,28 +77,35 @@ internal static class NativeHomeUI
         }
     }
 
-    // Native Journal labels read "Journal"/"Quest Log"; the slot opens Feats, so it says so.
-    private static void LabelFeats(Box box, Action<string> report)
+    internal static void ShowJournalDrawer(Box box, string caption, Action<string> report)
     {
         // Offline the retail drawer logic hides the Journal widget (no journal data); show it whenever the drawer is up.
         var widget = box.m_journalButtonWidget;
-        var template = (widget as WidgetInstance)?.Widget as WidgetTemplate;
-        if (widget != null && template != null && template.IsDesiredHidden && box.m_StoreButton != null
-            && box.m_StoreButton.gameObject.activeInHierarchy)
+        if (widget != null && box.m_StoreButton != null && box.m_StoreButton.gameObject.activeInHierarchy)
         {
-            widget.Show();
-            widget.TriggerEvent("ENABLE_INTERACTION");
-            report?.Invoke("NATIVE_MENU journal widget shown as Feats");
+            if (!widget.gameObject.activeSelf) widget.gameObject.SetActive(true);
+            if ((widget as WidgetInstance)?.Widget is WidgetTemplate template)
+            {
+                if (!template.gameObject.activeSelf) template.gameObject.SetActive(true);
+                if (template.IsDesiredHidden)
+                {
+                    widget.Show();
+                    widget.TriggerEvent("ENABLE_INTERACTION");
+                    report?.Invoke("NATIVE_MENU journal widget shown");
+                }
+            }
         }
         var journalValues = JournalValues();
         foreach (Component label in DrawerText(box))
         {
             if (label == null || !journalValues.Contains(LabelText(label))) continue;
+            if (!label.gameObject.activeSelf) label.gameObject.SetActive(true);
+            if (LabelText(label) == caption) continue;
             foreach (var type in textTypes)
                 if (type.Key.IsInstanceOfType(label) && type.Value != null && type.Value.CanWrite)
                 {
-                    type.Value.SetValue(label, NativeAchievements.ButtonLabel, null);
-                    if (hiddenLabelPaths.Add(Path(label.transform))) report?.Invoke("NATIVE_MENU journal label -> Feats " + Path(label.transform));
+                    type.Value.SetValue(label, caption, null);
+                    if (hiddenLabelPaths.Add(Path(label.transform))) report?.Invoke("NATIVE_MENU journal label " + Path(label.transform));
                 }
         }
     }
@@ -358,18 +366,19 @@ internal static class NativeHomeUI
         return false;
     }
 
-    internal static void RefreshDrawer(Box box, int unopenedPacks, Action<string> report = null, bool allowFeats = true)
+    internal static void RefreshDrawer(Box box, int unopenedPacks, Action<string> report = null, bool allowFeats = true,
+        bool campaignJournal = false)
     {
         if (box == null) return;
         // ScreenBox readiness never arrives offline; its UpdateUIState otherwise writes -1.
         box.m_OpenPacksButton?.SetPackCount(unopenedPacks);
-        LayoutDrawer(box, report, allowFeats);
+        LayoutDrawer(box, report, allowFeats, campaignJournal);
     }
 
     // The prefab authors the slot positions (no runtime layout). With Feats the four slots sit at native spacing
     // (Store, Feats, Packs, Collection); without it Store takes the hidden Journal slot. The row then centres on the
     // drawer mesh, which moves with the buttons.
-    private static void LayoutDrawer(Box box, Action<string> report, bool allowFeats = true)
+    private static void LayoutDrawer(Box box, Action<string> report, bool allowFeats = true, bool campaignJournal = false)
     {
         var store = box?.m_StoreButton?.transform.parent;
         var packs = box?.m_OpenPacksButton?.transform.parent;
@@ -377,10 +386,10 @@ internal static class NativeHomeUI
         if (store == null || packs == null || collection == null || store == packs || store == collection || packs == collection) return;
         // Live: the Journal slot is BoxButtonParent/Box_Button_Journal (it carries the label), while the widget itself
         // lives at RootObject/JournalButton, parked off screen at scale 0 until retail journal data arrives (never offline).
-        bool featsReady = allowFeats && NativeAchievements.HomeJournalReady;
-        Transform journal = featsReady ? store.parent?.Find(JournalSlotName) : null;
+        bool journalReady = campaignJournal || allowFeats && NativeAchievements.HomeJournalReady;
+        Transform journal = journalReady ? store.parent?.Find(JournalSlotName) : null;
         if (journal == store || journal == packs || journal == collection) journal = null;
-        if (featsReady && journal == null && !journalSlotReported)
+        if (journalReady && journal == null && !journalSlotReported)
         {
             // One-shot live evidence for the drawer hierarchy when the Journal slot cannot be resolved.
             journalSlotReported = true;

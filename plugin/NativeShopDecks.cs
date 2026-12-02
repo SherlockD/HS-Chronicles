@@ -20,7 +20,16 @@ internal static class NativeShopDecks
     {
         if ((product.Kind != "Recipe" && product.Kind != "Deck") || product.NativeId < 1 || product.NativeId > LocalShop.MaxDeckNativeId || product.RecipeId != recipe.Id)
             throw new InvalidOperationException("Invalid synthetic shop deck.");
-        int id = Id(product), firstCard = checked(FirstId + (id - FirstId) * 1000);
+        string description = product.Kind == "Recipe" ? "Recipe only — cards not included; build it in the deck builder"
+            : "Recipe plus missing cards, Core included; saved as a ready-to-play deck";
+        return Records(Id(product), product.NativeId, recipe, cardId, (int)LocalDecks.HeroClass(recipe.Hero),
+            DisplayName(product, recipe), description, Header(product, recipe));
+    }
+
+    private static List<Row> Records(int id, int sortOrder, DeckRecipe recipe, Func<string, int> cardId, int heroClass,
+        string name, string description, string header)
+    {
+        int firstCard = checked(FirstId + (id - FirstId) * 1000);
         var cards = recipe.Cards.SelectMany(c => Enumerable.Repeat(c.Id, c.Count)).ToArray();
         if (cards.Length == 0 || cards.Length >= 500) throw new InvalidOperationException("Invalid synthetic deck size.");
         var rows = new List<Row>();
@@ -28,13 +37,11 @@ internal static class NativeShopDecks
             if (rowId < FirstId || rowId >= LastId) throw new InvalidOperationException("Synthetic DBF id outside reserved range.");
             rows.Add(new Row { Table = table, Id = rowId, Values = values });
         };
-        int hero = cardId(recipe.Hero), heroClass = (int)LocalDecks.HeroClass(recipe.Hero);
-        string description = product.Kind == "Recipe" ? "Recipe only — cards not included; build it in the deck builder"
-            : "Recipe plus missing cards, Core included; saved as a ready-to-play deck";
+        int hero = cardId(recipe.Hero);
         // ALT_DESCRIPTION names what is sold and the deck's label. The native page's header line is the selected
         // variant name, not this field, so Details leads with the deck name and label.
         add("Deck", id, new Dictionary<string, object> {
-            ["NAME"] = DisplayName(product, recipe), ["DESCRIPTION"] = description, ["ALT_DESCRIPTION"] = Header(product, recipe),
+            ["NAME"] = name, ["DESCRIPTION"] = description, ["ALT_DESCRIPTION"] = header,
             ["TOP_CARD_ID"] = firstCard, ["PRECON_CLASS"] = heroClass });
         for (int i = 0; i < cards.Length; i++)
             add("DeckCard", firstCard + i, new Dictionary<string, object> {
@@ -53,9 +60,9 @@ internal static class NativeShopDecks
         }
         add("DeckTemplate", id, new Dictionary<string, object> {
             ["CLASS_ID"] = heroClass, ["HERO_CARD_ID"] = hero, ["DECK_ID"] = id,
-            ["SORT_ORDER"] = product.NativeId, ["DISPLAY_CARD_ID"] = hero, ["DISPLAY_TEXTURE"] = "",
+            ["SORT_ORDER"] = sortOrder, ["DISPLAY_CARD_ID"] = hero, ["DISPLAY_TEXTURE"] = "",
             ["FORMAT_TYPE"] = 2, ["SOURCE_TYPE"] = 0, ["IS_FREE_REWARD"] = false, ["IS_STARTER_DECK"] = false });
-        add("SellableDeck", id, new Dictionary<string, object> { ["DECK_TEMPLATE_ID"] = id, ["GOLDEN_NAME"] = DisplayName(product, recipe) });
+        add("SellableDeck", id, new Dictionary<string, object> { ["DECK_TEMPLATE_ID"] = id, ["GOLDEN_NAME"] = name });
         return rows;
     }
     // Live 2026-10-25: recipe and ready-made deck tiles both showed the deck name. The tile banner wraps at about
@@ -191,18 +198,31 @@ internal static class NativeShopDecks
         var snapshot = new Dictionary<string, HashSet<int>>();
         Func<string, IEnumerable<int>> ids = table => snapshot.TryGetValue(table, out var known) ? known
             : snapshot[table] = new HashSet<int>(RecordsIn(table).Select(r => r.ID));
-        EnsureEach(pending, product => {
-            var rows = Records(product, LocalShop.Default.Recipe(product.RecipeId), NativeCardId);
-            foreach (var row in rows.Where(r => r.Table == "DeckTemplate"))
-            {
-                // Borrow a native portrait material; DisplayCardId still selects this recipe's hero.
-                var art = GameDbf.DeckTemplate.GetRecords().Where(r => r.ID < FirstId && !string.IsNullOrEmpty(r.DisplayTexture))
-                    .OrderByDescending(r => r.ClassId == (int)row.Values["CLASS_ID"]).FirstOrDefault()
-                    ?? throw new InvalidOperationException("Native deck portrait material unavailable.");
-                row.Values["DISPLAY_TEXTURE"] = art.DisplayTexture;
-            }
-            return rows;
-        }, ids, inserted, failed, Add, excluded);
+        EnsureEach(pending, product => AddPortraits(Records(product, LocalShop.Default.Recipe(product.RecipeId), NativeCardId)),
+            ids, inserted, failed, Add, excluded);
+    }
+
+#if ENGINE_SOURCE
+    internal static int InjectCampaign(int number, DeckRecipe recipe, int heroClass, string description)
+    {
+        int id = FirstId + 1000 + number;
+        if (GameDbf.SellableDeck.GetRecord(id) != null) return id;
+        var rows = AddPortraits(Records(id, number, recipe, NativeCardId, heroClass, recipe.Name, description, recipe.Name));
+        Ensure(rows, table => RecordsIn(table).Select(row => row.ID), inserted, Add);
+        return id;
+    }
+#endif
+
+    private static List<Row> AddPortraits(List<Row> rows)
+    {
+        foreach (var row in rows.Where(r => r.Table == "DeckTemplate"))
+        {
+            var art = GameDbf.DeckTemplate.GetRecords().Where(r => r.ID < FirstId && !string.IsNullOrEmpty(r.DisplayTexture))
+                .OrderByDescending(r => r.ClassId == (int)row.Values["CLASS_ID"]).FirstOrDefault()
+                ?? throw new InvalidOperationException("Native deck portrait material unavailable.");
+            row.Values["DISPLAY_TEXTURE"] = art.DisplayTexture;
+        }
+        return rows;
     }
     private static void Add(Row row)
     {

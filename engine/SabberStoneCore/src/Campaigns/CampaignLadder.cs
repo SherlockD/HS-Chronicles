@@ -16,6 +16,27 @@ namespace SabberStoneCore.Campaigns
         Miracle, Handlock, Freeze, Backspace, Paladin, Priest, Murloc
     }
 
+    public sealed class CampaignMetaDeck
+    {
+        public string Id { get; }
+        public string Name { get; }
+        public string HeroId { get; }
+        public IReadOnlyDictionary<string, int> Cards { get; }
+
+        internal CampaignMetaDeck(string id, string name, string heroId, IReadOnlyList<Card> cards)
+        {
+            Id = id;
+            Name = name;
+            HeroId = heroId;
+            Cards = new System.Collections.ObjectModel.ReadOnlyDictionary<string, int>(
+                cards.GroupBy(card => card.Id, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal));
+        }
+
+        public IReadOnlyDictionary<string, int> OwnedCopies(IReadOnlyDictionary<string, int> collection) =>
+            Cards.Where(row => collection.TryGetValue(row.Key, out int count) && count > 0)
+                .ToDictionary(row => row.Key, row => Math.Min(row.Value, collection[row.Key]), StringComparer.Ordinal);
+    }
+
     public sealed class CampaignLadderDeck
     {
         public string Id { get; }

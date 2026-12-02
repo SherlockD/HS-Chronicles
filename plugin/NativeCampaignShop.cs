@@ -17,6 +17,7 @@ internal static class NativeCampaignShop
     private static CampaignRules catalog;
     private static System.Reflection.FieldInfo productStatusesReady;
     private static readonly Dictionary<long, CampaignRules.PackOffer> offers = new Dictionary<long, CampaignRules.PackOffer>();
+    private static readonly Dictionary<long, CampaignMetaDeck> deckOffers = new Dictionary<long, CampaignMetaDeck>();
     private static BuyProductEventArgs lastPurchase;
     internal static bool Opening { get; private set; }
     private static NativeCampaignProfile Profile => NativeCampaignHub.Profile;
@@ -49,12 +50,12 @@ internal static class NativeCampaignShop
         try
         {
             var store = StoreManager.Get() ?? throw new InvalidOperationException("The native shop is unavailable.");
-            if (catalog != Profile.Rules) PrepareCatalog();
+            PrepareCatalog();
             NativeShop.PublishCampaignCurrency(Profile.Gold, Profile.Dust);
             NativeShop.SetCampaignShopReady(store);
             Opening = true;
             store.StartGeneralTransaction(NativeShopTabs.Cards);
-            log.LogInfo("CAMPAIGN_NATIVE shop offers=" + offers.Count);
+            log.LogInfo($"CAMPAIGN_NATIVE shop packs={offers.Count} recipes={deckOffers.Count}");
         }
         catch (Exception error)
         {
@@ -77,6 +78,7 @@ internal static class NativeCampaignShop
         features.EnableVirtualCurrencyMenu = false;
         var rules = Profile.Rules;
         offers.Clear();
+        deckOffers.Clear();
         var bundles = new List<Network.Bundle>();
         foreach (var offer in rules.PackOffers)
         {
@@ -100,7 +102,7 @@ internal static class NativeCampaignShop
         string tab = NativeShopTabs.Cards;
         string label = NativeStrings.Get("GLUE_STORE_MODE_CARDS", "Cards");
         string packs = NativeStrings.Get("GLUE_BOX_PACKS", "Packs");
-        NativeShop.LoadCampaignCatalog(data, bundles, new[]
+        var sections = new List<Network.ShopSection>
         {
             new Network.ShopSection
             {
@@ -121,8 +123,84 @@ internal static class NativeCampaignShop
                     "max_layout_count", NativeShopLayout.MaxRows.ToString()),
                 ProductOrder = offers.Keys.Select((id, index) => Tuple.Create(id, (uint)index)).ToList()
             }
-        });
+        };
+        AddDecks(rules, bundles, sections);
+        NativeShop.LoadCampaignCatalog(data, bundles, sections);
         catalog = rules;
+    }
+
+    private static void AddDecks(CampaignRules rules, List<Network.Bundle> bundles, List<Network.ShopSection> sections)
+    {
+        string instructions = NativeCampaignText.Local("Сохраняет колоду из ваших карт. Полный список показывает, какие карты нужно собрать.",
+            "Saves a deck using your cards. The full list shows what you still need to collect.");
+        int eraNumber = CampaignEraCatalog.Installed.Eras.TakeWhile(era => era.Id != rules.EraId).Count();
+        var collection = Profile.Collection;
+        for (int i = 0; i < rules.MetaDecks.Count; i++)
+        {
+            var entry = rules.MetaDecks[i];
+            try
+            {
+                var recipe = new DeckRecipe
+                {
+                    Name = entry.Name, Hero = entry.HeroId,
+                    Cards = entry.Cards.Select(card => new RecipeCard
+                        { Id = NativeCampaignScreens.CollectionCardId(card.Key), Count = card.Value }).ToList()
+                };
+                int id = NativeShopDecks.InjectCampaign(eraNumber * 100 + i, recipe,
+                    (int)rules.Cards.FromId(entry.HeroId).Class, instructions);
+                long productId = 80800000L + eraNumber * 100 + i;
+                deckOffers.Add(productId, entry);
+                int owned = entry.OwnedCopies(collection).Values.Sum();
+                int total = entry.Cards.Values.Sum();
+                string details = NativeCampaignText.Local($"В коллекции {owned}/{total}.", $"You own {owned}/{total}.") + "\n" + instructions;
+                bundles.Add(new Network.Bundle
+                {
+                    PMTProductID = productId,
+                    DisplayName = NativeShop.CampaignStoreText(recipe.Name),
+                    DisplayDescription = NativeShop.CampaignStoreText(details),
+                    GoldCost = new Network.Bundle.CostInfo { CurrentCost = CampaignRun.MetaDeckPrice, OriginalCost = CampaignRun.MetaDeckPrice },
+                    VirtualCurrencyCode = "XSH",
+                    Attributes = NativeShop.CampaignStoreAttributes("tags", "sellable_deck,standalone_variant,show_price"),
+                    Items = new List<Network.BundleItem> { new Network.BundleItem
+                    {
+                        ItemType = PegasusUtil.ProductType.PRODUCT_TYPE_SELLABLE_DECK, ProductData = id, Quantity = 1, BaseQuantity = 1
+                    } }
+                });
+            }
+            catch (Exception error) { log.LogWarning("CAMPAIGN_NATIVE shop recipe unavailable " + entry.Id + " " + error); }
+        }
+        if (deckOffers.Count == 0) return;
+
+        string tab = NativeShopTabs.Decks1;
+        string label = NativeCampaignText.Local("Колоды", "Decks");
+        sections.Add(new Network.ShopSection
+        {
+            InternalName = tab, Label = NativeShop.CampaignStoreText(label), SortOrder = (uint)sections.Count,
+            Attributes = NativeShop.CampaignStoreAttributes("tab_id", tab, "tab_order", "1", "tab_enabled", "true",
+                "tab_icon", NativeShopTabs.Icon(tab)), ProductOrder = new List<Tuple<long, uint>>()
+        });
+        const string subtab = "campaign-meta";
+        string eraTitle = NativeCampaignMenu.EraTitle(rules.EraId);
+        sections.Add(new Network.ShopSection
+        {
+            InternalName = subtab, Label = NativeShop.CampaignStoreText(eraTitle), SortOrder = (uint)sections.Count,
+            Attributes = NativeShop.CampaignStoreAttributes("subtab_id", subtab, "tab_order", "0", "tab_enabled", "true"),
+            ProductOrder = new List<Tuple<long, uint>>()
+        });
+        var products = deckOffers.Keys.ToArray();
+        const string style = NativeShopLayout.DefaultDeckRowStyle;
+        for (int offset = 0; offset < products.Length;)
+        {
+            int size = NativeShopLayout.Chunks(products.Length - offset, style).First();
+            sections.Add(new Network.ShopSection
+            {
+                InternalName = "local-campaign-meta-" + offset, Label = NativeShop.CampaignStoreText(eraTitle),
+                SortOrder = (uint)sections.Count,
+                Attributes = NativeShop.CampaignStoreAttributes("style", style, "tags", "hide_marketing_images,show_if_all_owned"),
+                ProductOrder = products.Skip(offset).Take(size).Select((id, index) => Tuple.Create(id, (uint)index)).ToList()
+            });
+            offset += size;
+        }
     }
 
     private static bool StoreAvailable(ref bool __result) { __result = Profile != null; return false; }
@@ -138,12 +216,18 @@ internal static class NativeCampaignShop
         foreach (var product in __instance.Products)
         {
             var previous = product.Availability;
-            product.Availability = offers.ContainsKey(product.PmtId) ? ProductAvailability.CAN_PURCHASE : ProductAvailability.RESTRICTED;
+            product.Availability = offers.ContainsKey(product.PmtId) ? ProductAvailability.CAN_PURCHASE
+                : deckOffers.TryGetValue(product.PmtId, out var deck) ? DeckAvailability(deck) : ProductAvailability.RESTRICTED;
             visibilityChanged |= (previous == ProductAvailability.RESTRICTED) != (product.Availability == ProductAvailability.RESTRICTED);
         }
         if (visibilityChanged) __instance.MarkProductDataAsDirty();
         return false;
     }
+
+    private static ProductAvailability DeckAvailability(CampaignMetaDeck deck) => Profile == null
+        ? ProductAvailability.RESTRICTED
+        : Profile.OwnsRecipe(deck.Id) ? ProductAvailability.ALREADY_OWNED
+        : Profile.SavedDecks.Count >= NativeCampaignProfile.MaximumDecks ? ProductAvailability.LOCKED : ProductAvailability.CAN_PURCHASE;
 
     private static void PackQuantitySelect(ProductDataModel __0, ref bool __result)
     {
@@ -152,20 +236,23 @@ internal static class NativeCampaignShop
 
     private static void PackBuyCap(ProductDataModel __0, ref int __result)
     {
-        if (__0 != null && Profile != null && offers.TryGetValue(__0.PmtId, out var offer))
-            __result = Math.Max(1, Math.Min(CampaignRun.MaxPackPurchase, Profile.Gold / offer.Gold));
+        if (__0 != null && offers.ContainsKey(__0.PmtId))
+            __result = CampaignRun.MaxPackPurchase;
     }
 
     private static bool Buy(StoreManager __instance, BuyProductEventArgs __0)
     {
-        if (ReferenceEquals(lastPurchase, __0) || Shop.Get()?.IsOpen() != true || Profile?.Rules != catalog || __0 == null ||
-            __0.PaymentCurrency != CurrencyType.GOLD || __0.Quantity < 1 || __0.Quantity > CampaignRun.MaxPackPurchase ||
-            !offers.TryGetValue(__0.PmtProductId, out var offer))
+        if (__0 == null || ReferenceEquals(lastPurchase, __0) || Shop.Get()?.IsOpen() != true || Profile?.Rules != catalog ||
+            __0.PaymentCurrency != CurrencyType.GOLD || __0.Quantity < 1)
             return false;
+        offers.TryGetValue(__0.PmtProductId, out var offer);
+        deckOffers.TryGetValue(__0.PmtProductId, out var deck);
+        if (offer == null && (deck == null || __0.Quantity != 1 || DeckAvailability(deck) != ProductAvailability.CAN_PURCHASE) ||
+            offer != null && __0.Quantity > CampaignRun.MaxPackPurchase) return false;
         lastPurchase = __0;
         var profile = Profile;
         int quantity = __0.Quantity;
-        if (quantity > profile.Gold / offer.Gold)
+        if (quantity > profile.Gold / (offer?.Gold ?? CampaignRun.MetaDeckPrice))
         {
             NativeCampaignText.Show("SHOP_GOLD", NativeCampaignText.Shop, NativeCampaignText.NotEnoughGold, NativeCampaignText.Back);
             return false;
@@ -176,9 +263,25 @@ internal static class NativeCampaignShop
             {
                 if (!ReferenceEquals(profile, Profile) || profile.Rules != catalog || Shop.Get()?.IsOpen() != true)
                     throw new InvalidOperationException("The campaign shop changed before the purchase completed.");
-                profile.BuyPack(offer.Id, quantity);
-                log.LogInfo("CAMPAIGN_NATIVE packs bought quantity=" + quantity);
-            }, NativeCampaignScreens.PublishBoosters);
+                if (offer != null)
+                {
+                    profile.BuyPack(offer.Id, quantity);
+                    log.LogInfo("CAMPAIGN_NATIVE packs bought quantity=" + quantity);
+                }
+                else
+                {
+                    var draft = profile.BuyMetaDeck(deck.Id);
+                    log.LogInfo($"CAMPAIGN_NATIVE recipe purchased {deck.Id} copies={draft.Cards.Values.Sum()} gold={profile.Gold}");
+                }
+            }, () =>
+            {
+                if (offer != null) NativeCampaignScreens.PublishBoosters();
+                else
+                {
+                    NativeCampaignScreens.PublishDecks();
+                    ServiceManager.Get<IProductDataService>()?.UpdateProductStatus();
+                }
+            });
         }
         catch (Exception error)
         {

@@ -4,6 +4,9 @@ internal static partial class NativeArena
     // client is still in GAMEPLAY (results, then the post-game route): the last settled match decides until the scene changes.
     private static bool OwnsArenaMatch()
     {
+#if ENGINE_SOURCE
+        if (CampaignOffline) return ClientBridge.OwnsCampaignArenaMatch;
+#endif
         var profile = LocalLadder.Profile;
         if (profile == null) return false;
         if (profile.HasPendingMatch) return ArenaRules.IsArena(profile.PendingMode);

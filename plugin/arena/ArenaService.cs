@@ -17,17 +17,8 @@ public sealed class ArenaService : IArenaService
     {
         var run = profile.ArenaRun;
         var rules = DraftRules.Arena(run?.RulesVersion ?? 1);
-        return new ArenaView {
-            Phase = run?.Phase ?? ArenaPhase.None, RunId = run?.RunId, Wins = run?.Wins ?? 0, Losses = run?.Losses ?? 0,
-            MaxWins = rules.MaxWins, MaxLosses = rules.MaxLosses, MaxSlot = rules.DeckSize,
-            Slot = run == null || run.Hero == null ? 0 : run.Picks.Count + (run.Phase == ArenaPhase.Drafting ? 1 : 0),
-            HeroCardId = run?.Hero, HeroOffers = run?.HeroOffers.ToList() ?? new List<string>(),
-            Offers = run?.Phase == ArenaPhase.Drafting ? run.PendingOffers.ToList() : new List<string>(),
-            Deck = run?.Deck.ToList() ?? new List<string>(), Reward = ArenaRun.CopyReward(run?.Reward),
-            EntryCost = rules.EntryGold, GoldBalance = profile.Gold,
-            // Preview only: the generic Standard pack art. The paid set is chosen when the run ends (by missing copies), so no set is promised.
-            RewardTable = rules.RewardTable(run?.GrindTier ?? profile.GrindTier.Id, DraftRules.PreviewPackType).Select(ArenaRun.CopyReward).ToList()
-        };
+        // The preview uses generic Standard art. The paid set is chosen when the run ends.
+        return ArenaRun.View(run, rules, profile.Gold, profile.GrindTier.Id, DraftRules.PreviewPackType);
     }
 
     private ArenaView Error(string error) { var view = View(); view.Error = error; return view; }
@@ -53,11 +44,8 @@ public sealed class ArenaService : IArenaService
         if (profile.Gold < rules.EntryGold) return Error("Arena costs " + rules.EntryGold + " gold. You have " + profile.Gold + " gold.");
         return Change(next => {
             if (next.ArenaEntryRequestIds.Count >= LocalProfile.MaximumArenaRequests) throw new InvalidOperationException("Arena entry receipt limit reached.");
-            string id = Guid.NewGuid().ToString("D");
-            long seed = BitConverter.ToInt64(Guid.NewGuid().ToByteArray(), 0);
             if (!profile.InfiniteGold) next.GoldBalance = checked(next.GoldBalance - rules.EntryGold);
-            next.ArenaRun = new ArenaRun { RunId = id, Seed = seed, RulesVersion = rules.Version, GrindTier = profile.GrindTier.Id,
-                Phase = ArenaPhase.ChoosingHero, HeroOffers = rules.HeroOffers(seed).ToList(), EntryGold = rules.EntryGold, EntryRequestId = requestId };
+            next.ArenaRun = ArenaRun.Begin(rules, requestId, profile.GrindTier.Id);
             next.ArenaEntryRequestIds.Add(requestId);
         });
     }
@@ -66,25 +54,13 @@ public sealed class ArenaService : IArenaService
     {
         var run = profile.ArenaRun;
         if (run == null) return Error("No Arena run.");
-        var rules = DraftRules.Arena(run.RulesVersion);
-        if (index < 0 || index >= rules.OfferSize) return Error("Invalid choice index.");
-        int expected = run.Hero == null ? 0 : run.Picks.Count + 1;
-        if (expected > 0 && slot == expected - 1 && (slot == 0 ? run.HeroIndex : run.Picks[slot - 1].Index) == index) return View();
-        if (slot != expected || run.Phase != ArenaPhase.ChoosingHero && run.Phase != ArenaPhase.Drafting)
-            return Error("Invalid choice slot.");
-        return Change(next => {
-            var current = next.ArenaRun;
-            // The offer shown is the stored one; the rules generate an offer only when it is first created (next pick below).
-            if (slot == 0) {
-                current.HeroIndex = index; current.Hero = current.HeroOffers[index]; current.Phase = ArenaPhase.Drafting;
-                current.PendingOffers = rules.Offers(current.Seed, 1, current.Hero, current.Deck).ToList();
-            } else {
-                var offers = current.PendingOffers.ToList();
-                current.Picks.Add(new ArenaPick { Offers = offers, Index = index }); current.Deck.Add(offers[index]);
-                if (current.Picks.Count == rules.DeckSize) { current.Phase = ArenaPhase.Ready; current.PendingOffers = new List<string>(); }
-                else current.PendingOffers = rules.Offers(current.Seed, current.Picks.Count + 1, current.Hero, current.Deck).ToList();
-            }
-        });
+        try
+        {
+            if (!run.TryChoose(DraftRules.Arena(run.RulesVersion), slot, index, out var error))
+                return error == null ? View() : Error(error);
+            return Change(next => next.ArenaRun = run);
+        }
+        catch (Exception error) { return Error(error.Message); }
     }
 
     public ArenaView Retire()

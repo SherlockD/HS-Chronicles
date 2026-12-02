@@ -25,6 +25,8 @@ public sealed class DraftRules
     private readonly int[][] rewards;
     // Built on the first offer only: reading the rules (View with no run, validation) never touches the card pool.
     private readonly Lazy<EngineCard[]> pool;
+    private readonly Func<string, CardClass> heroClass;
+    private readonly Func<string, EngineCard> cardById;
 
     // Tests only: the same rules over a fixed card list (a tiny pool exercises the offer fallback).
     internal static DraftRules WithPool(IEnumerable<EngineCard> cards) => new DraftRules(cards.ToArray());
@@ -32,8 +34,21 @@ public sealed class DraftRules
     internal static Action<string> FallbackLog;
     internal static bool fallbackLogged;
 
-    private DraftRules(EngineCard[] poolOverride = null)
+#if ENGINE_SOURCE
+    internal static DraftRules ForCampaign(SabberStoneCore.Campaigns.CampaignRules campaign)
     {
+        var catalog = campaign.Cards;
+        return new DraftRules(catalog.All.Where(card => card.Collectible && card.Implemented &&
+            (card.Type == CardType.MINION || card.Type == CardType.SPELL || card.Type == CardType.WEAPON))
+            .OrderBy(card => card.Id, StringComparer.Ordinal).ToArray(), campaign.HeroIds, catalog.FromId);
+    }
+#endif
+
+    private DraftRules(EngineCard[] poolOverride = null, IReadOnlyList<string> heroOverride = null,
+        Func<string, EngineCard> cardLookup = null)
+    {
+        cardById = cardLookup ?? KnownCard;
+        heroClass = cardLookup == null ? (Func<string, CardClass>)LocalDecks.HeroClass : id => cardLookup(id).Class;
         using (var stream = typeof(DraftRules).Assembly.GetManifestResourceStream("SoloStone.Arena.arena-rules-v1.json"))
         {
             var root = EmbeddedJson.Object(EmbeddedJson.Read(stream));
@@ -41,7 +56,7 @@ public sealed class DraftRules
             DeckSize = Required(root, "deckSize"); OfferSize = Required(root, "offerSize");
             MaxWins = Required(root, "maxWins"); MaxLosses = Required(root, "maxLosses");
             classWeight = Required(root, "classWeight");
-            heroes = EmbeddedJson.Array(root["heroes"]).Cast<string>().ToArray();
+            heroes = heroOverride?.ToArray() ?? EmbeddedJson.Array(root["heroes"]).Cast<string>().ToArray();
             denyIds = new HashSet<string>(EmbeddedJson.Array(root["denyIds"]).Cast<string>(), StringComparer.Ordinal);
             rarities = EmbeddedJson.Array(root["rarities"]).Select(value => {
                 var row = EmbeddedJson.Object(value);
@@ -96,10 +111,10 @@ public sealed class DraftRules
         if (!heroes.Contains(hero) || slot < 1 || slot > DeckSize || ids.Length != slot - 1)
             throw new InvalidOperationException("Invalid draft slot or hero.");
         int decision = StableSeed.Derive(seed, Version, slot, Hash(hero), Hash(string.Join("|", ids)));
-        var heroClass = LocalDecks.HeroClass(hero);
+        var playerClass = heroClass(hero);
         // Runes matter for Death Knight only; a drafted card a later card-data update no longer knows adds none instead of throwing.
-        var runes = hero == "HERO_11" ? LocalDecks.RuneCounts(ids.Select(KnownCard).Where(card => card != null)) : new int[3];
-        var allowed = pool.Value.Where(card => LocalDecks.IsAllowedInDeck(card, heroClass)
+        var runes = hero == "HERO_11" ? LocalDecks.RuneCounts(ids.Select(cardById).Where(card => card != null)) : new int[3];
+        var allowed = pool.Value.Where(card => IsAllowedInDeck(card, playerClass)
             && (hero != "HERO_11" || Enumerable.Range(0, 3).Sum(i => Math.Max(runes[i], card[(GameTag)(2196 + i)])) <= 3)).ToArray();
         Rarity rarity = Rarity.LEGENDARY;
         if (slot != 1)
@@ -139,6 +154,15 @@ public sealed class DraftRules
         return result;
     }
 
+    private static bool IsAllowedInDeck(EngineCard card, CardClass heroClass)
+    {
+#if ENGINE_SOURCE
+        return SabberStoneCore.Actions.CardClassRules.IsAllowedInDeck(card, heroClass);
+#else
+        return LocalDecks.IsAllowedInDeck(card, heroClass);
+#endif
+    }
+
     private int ClassWeight(EngineCard card) => card.Class == CardClass.NEUTRAL && card.MultiClassGroup == 0
         && card[(GameTag)476] == 0 ? 1 : classWeight;
     private IReadOnlyList<string> Draw(List<string> choices, long seed, int slot)
@@ -172,7 +196,7 @@ public sealed class DraftRules
 
     public ArenaReward Reward(string runId, int wins, string tierId, string packType)
     {
-        if (wins < 0 || wins > MaxWins || !FairPackRules.PackTypes.Contains(packType))
+        if (wins < 0 || wins > MaxWins || (packType != ArenaReward.ClassicPack && !FairPackRules.PackTypes.Contains(packType)))
             throw new InvalidOperationException("Invalid Arena reward inputs.");
         var row = rewards[wins]; var tier = GrindTiers.Find(tierId);
         return new ArenaReward { RunId = runId, Wins = wins, Gold = tier.Gold(row[1]), Dust = tier.Dust(row[2]),
@@ -189,15 +213,16 @@ public sealed class DraftBotResult
 
 public static class DraftBot
 {
-    public static DraftBotResult Draft(long seed, double skill)
+    public static DraftBotResult Draft(long seed, double skill) => Draft(DraftRules.Arena(), Cards.FromId, seed, skill);
+
+    internal static DraftBotResult Draft(DraftRules rules, Func<string, EngineCard> resolve, long seed, double skill)
     {
         if (double.IsNaN(skill) || skill < 0 || skill > 1) throw new ArgumentOutOfRangeException(nameof(skill));
-        var rules = DraftRules.Arena();
         var result = new DraftBotResult { Hero = rules.HeroOffers(seed)[0] };
         for (int slot = 1; slot <= rules.DeckSize; slot++)
         {
             var choices = rules.Offers(seed, slot, result.Hero, result.Deck)
-                .Select(id => new { Id = id, Score = Score(Cards.FromId(id), result.Deck) })
+                .Select(id => new { Id = id, Score = Score(resolve(id), result.Deck.Select(resolve)) })
                 .OrderByDescending(row => row.Score).ThenBy(row => row.Id, StringComparer.Ordinal).ToArray();
             int index = StableSeed.Index(StableSeed.Derive(seed, slot, 0x424f54), 10000) < (1 - skill) * 8000 ? 1 : 0;
             result.Deck.Add(choices[index].Id); result.Quality += choices[index].Score;
@@ -206,9 +231,11 @@ public static class DraftBot
         return result;
     }
 
-    public static double Score(EngineCard card, IEnumerable<string> deck)
+    public static double Score(EngineCard card, IEnumerable<string> deck) => Score(card, deck.Select(Cards.FromId));
+
+    private static double Score(EngineCard card, IEnumerable<EngineCard> deck)
     {
-        var cards = deck.Select(Cards.FromId).ToArray();
+        var cards = deck.ToArray();
         int bucket = Math.Min(7, card.Cost);
         double[] target = { 1, 3, 6, 6, 5, 4, 2, 3 };
         double value = card.Type == CardType.MINION ? (card.ATK + card.Health) / (double)(card.Cost + 1)

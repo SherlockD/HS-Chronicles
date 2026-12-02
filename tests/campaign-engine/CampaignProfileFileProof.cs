@@ -24,6 +24,8 @@ internal static class CampaignProfileFileProof
         ClassicDeckStrategyProof.Run(classic);
         CampaignTacticsProof.Run(classic.Cards, naxx.Cards);
         CheckPacks(classic);
+        ClassicMissionProof.Run(classic);
+        CampaignArenaProof.Run(classic, naxx);
         ClassicHandGlowProof.Run(classic.Cards);
         CampaignRules ResolveRules(string id) => id == classic.EraId ? classic : id == naxx.EraId ? naxx : null;
 
@@ -61,19 +63,36 @@ internal static class CampaignProfileFileProof
                 }
                 Check(profile.CanAdvanceTo(naxx), "Legend opens Naxxramas");
                 profile.BuyPack();
+                profile.ClaimRoadmapReward(classic.EraId, 0);
+                int gold = profile.Gold;
+                var beforePurchase = profile.Collection;
+                var recipe = classic.MetaDecks.First(offer => offer.OwnedCopies(beforePurchase).Values.Sum() < 30);
+                var expected = recipe.OwnedCopies(beforePurchase);
+                var purchased = profile.BuyMetaDeck(recipe.Id);
+                Check(purchased.Cards.Values.Sum() < 30 && purchased.Cards.SequenceEqual(expected) &&
+                    profile.Gold == gold - 100 && profile.Collection.SequenceEqual(beforePurchase),
+                    "a meta recipe charges 100 gold, excludes missing copies, and grants no cards");
+                try { profile.BuyMetaDeck(recipe.Id); throw new Exception("A saved recipe should not charge again."); }
+                catch (InvalidOperationException) { }
             }
             string path = Directory.GetFiles(folder, "*.xml").Single();
             string id = Path.GetFileNameWithoutExtension(path);
             var before = XDocument.Load(path).Root;
-            using (var profile = NativeCampaignProfile.Open(folder, ResolveRules, id)) profile.AdvanceTo(naxx);
+            using (var profile = NativeCampaignProfile.Open(folder, ResolveRules, id))
+            {
+                var recipe = profile.SavedDecks.Single(deck => deck.Recipe != null);
+                Check(profile.OwnsRecipe(recipe.Recipe.Split('/').Last()), "a purchased recipe stays owned after reload");
+                profile.DeleteDeck(recipe.Id);
+                profile.AdvanceTo(naxx);
+            }
             var after = XDocument.Load(path).Root;
             Check(XNode.DeepEquals(before.Element("Deck"), after.Element("Deck")), "the same slot keeps its saved hero and deck");
             // Recorded from 888ab2b with the resolver above, resolving Classic before Naxxramas.
             Check((string)after.Element("CampaignRun").Attribute("catalog") ==
                 "feffc44aff5565720aa579291e594a243eb462245f72cf456af9f3d77c604f2d",
                 "encounter definitions preserve the prior profile's catalog fingerprint");
-            string[] boughtCards = before.Element("CampaignRun").Element("Packs").Descendants("Card")
-                .Select(card => (string)card.Attribute("id")).ToArray();
+            var savedPacks = before.Element("CampaignRun").Element("Packs").Elements("Pack")
+                .Select(pack => pack.Elements("Card").Select(card => (string)card.Attribute("id")).ToArray()).ToArray();
             using (var advanced = NativeCampaignProfile.Open(folder, ResolveRules, id))
             {
                 Check(advanced.Rules == naxx && advanced.HeroId == "HERO_01" && advanced.RankLabel == "Bronze 10",
@@ -81,13 +100,22 @@ internal static class CampaignProfileFileProof
                 var personal = advanced.SavedDecks.Single();
                 Check(personal.Name == "Ranked" && personal.Cards.Values.Sum() == naxx.DeckSize,
                     "a named personal deck survives reopening and changing era");
-                Check(advanced.OpenPack().SequenceEqual(boughtCards), "purchased Classic pack opens from the Naxxramas profile");
+                Check(savedPacks.Length > 1 && advanced.Missions.Count == 30 && advanced.UnopenedPacks == savedPacks.Length &&
+                    advanced.Roadmap(naxx.EraId).Scrolls == 0 && advanced.Roadmap(classic.EraId).Rewards[0].Claimed,
+                    "Naxxramas has fresh tasks and keeps Classic stock, track, and claims");
+                foreach (var pack in savedPacks)
+                    Check(advanced.OpenPack().SequenceEqual(pack), "purchased and earned Classic packs open in order in Naxxramas");
+                advanced.ClaimRoadmapReward(classic.EraId, 1);
+                Check(advanced.SealedPacks.Single().EraId == classic.EraId, "previous track still grants packs from its own era");
             }
 
             var legacy = XDocument.Load(path);
             var savedRun = legacy.Root.Element("CampaignRun");
             savedRun.SetAttributeValue("schemaVersion", "2");
             savedRun.Element("PackOdds")!.Remove();
+            savedRun.Element("Missions")!.Remove();
+            savedRun.Element("Roadmaps")!.Remove();
+            savedRun.Element("NewCards")!.Remove();
             foreach (var encounter in naxx.Encounters.Take(3))
                 savedRun.Element("AdventureWins").Add(new XElement("Encounter", new XAttribute("era", naxx.EraId),
                     new XAttribute("adventure", encounter.AdventureId), new XAttribute("scenario", encounter.ScenarioId)));
@@ -105,7 +133,7 @@ internal static class CampaignProfileFileProof
                     !migrated.Collection.ContainsKey("FP1_027"), "migration preserves progress and grants only earned rewards");
             }
 
-            Check((string)XDocument.Load(path).Root.Element("CampaignRun").Attribute("schemaVersion") == "4",
+            Check((string)XDocument.Load(path).Root.Element("CampaignRun").Attribute("schemaVersion") == "6",
                 "migration is saved when opening the profile");
             var boss = naxx.Encounters[3];
             CampaignMatchReward firstWin;

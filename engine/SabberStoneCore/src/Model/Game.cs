@@ -1,4 +1,4 @@
-﻿#region copyright
+#region copyright
 // SabberStone, Hearthstone Simulator in C# .NET Core
 // Copyright (C) 2017-2019 SabberStone Team, darkfriend77 & rnilva
 //
@@ -1034,6 +1034,7 @@ namespace SabberStoneCore.Model
 		public void MainReady()
 		{
 			Facts.TurnStarted();
+            Campaigns.ClassicMissionMatch.TurnStarted(this);
             long extraTurnOperation=TurnQueueRules.ConsumeStarted(this);
             if(extraTurnOperation!=0) Facts.ExtraTurnStarted(extraTurnOperation);
 			if (History)
@@ -1210,6 +1211,7 @@ namespace SabberStoneCore.Model
 			DeathProcessingAndAuraUpdate();
             Actions.CardStateBoundary.ControllerEnd(CurrentPlayer);
             Actions.AuraSpellRules.ExpireEnd(this);
+            Campaigns.ClassicMissionMatch.TurnEnded(this);
 
 			if (History)
 				PowerHistory.Add(PowerHistoryBuilder.BlockEnd());

@@ -15,6 +15,7 @@ public enum ArenaPhase
 
 public sealed class ArenaReward
 {
+    internal const string ClassicPack = "CLASSIC";
     public string RunId;
     public int Wins;
     public int Gold;                 // paid, pace-scaled

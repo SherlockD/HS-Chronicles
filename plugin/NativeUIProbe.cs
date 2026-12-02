@@ -45,7 +45,8 @@ internal static partial class NativeUIProbe
 #else
     private static string Reports = @"C:\hs-native-ui-"+@"prototype\reports";
 #endif
-    private static readonly string[] Heroes = LocalDecks.PlayerHeroes.ToArray();
+    private static string[] Heroes => LegacyHeroes.Value;
+    private static readonly Lazy<string[]> LegacyHeroes = new Lazy<string[]>(() => LocalDecks.PlayerHeroes.ToArray());
     private static readonly Dictionary<Type, object> cache = new Dictionary<Type, object>();
     private static readonly Dictionary<long, LocalDeck> decks = new Dictionary<long, LocalDeck>();
     private static readonly Queue<Action> callbacks = new Queue<Action>();

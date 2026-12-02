@@ -68,7 +68,7 @@ internal static partial class NativeArena
     }
     private static void RoutineStep(object __instance, bool __result, MethodBase __originalMethod)
     {
-        if (!NativeUIProbe.Active || __instance == null) return;
+        if (!Offline || __instance == null) return;
         var routine = RoutineFor(__originalMethod);
         if (routine == null) return;
         var type = __instance.GetType();
@@ -79,7 +79,7 @@ internal static partial class NativeArena
     }
     private static Exception RoutineFault(Exception __exception, MethodBase __originalMethod)
     {
-        if (__exception != null && NativeUIProbe.Active)
+        if (__exception != null && Offline)
         {
             var routine = RoutineFor(__originalMethod);
             if (routine != null) { routine.Error = __exception.GetBaseException().Message; routine.Finished = true; }
@@ -90,7 +90,7 @@ internal static partial class NativeArena
     }
     private static Exception BootFault(Exception __exception, MethodBase __originalMethod)
     {
-        if (__exception != null && NativeUIProbe.Active)
+        if (__exception != null && Offline)
         {
             if (!routines.TryGetValue("boot", out Routine boot)) routines["boot"] = boot = new Routine();
             boot.Error = __originalMethod?.DeclaringType?.Name + "." + __originalMethod?.Name + ": " + __exception.GetBaseException().Message;
@@ -99,13 +99,13 @@ internal static partial class NativeArena
         return __exception;
     }
 
-    // Called every frame by NativeUIProbe.Update. Never throws: a diagnostic must not block the native UI.
+    // Called every frame by the offline hub. Diagnostics must not block the native UI.
     internal static void WatchSceneLoad()
     {
         try
         {
-            // NativeUIProbe.Active, not Offline: a visit stuck after Arena disabled itself must still be left.
-            bool inDraft = NativeUIProbe.Active && SceneMgr.IsInitialized() && SceneMgr.Get().GetMode() == SceneMgr.Mode.DRAFT;
+            // Keep watching if Arena disabled itself during the visit.
+            bool inDraft = Offline && SceneMgr.IsInitialized() && SceneMgr.Get().GetMode() == SceneMgr.Mode.DRAFT;
             float now = Time.realtimeSinceStartup;
             if (!inDraft)
             {
@@ -165,6 +165,15 @@ internal static partial class NativeArena
         return reason == null;
     }
 
+    private static string LeaveDraftScene()
+    {
+        if (!CampaignOffline) return NativeUIProbe.LeaveStuckScene(SceneMgr.Mode.DRAFT, SceneMgr.Mode.HUB);
+        var scene = SceneMgr.Get();
+        if (scene.GetNextMode() != SceneMgr.Mode.INVALID) return "the client already requested " + scene.GetNextMode();
+        scene.SetNextMode(SceneMgr.Mode.HUB);
+        return null;
+    }
+
     private static void LeaveStuckDraft(float elapsed)
     {
         // Block first: whatever happens next, entry is refused for this session instead of hanging again.
@@ -172,7 +181,7 @@ internal static partial class NativeArena
         ScreenUsable(out string reason);
         loadFailure = "DRAFT was not usable after " + elapsed.ToString("0") + "s (" + reason + "), waiting on " + (firstWait ?? "unknown");
         try { ReportWaits(elapsed); } catch (Exception) { }
-        string refused = NativeUIProbe.LeaveStuckScene(SceneMgr.Mode.DRAFT, SceneMgr.Mode.HUB);
+        string refused = LeaveDraftScene();
         log.LogError("NATIVE_ARENA_STUCK " + loadFailure + (refused == null ? "; returning to HUB" : "; cannot return to HUB: " + refused));
         Unavailable();
     }
