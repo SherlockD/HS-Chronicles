@@ -21,6 +21,7 @@ internal static class CampaignProfileFileProof
         var classic = CampaignRules.Load(first, ResolveAsset);
         var naxx = CampaignRules.Load(second, ResolveAsset);
         CheckLadder(classic, naxx);
+        CampaignTacticsProof.Run(classic.Cards, naxx.Cards);
         CheckPacks(classic);
         ClassicHandGlowProof.Run(classic.Cards);
         CampaignRules ResolveRules(string id) => id == classic.EraId ? classic : id == naxx.EraId ? naxx : null;

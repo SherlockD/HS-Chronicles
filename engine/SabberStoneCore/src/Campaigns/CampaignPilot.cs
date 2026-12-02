@@ -66,8 +66,15 @@ namespace SabberStoneCore.Campaigns
                 });
             if (readyAttack >= theirLife)
                 return legal.First(task => task.Target == own.Opponent.Hero && IsAttack(task));
+            if (stars >= 60 && CampaignTactics.FindLethal(own, legal) is PlayerTask tactic)
+                return tactic;
             if (stars >= 60 && Finish(own, legal, hand, theirLife - readyAttack, spellPower) is PlayerTask finish)
                 return finish;
+            if (stars >= 60 && plan == CampaignDeckPlan.Freeze &&
+                CampaignFreezePlan.PrepareFinish(own, legal, hand.Where(card => CanBurn(card.Card.Id)).Sum(card =>
+                    card.Card.Id == "CS2_031" ? 4 + spellPower :
+                    DirectDamage(card.Card.Id, own, own.Opponent.Hero, spellPower))) is PlayerTask setup)
+                return setup;
             bool combo = plan is CampaignDeckPlan.Ramp or CampaignDeckPlan.Token;
             double face = plan switch
             {
@@ -310,7 +317,7 @@ namespace SabberStoneCore.Campaigns
 
         private static bool HitsHero(string id) => id is "CS2_075" or "DS1_233";
 
-        private static bool CanBurn(string id) => HitsHero(id) ||
+        internal static bool CanBurn(string id) => HitsHero(id) ||
             id is "CS2_029" or "CS2_024" or "EX1_279" or "CS2_031" or "EX1_124" or "EX1_308" or
                 "DS1_185" or "EX1_539" or "CS2_012" or "EX1_238" or "EX1_241" or "CS1_130" or
                 "EX1_624" or "CS2_094" or "EX1_278";

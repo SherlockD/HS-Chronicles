@@ -671,6 +671,8 @@ namespace SabberStoneCore.Campaigns
                     task = new CustomTask((game, controller, source, target, stack) =>
                     {
                         stack ??= new TaskStack();
+                        if (controller.DeckZone.Any(entry => entry is Unknown))
+                            game.OnRandomHappened(true);
                         stack.Playables = controller.DeckZone.Where(matchesRace.Eval).ToList();
                         int missing = Math.Max(0, amount - stack.Playables.Count);
                         if (pickCards.Process(game, controller, source, target, stack) == TaskState.COMPLETE)

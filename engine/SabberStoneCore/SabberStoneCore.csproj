@@ -64,6 +64,7 @@
     <EngineFacts Condition="'$(CampaignPreview)' == 'true'" Include="..\..\facts\curse-of-naxxramas.encounters.json" />
     <EmbeddedResource Include="@(EngineFacts)" LogicalName="SabberStoneCore.Resources.Facts.%(Filename)%(Extension)" />
     <InternalsVisibleTo Include="EngineProof" />
+    <InternalsVisibleTo Include="CampaignEngineTests" />
     <InternalsVisibleTo Include="HsSim" />
     <!-- For the AI tuning harness (sim/AiHarness), which is not in this repository yet; it will be published. -->
     <InternalsVisibleTo Include="AiHarness" />

@@ -223,6 +223,12 @@ namespace SabberStoneCore.Tasks.SimpleTasks
 				throw new ArgumentException();
 
 			IList<IPlayable> boardGetAll = GetEntities(_includeType, in controller, source, target, stack.Playables);
+			// A campaign projection masks card definitions. A filtered empty result after inspecting
+			// a hidden zone is still uncertain, even when the subsequent random task draws no RNG.
+			if (game.CampaignCards != null && _includeType is EntityType.HAND or EntityType.OP_HAND or
+				EntityType.DECK or EntityType.OP_DECK or EntityType.TOPCARDFROMDECK or EntityType.OP_TOPDECK &&
+				boardGetAll.Any(card => card is Unknown))
+				game.OnRandomHappened(true);
 			if (_excludeTypeArray != null)
 			{
 				var exceptListEntities = new List<IPlayable>();

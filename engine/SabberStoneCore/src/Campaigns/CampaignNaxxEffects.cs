@@ -136,6 +136,8 @@ namespace SabberStoneCore.Campaigns
         {
             var opponent = controller.Opponent;
             if (opponent.BoardZone.IsFull) return;
+            if (opponent.DeckZone.Any(card => card is Unknown))
+                game.OnRandomHappened(true);
             var candidates = opponent.DeckZone.OfType<Minion>().ToArray();
             if (candidates.Length == 0) return;
 
