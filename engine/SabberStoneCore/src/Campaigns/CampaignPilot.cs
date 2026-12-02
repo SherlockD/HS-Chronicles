@@ -11,16 +11,21 @@ namespace SabberStoneCore.Campaigns
     /// <summary>Classic tactics over legal actions, public board information and the pilot's own hand.</summary>
     public static class CampaignPilot
     {
-        public static List<int> Mulligan(CampaignDeckPlan plan, Controller own, int stars)
+        public static List<int> Mulligan(CampaignDeckPlan plan, Controller own, int stars) => Mulligan(plan, own, null);
+
+        public static List<int> Mulligan(CampaignLadderDeck deck, Controller own) => Mulligan(deck.Plan, own, deck.Strategy);
+
+        private static List<int> Mulligan(CampaignDeckPlan plan, Controller own, CampaignDeckStrategy strategy)
         {
             var offered = own.Choice.Choices.Select(id => own.Game.IdEntityDic[id]).ToArray();
-            bool fastOpponent = stars >= 30 && own.Opponent.Hero.Card.Class is CardClass.HUNTER or CardClass.WARLOCK or CardClass.ROGUE;
+            bool fastOpponent = own.Opponent.Hero.Card.Class is CardClass.HUNTER or CardClass.WARLOCK or CardClass.ROGUE;
             bool hasEarly = offered.Any(card => card.Card.Type == CardType.MINION && card.Card.Cost <= 2);
             var keep = new List<int>();
             foreach (var card in offered)
             {
                 string id = card.Card.Id;
                 int cost = card.Card.Cost;
+                bool preferred = strategy?.Keeps(id) == true;
                 bool hold = id switch
                 {
                     "CS2_013" => plan == CampaignDeckPlan.Ramp,
@@ -32,11 +37,12 @@ namespace SabberStoneCore.Campaigns
                     "CS2_023" => plan == CampaignDeckPlan.Freeze && !fastOpponent,
                     "EX1_095" => plan == CampaignDeckPlan.Miracle && !fastOpponent && own.Game.FirstPlayer != own,
                     "CS2_106" => plan == CampaignDeckPlan.Warrior,
-                    "CS2_074" or "CS2_072" => plan is CampaignDeckPlan.Miracle or CampaignDeckPlan.Backspace,
+                    "CS2_074" or "CS2_072" => preferred || plan is CampaignDeckPlan.Miracle or CampaignDeckPlan.Backspace,
                     "EX1_124" => (plan is CampaignDeckPlan.Miracle or CampaignDeckPlan.Backspace) && fastOpponent,
                     "CS2_062" => plan == CampaignDeckPlan.Handlock && fastOpponent,
+                    "CS2_087" => hasEarly && preferred,
                     "NEW1_031" => plan is CampaignDeckPlan.BeastHunter or CampaignDeckPlan.FaceHunter,
-                    _ => cost <= (hasEarly ? 3 : 2) && card.Card.Type == CardType.MINION &&
+                    _ => preferred || cost <= (hasEarly ? 3 : 2) && card.Card.Type == CardType.MINION &&
                          id is not ("EX1_045" or "EX1_012" or "NEW1_021" or "EX1_570")
                 };
                 if (hold && (cost <= 2 || !keep.Any(other => own.Game.IdEntityDic[other].Card.Id == id)))
@@ -45,11 +51,17 @@ namespace SabberStoneCore.Campaigns
             return keep;
         }
 
-        public static PlayerTask Choose(CampaignDeckPlan plan, Controller own, IReadOnlyList<PlayerTask> legal, int stars)
+        public static PlayerTask Choose(CampaignDeckPlan plan, Controller own, IReadOnlyList<PlayerTask> legal, int stars) =>
+            Choose(plan, own, legal, null);
+
+        public static PlayerTask Choose(CampaignLadderDeck deck, Controller own, IReadOnlyList<PlayerTask> legal) =>
+            Choose(deck.Plan, own, legal, deck.Strategy);
+
+        private static PlayerTask Choose(CampaignDeckPlan plan, Controller own, IReadOnlyList<PlayerTask> legal, CampaignDeckStrategy strategy)
         {
             if (legal.Count == 0) return null;
             if (own.Choice?.ChoiceType == ChoiceType.MULLIGAN)
-                return ChooseTask.Mulligan(own, Mulligan(plan, own, stars));
+                return ChooseTask.Mulligan(own, Mulligan(plan, own, strategy));
             var board = own.BoardZone.Interactable;
             var enemy = own.Opponent.BoardZone.Interactable;
             var hand = own.HandZone.ToArray();
@@ -66,24 +78,27 @@ namespace SabberStoneCore.Campaigns
                 });
             if (readyAttack >= theirLife)
                 return legal.First(task => task.Target == own.Opponent.Hero && IsAttack(task));
-            if (stars >= 60 && CampaignTactics.FindLethal(own, legal) is PlayerTask tactic)
+            if (CampaignTactics.FindLethal(own, legal) is PlayerTask tactic)
                 return tactic;
-            if (stars >= 60 && Finish(own, legal, hand, theirLife - readyAttack, spellPower) is PlayerTask finish)
+            if (Finish(own, legal, hand, theirLife - readyAttack, spellPower) is PlayerTask finish)
                 return finish;
-            if (stars >= 60 && plan == CampaignDeckPlan.Freeze &&
+            if (plan == CampaignDeckPlan.Freeze &&
                 CampaignFreezePlan.PrepareFinish(own, legal, hand.Where(card => CanBurn(card.Card.Id)).Sum(card =>
                     card.Card.Id == "CS2_031" ? 4 + spellPower :
                     DirectDamage(card.Card.Id, own, own.Opponent.Hero, spellPower))) is PlayerTask setup)
                 return setup;
+            if (strategy?.ChooseSequence(own, legal, danger) is PlayerTask sequence)
+                return sequence;
             bool combo = plan is CampaignDeckPlan.Ramp or CampaignDeckPlan.Token;
-            double face = plan switch
+            double trade = strategy?.TradeWeight ?? 1;
+            double face = strategy?.FaceWeight ?? (plan switch
             {
                 CampaignDeckPlan.FaceHunter or CampaignDeckPlan.Backspace or CampaignDeckPlan.Shockadin => 1.13,
                 CampaignDeckPlan.Zoo or CampaignDeckPlan.Murloc => .70,
                 CampaignDeckPlan.Freeze or CampaignDeckPlan.Miracle => .42,
                 _ => .62
-            };
-            if (theirLife <= 12) face += .30 + stars / 600.0;
+            });
+            if (theirLife <= 12) face += .4;
             if (danger && theirLife > readyAttack) face *= .68;
 
             // The same legality and tactical priorities are used by HsSim and the client.
@@ -97,7 +112,7 @@ namespace SabberStoneCore.Campaigns
                     var attacker = task.Source as Character ?? own.Hero;
                     score = task.Target == own.Opponent.Hero
                         ? attacker.AttackDamage >= theirLife ? 10000 : attacker.AttackDamage * face + .18
-                        : task.Target is Minion victim ? Hit(victim, attacker.AttackDamage)
+                        : task.Target is Minion victim ? Hit(victim, attacker.AttackDamage) * trade
                             - (attacker is Minion minion && !minion.HasDivineShield && victim.AttackDamage >= minion.Health
                                 ? Worth(minion) : victim.AttackDamage * (attacker is Hero && danger ? .60 : .14))
                         : -20;
@@ -135,7 +150,7 @@ namespace SabberStoneCore.Campaigns
                             damage * face - (reserve ? 4.2 : 1.0);
                     }
                     if (damage > 0 && minion != null)
-                        score += friendly ? -Worth(minion) : Hit(minion, damage) + (danger ? .45 : 0);
+                        score += friendly ? -Worth(minion) : Hit(minion, damage) * trade + (danger ? .45 : 0);
 
                     score += id switch
                     {
@@ -262,7 +277,7 @@ namespace SabberStoneCore.Campaigns
                     if (plan == CampaignDeckPlan.Miracle && source.Card.Type == CardType.SPELL &&
                         board.Any(card => card.Card.Id == "EX1_095") && own.DeckZone.Count > 0 && hand.Length <= 8)
                         score += 2.4;
-                    score -= source.Cost * .12;
+                    score -= source.Cost * .12 + (strategy?.HoldingCost(task, own, danger) ?? 0);
                 }
                 else score = task.PlayerTaskType == PlayerTaskType.END_TURN ? 0 : -1000;
 
@@ -384,7 +399,7 @@ namespace SabberStoneCore.Campaigns
                 ? board[index].Health * (danger ? .65 : .33) : 0;
         }
 
-        private static int DirectDamage(string id, Controller own, ICharacter target, int spellPower)
+        internal static int DirectDamage(string id, Controller own, ICharacter target, int spellPower)
         {
             int damage = id switch
             {

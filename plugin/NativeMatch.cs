@@ -697,7 +697,6 @@ public sealed class NativeMatch
     internal SabberStoneCore.Campaigns.CampaignCardCatalog CampaignCards { get; set; }
     internal SabberStoneCore.Campaigns.CampaignEncounter CampaignEncounter { get; set; }
     internal Func<SabberStoneCore.Campaigns.CampaignLadderDeck> CampaignLadderOpponent { get; set; }
-    internal int CampaignLadderStars { get; set; }
 #endif
     private int opponentPetVariant, opponentPetEntityId, opponentPetFamilyId, cosmeticPetFamilyId;
     // Pet treats (retail "Level B", docs/design/pet-xp.md): the pinned client asks for them while NetCacheFeatures allows it
@@ -934,7 +933,7 @@ public sealed class NativeMatch
     {
 #if ENGINE_SOURCE
         if (CampaignLadderOpponent?.Invoke() is var ranked && ranked != null)
-            return SabberStoneCore.Campaigns.CampaignPilot.Mulligan(ranked.Plan, Game.Player2, CampaignLadderStars);
+            return SabberStoneCore.Campaigns.CampaignPilot.Mulligan(ranked, Game.Player2);
 #endif
         var npc = NpcCatalog.ForDeck(opponentDeck?.Id);
         // A world profile whose plan does not resolve keeps an empty mulligan.
@@ -2674,7 +2673,7 @@ public sealed class NativeMatch
         if (campaignPower != null) return campaignPower;
         var ranked = CampaignLadderOpponent?.Invoke();
         if (ranked != null)
-            return SabberStoneCore.Campaigns.CampaignPilot.Choose(ranked.Plan, Game.Player2, tasks, CampaignLadderStars);
+            return SabberStoneCore.Campaigns.CampaignPilot.Choose(ranked, Game.Player2, tasks);
 #endif
 #if STANDARD_PROOF
         if (IsProofMatch) return proofBot.Choose(tasks);

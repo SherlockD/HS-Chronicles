@@ -27,8 +27,9 @@ namespace SabberStoneCore.Campaigns
         public int FirstStar { get; }
         public double Strength { get; }
         internal double Weight { get; }
+        internal CampaignDeckStrategy Strategy { get; }
 
-        internal CampaignLadderDeck(string id, string name, Card hero, List<Card> cards, CampaignDeckPlan plan,
+        internal CampaignLadderDeck(string id, string name, Card hero, List<Card> cards, CampaignDeckPlan plan, CampaignDeckStrategy strategy,
             int group, int firstStar, double strength, double weight)
         {
             Id = id;
@@ -36,6 +37,7 @@ namespace SabberStoneCore.Campaigns
             Hero = hero;
             Cards = cards.AsReadOnly();
             Plan = plan;
+            Strategy = strategy;
             Group = group;
             FirstStar = firstStar;
             Strength = strength;
@@ -96,8 +98,9 @@ namespace SabberStoneCore.Campaigns
                     throw new InvalidDataException("Invalid Classic ladder deck weight " + id);
                 try
                 {
+                    var cards = rules.ResolveDeck(hero, readDeck(row));
                     decks.Add(new CampaignLadderDeck(id, CampaignRules.Required(row, "name"), rules.Hero(hero),
-                        rules.ResolveDeck(hero, readDeck(row)), plan, group, firstStar, strength, weight));
+                        cards, plan, CampaignDeckStrategy.Load(row, plan, cards), group, firstStar, strength, weight));
                 }
                 catch (InvalidOperationException error)
                 {

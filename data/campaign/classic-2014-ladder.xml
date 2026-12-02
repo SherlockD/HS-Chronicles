@@ -1,6 +1,6 @@
 <ClassicLadder schemaVersion="1">
-  <!-- Strength is the match score over 576 HsSim games per list. Run campaign-ladder 32 to reproduce. -->
-  <Deck id="classic-basic-1" name="Воин с оружием" hero="HERO_01" plan="Warrior" group="0" firstStar="0" strength="0.3958">
+  <!-- Strength is the original pilot's match score over 576 HsSim games per list. -->
+  <Deck id="classic-basic-1" name="Воин с оружием" hero="HERO_01" plan="Warrior" group="0" firstStar="0" strength="0.3958" keepCards="CS2_106 CS2_189 CS2_172" sequence="CS2_106 CS2_105" window="Weapon">
     <Card id="CS2_106" count="2" />
     <Card id="CS2_105" count="2" />
     <Card id="CS2_108" count="2" />
@@ -17,7 +17,7 @@
     <Card id="CS2_179" count="2" />
     <Card id="CS2_200" count="2" />
   </Deck>
-  <Deck id="classic-basic-2" name="Шаман с тотемами" hero="HERO_02" plan="Shaman" group="0" firstStar="0" strength="0.3750">
+  <Deck id="classic-basic-2" name="Шаман с тотемами" hero="HERO_02" plan="Shaman" group="0" firstStar="0" strength="0.3750" keepCards="CS2_189 CS2_172 CS2_045" sequence="CS2_189 EX1_565" window="Board">
     <Card id="CS2_045" count="2" />
     <Card id="EX1_565" count="2" />
     <Card id="EX1_246" count="2" />
@@ -34,7 +34,7 @@
     <Card id="CS2_179" count="2" />
     <Card id="CS2_200" count="2" />
   </Deck>
-  <Deck id="classic-basic-3" name="Темпо-разбойник" hero="HERO_03" plan="Tempo" group="0" firstStar="0" strength="0.3368">
+  <Deck id="classic-basic-3" name="Темпо-разбойник" hero="HERO_03" plan="Tempo" group="0" firstStar="0" strength="0.3368" keepCards="CS2_072 CS2_074 CS2_189" sequence="CS2_080 CS2_074" window="Weapon">
     <Card id="CS2_072" count="2" />
     <Card id="CS2_074" count="2" />
     <Card id="CS2_075" count="2" />
@@ -51,7 +51,7 @@
     <Card id="CS2_179" count="2" />
     <Card id="CS2_200" count="2" />
   </Deck>
-  <Deck id="classic-basic-4" name="Паладин со стола" hero="HERO_04" plan="Tempo" group="0" firstStar="0" strength="0.4583">
+  <Deck id="classic-basic-4" name="Паладин со стола" hero="HERO_04" plan="Tempo" group="0" firstStar="0" strength="0.4583" keepCards="CS2_189 CS2_172 CS2_087" sequence="CS2_172 CS2_087" window="Board">
     <Card id="CS2_087" count="2" />
     <Card id="EX1_371" count="2" />
     <Card id="CS2_089" count="2" />
@@ -68,7 +68,7 @@
     <Card id="CS2_179" count="2" />
     <Card id="CS2_200" count="2" />
   </Deck>
-  <Deck id="classic-basic-5" name="Охотник на зверях" hero="HERO_05" plan="BeastHunter" group="0" firstStar="0" strength="0.4566">
+  <Deck id="classic-basic-5" name="Охотник на зверях" hero="HERO_05" plan="BeastHunter" group="0" firstStar="0" strength="0.4566" keepCards="DS1_185 DS1_175 NEW1_031" sequence="DS1_175 EX1_539" window="Pressure">
     <Card id="DS1_185" count="2" />
     <Card id="NEW1_031" count="2" />
     <Card id="EX1_539" count="2" />
@@ -85,7 +85,7 @@
     <Card id="CS2_179" count="2" />
     <Card id="CS2_200" count="2" />
   </Deck>
-  <Deck id="classic-basic-6" name="Друид с ускорением" hero="HERO_06" plan="Ramp" group="0" firstStar="0" strength="0.4227">
+  <Deck id="classic-basic-6" name="Друид с ускорением" hero="HERO_06" plan="Ramp" group="0" firstStar="0" strength="0.4227" keepCards="EX1_169 CS2_013 CS2_120" sequence="EX1_169 CS2_182" window="Ramp">
     <Card id="EX1_169" count="2" />
     <Card id="CS2_013" count="2" />
     <Card id="CS2_005" count="2" />
@@ -102,7 +102,7 @@
     <Card id="CS2_179" count="2" />
     <Card id="CS2_200" count="2" />
   </Deck>
-  <Deck id="classic-basic-7" name="Чернокнижник со стола" hero="HERO_07" plan="Zoo" group="0" firstStar="0" strength="0.4106">
+  <Deck id="classic-basic-7" name="Чернокнижник со стола" hero="HERO_07" plan="Zoo" group="0" firstStar="0" strength="0.4106" keepCards="CS2_065 EX1_306 CS2_189" sequence="CS2_065 EX1_019" window="Board">
     <Card id="EX1_308" count="2" />
     <Card id="EX1_302" count="2" />
     <Card id="CS2_065" count="2" />
@@ -119,7 +119,7 @@
     <Card id="CS2_179" count="2" />
     <Card id="CS2_200" count="2" />
   </Deck>
-  <Deck id="classic-basic-8" name="Темпо-маг" hero="HERO_08" plan="Tempo" group="0" firstStar="0" strength="0.5052">
+  <Deck id="classic-basic-8" name="Темпо-маг" hero="HERO_08" plan="Tempo" group="0" firstStar="0" strength="0.5052" keepCards="EX1_277 CS2_024 CS2_189" sequence="CS2_024 CS2_029" window="Pressure">
     <Card id="EX1_277" count="2" />
     <Card id="CS2_024" count="2" />
     <Card id="CS2_023" count="2" />
@@ -136,7 +136,7 @@
     <Card id="CS2_179" count="2" />
     <Card id="CS2_200" count="2" />
   </Deck>
-  <Deck id="classic-basic-9" name="Жрец с лечением" hero="HERO_09" plan="Priest" group="0" firstStar="0" strength="0.4740">
+  <Deck id="classic-basic-9" name="Жрец с лечением" hero="HERO_09" plan="Priest" group="0" firstStar="0" strength="0.4740" keepCards="CS2_235 CS2_189 CS1_130" sequence="CS2_235 CS1_112" window="Heal">
     <Card id="CS2_235" count="2" />
     <Card id="CS2_004" count="2" />
     <Card id="CS1_130" count="2" />
@@ -153,7 +153,7 @@
     <Card id="CS2_179" count="2" />
     <Card id="CS2_200" count="2" />
   </Deck>
-  <Deck id="classic-budget-1" name="Воин на оружии и натиске" hero="HERO_01" plan="Warrior" group="1" firstStar="0" strength="0.5451">
+  <Deck id="classic-budget-1" name="Воин на оружии и натиске" hero="HERO_01" plan="Warrior" group="1" firstStar="0" strength="0.5451" keepCards="CS2_106 EX1_603 EX1_029" sequence="EX1_604 EX1_603" window="Board">
     <Card id="CS2_106" count="2" />
     <Card id="CS2_105" count="2" />
     <Card id="CS2_108" count="2" />
@@ -170,7 +170,7 @@
     <Card id="EX1_019" count="2" />
     <Card id="EX1_067" count="2" />
   </Deck>
-  <Deck id="classic-budget-2" name="Бюджетный темпо-шаман" hero="HERO_02" plan="Shaman" group="1" firstStar="0" strength="0.5764">
+  <Deck id="classic-budget-2" name="Бюджетный темпо-шаман" hero="HERO_02" plan="Shaman" group="1" firstStar="0" strength="0.5764" keepCards="CS2_045 EX1_245 EX1_008" sequence="EX1_248 EX1_565" window="Board">
     <Card id="CS2_045" count="2" />
     <Card id="EX1_565" count="2" />
     <Card id="EX1_246" count="2" />
@@ -187,7 +187,7 @@
     <Card id="CS2_147" count="2" />
     <Card id="EX1_067" count="2" />
   </Deck>
-  <Deck id="classic-budget-3" name="Разбойник с сериями приёмов" hero="HERO_03" plan="Backspace" group="1" firstStar="0" strength="0.4688">
+  <Deck id="classic-budget-3" name="Разбойник с сериями приёмов" hero="HERO_03" plan="Backspace" group="1" firstStar="0" strength="0.4688" keepCards="CS2_072 CS2_074 EX1_278" sequence="CS2_072 EX1_124" window="Pressure">
     <Card id="CS2_072" count="2" />
     <Card id="CS2_074" count="2" />
     <Card id="EX1_124" count="2" />
@@ -204,7 +204,7 @@
     <Card id="EX1_046" count="2" />
     <Card id="CS2_124" count="2" />
   </Deck>
-  <Deck id="classic-budget-4" name="Бюджетный агро-паладин" hero="HERO_04" plan="Shockadin" group="1" firstStar="0" strength="0.6597">
+  <Deck id="classic-budget-4" name="Бюджетный агро-паладин" hero="HERO_04" plan="Shockadin" group="1" firstStar="0" strength="0.6597" keepCards="EX1_008 EX1_029 CS2_087" sequence="CS2_087 CS2_092" window="Board">
     <Card id="CS2_087" count="2" />
     <Card id="CS2_092" count="2" />
     <Card id="EX1_130" count="2" />
@@ -221,7 +221,7 @@
     <Card id="EX1_019" count="2" />
     <Card id="CS2_124" count="2" />
   </Deck>
-  <Deck id="classic-budget-5" name="Бюджетный охотник на зверях" hero="HERO_05" plan="BeastHunter" group="1" firstStar="0" strength="0.6510">
+  <Deck id="classic-budget-5" name="Бюджетный охотник на зверях" hero="HERO_05" plan="BeastHunter" group="1" firstStar="0" strength="0.6510" keepCards="DS1_175 CS2_171 NEW1_031" sequence="EX1_536 EX1_611" window="Pressure">
     <Card id="DS1_185" count="2" />
     <Card id="NEW1_031" count="2" />
     <Card id="EX1_539" count="2" />
@@ -238,7 +238,7 @@
     <Card id="CS2_119" count="2" />
     <Card id="CS2_203" count="2" />
   </Deck>
-  <Deck id="classic-budget-6" name="Бюджетный друид с ускорением" hero="HERO_06" plan="Ramp" group="1" firstStar="0" strength="0.4557">
+  <Deck id="classic-budget-6" name="Бюджетный друид с ускорением" hero="HERO_06" plan="Ramp" group="1" firstStar="0" strength="0.4557" keepCards="EX1_169 CS2_013 EX1_154" sequence="EX1_169 EX1_165" window="Ramp">
     <Card id="EX1_169" count="2" />
     <Card id="CS2_013" count="2" />
     <Card id="CS2_005" count="2" />
@@ -255,7 +255,7 @@
     <Card id="CS2_200" count="2" />
     <Card id="EX1_067" count="2" />
   </Deck>
-  <Deck id="classic-budget-7" name="Бюджетный зоо-чернокнижник" hero="HERO_07" plan="Zoo" group="1" firstStar="0" strength="0.6528">
+  <Deck id="classic-budget-7" name="Бюджетный зоо-чернокнижник" hero="HERO_07" plan="Zoo" group="1" firstStar="0" strength="0.6528" keepCards="EX1_319 CS2_065 EX1_029" sequence="EX1_162 EX1_046" window="Board">
     <Card id="EX1_308" count="2" />
     <Card id="EX1_302" count="2" />
     <Card id="CS2_065" count="2" />
@@ -272,7 +272,7 @@
     <Card id="EX1_046" count="2" />
     <Card id="EX1_093" count="2" />
   </Deck>
-  <Deck id="classic-budget-8" name="Темпо-маг с добором" hero="HERO_08" plan="Tempo" group="1" firstStar="0" strength="0.6562">
+  <Deck id="classic-budget-8" name="Темпо-маг с добором" hero="HERO_08" plan="Tempo" group="1" firstStar="0" strength="0.6562" keepCards="NEW1_012 EX1_277 CS2_024" sequence="NEW1_012 CS2_024" window="Removal">
     <Card id="NEW1_012" count="2" />
     <Card id="EX1_277" count="2" />
     <Card id="CS2_024" count="2" />
@@ -289,7 +289,7 @@
     <Card id="CS2_182" count="2" />
     <Card id="EX1_284" count="2" />
   </Deck>
-  <Deck id="classic-budget-9" name="Жрец с пиромантом" hero="HERO_09" plan="Priest" group="1" firstStar="0" strength="0.5243">
+  <Deck id="classic-budget-9" name="Жрец с пиромантом" hero="HERO_09" plan="Priest" group="1" firstStar="0" strength="0.5243" keepCards="CS2_235 CS1_130 CS2_181" sequence="EX1_591 EX1_621" window="Removal">
     <Card id="CS2_235" count="2" />
     <Card id="CS2_004" count="2" />
     <Card id="CS1_130" count="2" />
@@ -306,7 +306,7 @@
     <Card id="CS2_179" count="2" />
     <Card id="EX1_284" count="2" />
   </Deck>
-  <Deck id="classic-zoo" name="Зоо-чернокнижник" hero="HERO_07" plan="Zoo" group="2" firstStar="60" strength="0.5920" source="https://linuxtest.hearthpwn.com/decks/68574-trumps-season-4-ladder-climb-divine-zoo">
+  <Deck id="classic-zoo" name="Зоо-чернокнижник" hero="HERO_07" plan="Zoo" group="2" firstStar="60" strength="0.5920" source="https://linuxtest.hearthpwn.com/decks/68574-trumps-season-4-ladder-climb-divine-zoo" keepCards="EX1_319 EX1_008 CS2_065" sequence="EX1_162 EX1_046" window="Board">
     <Card id="EX1_308" count="2" />
     <Card id="EX1_319" count="2" />
     <Card id="CS2_065" count="2" />
@@ -324,7 +324,7 @@
     <Card id="EX1_093" count="2" />
     <Card id="EX1_067" count="1" />
   </Deck>
-  <Deck id="classic-neo-ramp" name="Нео-рамп-друид" hero="HERO_06" plan="Ramp" group="2" firstStar="60" strength="0.4167" source="https://www.hearthpwn.com/decks/62273-nuba-neo-ramp">
+  <Deck id="classic-neo-ramp" name="Нео-рамп-друид" hero="HERO_06" plan="Ramp" group="2" firstStar="60" strength="0.4167" source="https://www.hearthpwn.com/decks/62273-nuba-neo-ramp" keepCards="EX1_169 CS2_013 EX1_154" sequence="EX1_571 CS2_011" window="Finish">
     <Card id="EX1_169" count="2" />
     <Card id="CS2_013" count="2" />
     <Card id="EX1_154" count="2" />
@@ -343,7 +343,7 @@
     <Card id="EX1_284" count="2" />
     <Card id="EX1_067" count="2" />
   </Deck>
-  <Deck id="classic-token" name="Токен-друид" hero="HERO_06" plan="Token" group="2" firstStar="60" strength="0.3663" source="https://www.hearthpwn.com/decks/64723-dreamhack-summer-2014-ro8-ek0p-them">
+  <Deck id="classic-token" name="Токен-друид" hero="HERO_06" plan="Token" group="2" firstStar="60" strength="0.3663" source="https://www.hearthpwn.com/decks/64723-dreamhack-summer-2014-ro8-ek0p-them" keepCards="EX1_169 EX1_160 EX1_154" sequence="EX1_571 CS2_011" window="Finish">
     <Card id="EX1_169" count="2" />
     <Card id="EX1_160" count="2" />
     <Card id="EX1_154" count="2" />
@@ -361,7 +361,7 @@
     <Card id="NEW1_026" count="2" />
     <Card id="EX1_284" count="2" />
   </Deck>
-  <Deck id="classic-tempo-shaman" name="Темпо-шаман" hero="HERO_02" plan="Shaman" group="2" firstStar="60" strength="0.5139" source="https://www.hearthpwn.com/decks/63233-nuba-tempo-shaman">
+  <Deck id="classic-tempo-shaman" name="Темпо-шаман" hero="HERO_02" plan="Shaman" group="2" firstStar="60" strength="0.5139" source="https://www.hearthpwn.com/decks/63233-nuba-tempo-shaman" keepCards="EX1_245 EX1_008 EX1_238" sequence="EX1_567 CS2_045" window="Weapon">
     <Card id="EX1_245" count="2" />
     <Card id="EX1_238" count="2" />
     <Card id="EX1_565" count="2" />
@@ -380,7 +380,7 @@
     <Card id="EX1_284" count="2" />
     <Card id="EX1_067" count="2" />
   </Deck>
-  <Deck id="classic-face-hunter" name="Фейс-охотник" hero="HERO_05" plan="FaceHunter" group="2" firstStar="60" strength="0.4931" source="https://www.hearthpwn.com/decks/64759-dreamhack-summer-2014-group-stage-danielctin14">
+  <Deck id="classic-face-hunter" name="Фейс-охотник" hero="HERO_05" plan="FaceHunter" group="2" firstStar="60" strength="0.4931" source="https://www.hearthpwn.com/decks/64759-dreamhack-summer-2014-group-stage-danielctin14" keepCards="EX1_029 DS1_185 CS2_171" sequence="EX1_536 DS1_185" window="Pressure">
     <Card id="DS1_185" count="1" />
     <Card id="EX1_544" count="2" />
     <Card id="CS2_084" count="2" />
@@ -401,7 +401,7 @@
     <Card id="CS2_124" count="2" />
     <Card id="EX1_116" count="1" />
   </Deck>
-  <Deck id="classic-control-warrior" name="Контроль-воин" hero="HERO_01" plan="Warrior" group="2" firstStar="60" strength="0.4983" source="https://www.hearthpwn.com/decks/58176-v2-0-justsaiyans-meta-control-deck">
+  <Deck id="classic-control-warrior" name="Контроль-воин" hero="HERO_01" plan="Warrior" group="2" firstStar="60" strength="0.4983" source="https://www.hearthpwn.com/decks/58176-v2-0-justsaiyans-meta-control-deck" keepCards="CS2_106 EX1_606 EX1_402" sequence="EX1_402 EX1_400" window="Removal" style="Control">
     <Card id="CS2_108" count="2" />
     <Card id="EX1_410" count="2" />
     <Card id="EX1_391" count="1" />
@@ -422,7 +422,7 @@
     <Card id="EX1_016" count="1" />
     <Card id="EX1_298" count="1" />
   </Deck>
-  <Deck id="classic-shockadin" name="Агро-паладин" hero="HERO_04" plan="Shockadin" group="2" firstStar="60" strength="0.5052" source="https://linuxtest.hearthpwn.com/decks/58613-palomans-legendary-shockadin">
+  <Deck id="classic-shockadin" name="Агро-паладин" hero="HERO_04" plan="Shockadin" group="2" firstStar="60" strength="0.5052" source="https://linuxtest.hearthpwn.com/decks/58613-palomans-legendary-shockadin" keepCards="CS2_087 EX1_029 EX1_008" sequence="EX1_619 CS2_093" window="Removal">
     <Card id="CS2_087" count="2" />
     <Card id="EX1_130" count="1" />
     <Card id="EX1_619" count="2" />
@@ -441,7 +441,7 @@
     <Card id="EX1_089" count="1" />
     <Card id="CS2_124" count="2" />
   </Deck>
-  <Deck id="classic-miracle" name="Миракл-разбойник" hero="HERO_03" plan="Miracle" group="2" firstStar="60" strength="0.3003" source="https://www.hearthpwn.com/decks/64721-dreamhack-summer-2014-ro8-rdu-miracle">
+  <Deck id="classic-miracle" name="Миракл-разбойник" hero="HERO_03" plan="Miracle" group="2" firstStar="60" strength="0.3003" source="https://www.hearthpwn.com/decks/64721-dreamhack-summer-2014-ro8-rdu-miracle" keepCards="CS2_072 CS2_074 EX1_012" sequence="EX1_095 EX1_129" window="Removal">
     <Card id="CS2_072" count="2" />
     <Card id="EX1_145" count="2" />
     <Card id="EX1_144" count="2" />
@@ -462,7 +462,7 @@
     <Card id="EX1_116" count="1" />
     <Card id="EX1_095" count="2" />
   </Deck>
-  <Deck id="classic-handlock" name="Хэндлок" hero="HERO_07" plan="Handlock" group="2" firstStar="90" strength="0.3108" source="https://www.hearthpwn.com/decks/64728-dreamhack-summer-2014-ro8-thijsnl-handlock">
+  <Deck id="classic-handlock" name="Хэндлок" hero="HERO_07" plan="Handlock" group="2" firstStar="90" strength="0.3108" source="https://www.hearthpwn.com/decks/64728-dreamhack-summer-2014-ro8-thijsnl-handlock" keepCards="EX1_302 CS2_062 EX1_316" sequence="EX1_043 EX1_058" window="Guard">
     <Card id="EX1_302" count="2" />
     <Card id="EX1_316" count="1" />
     <Card id="EX1_308" count="2" />
@@ -482,7 +482,7 @@
     <Card id="EX1_105" count="2" />
     <Card id="EX1_620" count="2" />
   </Deck>
-  <Deck id="classic-freeze" name="Фриз-маг" hero="HERO_08" plan="Freeze" group="2" firstStar="90" strength="0.4462" source="https://www.hearthpwn.com/decks/64719-dreamhack-summer-2014-ro8-rdu-freeze">
+  <Deck id="classic-freeze" name="Фриз-маг" hero="HERO_08" plan="Freeze" group="2" firstStar="90" strength="0.4462" source="https://www.hearthpwn.com/decks/64719-dreamhack-summer-2014-ro8-rdu-freeze" keepCards="EX1_012 EX1_096 CS2_024" sequence="CS2_026 NEW1_021" window="Removal">
     <Card id="CS2_031" count="2" />
     <Card id="CS2_027" count="2" />
     <Card id="CS2_024" count="2" />
@@ -502,7 +502,7 @@
     <Card id="EX1_284" count="1" />
     <Card id="EX1_561" count="1" />
   </Deck>
-  <Deck id="classic-backspace" name="Агро-разбойник Backspace" hero="HERO_03" plan="Backspace" group="2" firstStar="90" strength="0.4740" source="https://linuxtest.hearthpwn.com/decks/60091-backspace-coldlight-rogue">
+  <Deck id="classic-backspace" name="Агро-разбойник Backspace" hero="HERO_03" plan="Backspace" group="2" firstStar="90" strength="0.4740" source="https://linuxtest.hearthpwn.com/decks/60091-backspace-coldlight-rogue" keepCards="CS2_074 EX1_008 EX1_029" sequence="CS2_074 CS2_233" window="Removal">
     <Card id="EX1_144" count="2" />
     <Card id="CS2_073" count="2" />
     <Card id="CS2_074" count="2" />
@@ -522,7 +522,7 @@
     <Card id="EX1_014" count="1" />
     <Card id="EX1_116" count="1" />
   </Deck>
-  <Deck id="classic-beast-hunter" name="Мидрейндж-охотник" hero="HERO_05" plan="BeastHunter" group="2" firstStar="90" strength="0.4653" source="https://www.hearthpwn.com/decks/64727-dreamhack-summer-2014-ro8-reynad-hunter-zoo">
+  <Deck id="classic-beast-hunter" name="Мидрейндж-охотник" hero="HERO_05" plan="BeastHunter" group="2" firstStar="90" strength="0.4653" source="https://www.hearthpwn.com/decks/64727-dreamhack-summer-2014-ro8-reynad-hunter-zoo" keepCards="DS1_184 CS2_171 NEW1_031" sequence="CS2_237 EX1_538" window="Removal">
     <Card id="EX1_544" count="2" />
     <Card id="CS2_084" count="2" />
     <Card id="DS1_184" count="2" />
@@ -539,7 +539,7 @@
     <Card id="CS2_119" count="2" />
     <Card id="EX1_028" count="2" />
   </Deck>
-  <Deck id="classic-control-paladin" name="Контроль-паладин" hero="HERO_04" plan="Paladin" group="2" firstStar="60" strength="0.6858" weight="0.35" source="https://linuxtest.hearthpwn.com/decks/70188-kolento-rank1-control-paladin">
+  <Deck id="classic-control-paladin" name="Контроль-паладин" hero="HERO_04" plan="Paladin" group="2" firstStar="60" strength="0.6858" weight="0.35" source="https://linuxtest.hearthpwn.com/decks/70188-kolento-rank1-control-paladin" keepCards="CS2_189 CS2_097 NEW1_020" sequence="EX1_619 CS2_093" window="Removal">
     <Card id="EX1_619" count="2" />
     <Card id="CS2_089" count="1" />
     <Card id="CS2_093" count="2" />
@@ -560,7 +560,7 @@
     <Card id="NEW1_041" count="1" />
     <Card id="EX1_032" count="2" />
   </Deck>
-  <Deck id="classic-control-priest" name="Контроль-жрец" hero="HERO_09" plan="Priest" group="2" firstStar="75" strength="0.5503" weight="0.35" source="https://www.hearthpwn.com/decks/64711-dreamhack-summer-2014-ro8-amaz-a-wish-for-death">
+  <Deck id="classic-control-priest" name="Контроль-жрец" hero="HERO_09" plan="Priest" group="2" firstStar="75" strength="0.5503" weight="0.35" source="https://www.hearthpwn.com/decks/64711-dreamhack-summer-2014-ro8-amaz-a-wish-for-death" keepCards="CS2_235 CS1_130 CS2_004" sequence="EX1_591 EX1_621" window="Removal">
     <Card id="EX1_621" count="2" />
     <Card id="CS1_130" count="2" />
     <Card id="CS2_235" count="2" />
@@ -581,7 +581,7 @@
     <Card id="EX1_016" count="1" />
     <Card id="EX1_298" count="1" />
   </Deck>
-  <Deck id="classic-murloc" name="Чернокнижник на мурлоках" hero="HERO_07" plan="Murloc" group="2" firstStar="60" strength="0.4080" weight="0.35" source="https://linuxtest.hearthpwn.com/decks/65603-murlock-road-to-legend-using-fish">
+  <Deck id="classic-murloc" name="Чернокнижник на мурлоках" hero="HERO_07" plan="Murloc" group="2" firstStar="60" strength="0.4080" weight="0.35" source="https://linuxtest.hearthpwn.com/decks/65603-murlock-road-to-legend-using-fish" keepCards="EX1_509 EX1_506 CS2_065" sequence="EX1_509 EX1_506" window="Board">
     <Card id="EX1_316" count="2" />
     <Card id="EX1_308" count="2" />
     <Card id="EX1_319" count="2" />
@@ -600,7 +600,7 @@
     <Card id="EX1_062" count="1" />
     <Card id="EX1_116" count="1" />
   </Deck>
-  <Deck id="classic-freeze-group" name="Фриз-маг с добором" hero="HERO_08" plan="Freeze" group="2" firstStar="105" strength="0.4427" source="https://www.hearthpwn.com/decks/64750-dreamhack-summer-2014-group-stage-rdu-freeze-mage">
+  <Deck id="classic-freeze-group" name="Фриз-маг с добором" hero="HERO_08" plan="Freeze" group="2" firstStar="105" strength="0.4427" source="https://www.hearthpwn.com/decks/64750-dreamhack-summer-2014-group-stage-rdu-freeze-mage" keepCards="EX1_012 EX1_096 EX1_007" sequence="CS2_026 NEW1_021" window="Removal">
     <Card id="CS2_031" count="2" />
     <Card id="CS2_027" count="2" />
     <Card id="CS2_024" count="2" />
@@ -620,7 +620,7 @@
     <Card id="EX1_284" count="1" />
     <Card id="EX1_561" count="1" />
   </Deck>
-  <Deck id="classic-handlock-realz" name="Хэндлок с Джараксусом" hero="HERO_07" plan="Handlock" group="2" firstStar="105" strength="0.3333" source="https://www.hearthpwn.com/decks/64754-dreamhack-summer-2014-group-stage-realz-handlock">
+  <Deck id="classic-handlock-realz" name="Хэндлок с Джараксусом" hero="HERO_07" plan="Handlock" group="2" firstStar="105" strength="0.3333" source="https://www.hearthpwn.com/decks/64754-dreamhack-summer-2014-group-stage-realz-handlock" keepCards="EX1_302 EX1_316 CS2_062" sequence="EX1_043 EX1_093" window="Guard">
     <Card id="EX1_302" count="2" />
     <Card id="EX1_316" count="1" />
     <Card id="EX1_308" count="2" />
@@ -640,7 +640,7 @@
     <Card id="EX1_105" count="2" />
     <Card id="EX1_620" count="2" />
   </Deck>
-  <Deck id="classic-miracle-realz" name="Миракл-разбойник с рывком" hero="HERO_03" plan="Miracle" group="2" firstStar="105" strength="0.3160" source="https://www.hearthpwn.com/decks/64755-dreamhack-summer-2014-group-stage-realz-miracle">
+  <Deck id="classic-miracle-realz" name="Миракл-разбойник с рывком" hero="HERO_03" plan="Miracle" group="2" firstStar="105" strength="0.3160" source="https://www.hearthpwn.com/decks/64755-dreamhack-summer-2014-group-stage-realz-miracle" keepCards="CS2_072 CS2_074 EX1_012" sequence="EX1_095 CS2_072" window="Removal">
     <Card id="CS2_072" count="2" />
     <Card id="EX1_145" count="2" />
     <Card id="EX1_144" count="2" />
@@ -661,7 +661,7 @@
     <Card id="EX1_116" count="1" />
     <Card id="EX1_095" count="2" />
   </Deck>
-  <Deck id="classic-shaman-rdu" name="Шаман на перегрузке" hero="HERO_02" plan="Shaman" group="2" firstStar="90" strength="0.5382" source="https://www.hearthpwn.com/decks/64720-dreamhack-summer-2014-ro8-rdu-shamun">
+  <Deck id="classic-shaman-rdu" name="Шаман на перегрузке" hero="HERO_02" plan="Shaman" group="2" firstStar="90" strength="0.5382" source="https://www.hearthpwn.com/decks/64720-dreamhack-summer-2014-ro8-rdu-shamun" keepCards="EX1_245 EX1_008 EX1_238" sequence="EX1_567 CS2_045" window="Weapon">
     <Card id="EX1_245" count="2" />
     <Card id="EX1_238" count="2" />
     <Card id="EX1_565" count="2" />
@@ -682,7 +682,7 @@
     <Card id="EX1_284" count="2" />
     <Card id="EX1_067" count="1" />
   </Deck>
-  <Deck id="classic-token-reynad" name="Токен-друид с давлением" hero="HERO_06" plan="Token" group="2" firstStar="90" strength="0.4149" source="https://www.hearthpwn.com/decks/64725-dreamhack-summer-2014-ro8-reynad-druid-zoo">
+  <Deck id="classic-token-reynad" name="Токен-друид с давлением" hero="HERO_06" plan="Token" group="2" firstStar="90" strength="0.4149" source="https://www.hearthpwn.com/decks/64725-dreamhack-summer-2014-ro8-reynad-druid-zoo" keepCards="EX1_169 CS2_013 EX1_154" sequence="EX1_571 CS2_011" window="Finish">
     <Card id="EX1_169" count="2" />
     <Card id="CS2_013" count="2" />
     <Card id="EX1_154" count="2" />

@@ -30,9 +30,12 @@ namespace SabberStoneCore.Campaigns
 
         internal static PlayerTask FindLethal(Controller own, IReadOnlyList<PlayerTask> legal)
         {
-            if (own.Choice != null || !legal.Any(IsCandidate)) return null;
+            if (own.Choice != null) return null;
+            int candidates = legal.Count(IsCandidate);
+            if (candidates == 0) return null;
+            int budget = Math.Min(Attempts, 48 + 6 * candidates);
             var position = CreateView(own);
-            return position == null ? null : SearchLethal(position, own.Id, legal);
+            return position == null ? null : SearchLethal(position, own.Id, legal, budget);
         }
 
         internal static PlayerTask SearchLethal(Game position, int ownerId, IReadOnlyList<PlayerTask> legal,
@@ -71,7 +74,7 @@ namespace SabberStoneCore.Campaigns
             return null;
         }
 
-        private static bool CanFinishWithAttacks(Game position, Controller own, ref int budget)
+        internal static bool CanFinishWithAttacks(Game position, Controller own, ref int budget)
         {
             if (own.Opponent.BoardZone.AnyInteractable(minion => minion.HasTaunt && !minion.HasStealth))
                 return false;

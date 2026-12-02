@@ -223,12 +223,27 @@ namespace SabberStoneCore.Campaigns
                 var hero = Hero(id);
                 var deck = new Dictionary<string, int>(StringComparer.Ordinal);
                 int remaining = DeckSize;
+                var basic = LadderOpponents?.Decks.FirstOrDefault(candidate => candidate.Group == 0 && candidate.Hero.Id == id);
+                if (basic != null)
+                {
+                    foreach (var group in basic.Cards.GroupBy(card => card.Id))
+                        if (collection.TryGetValue(group.Key, out int owned) && owned > 0)
+                        {
+                            int copies = Math.Min(owned, group.Count());
+                            deck.Add(group.Key, copies);
+                            remaining -= copies;
+                        }
+                    if (remaining == 0)
+                        return (id, new ReadOnlyDictionary<string, int>(deck));
+                }
                 foreach (var row in collection)
                 {
                     var card = Cards.FromId(row.Key);
                     if (!CardClassRules.IsAllowedInDeck(card, hero.Class)) continue;
-                    int copies = Math.Min(remaining, Math.Min(row.Value, DeckCopyLimit(card)));
-                    deck.Add(card.Id, copies);
+                    deck.TryGetValue(card.Id, out int included);
+                    int copies = Math.Min(remaining, Math.Min(row.Value, DeckCopyLimit(card)) - included);
+                    if (copies <= 0) continue;
+                    deck[card.Id] = included + copies;
                     remaining -= copies;
                     if (remaining == 0)
                         return (id, new ReadOnlyDictionary<string, int>(deck));

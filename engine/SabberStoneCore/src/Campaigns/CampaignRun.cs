@@ -340,7 +340,7 @@ namespace SabberStoneCore.Campaigns
                 var options = _match.Player2.Options();
                 if (_rankedOpponent != null)
                 {
-                    var rankedAction = CampaignPilot.Choose(_rankedOpponent.Plan, _match.Player2, options, _ladder.StarIndex);
+                    var rankedAction = CampaignPilot.Choose(_rankedOpponent, _match.Player2, options);
                     return rankedAction != null && _match.Process(rankedAction);
                 }
                 var action = _encounter?.ChoosePriorityPower(options)

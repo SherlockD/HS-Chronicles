@@ -21,6 +21,7 @@ internal static class CampaignProfileFileProof
         var classic = CampaignRules.Load(first, ResolveAsset);
         var naxx = CampaignRules.Load(second, ResolveAsset);
         CheckLadder(classic, naxx);
+        ClassicDeckStrategyProof.Run(classic);
         CampaignTacticsProof.Run(classic.Cards, naxx.Cards);
         CheckPacks(classic);
         ClassicHandGlowProof.Run(classic.Cards);
@@ -46,7 +47,7 @@ internal static class CampaignProfileFileProof
                 Check(selected != null && ranked.Player2.Name == "Toastomancer" &&
                     ranked.Player2.DeckZone.Concat(ranked.Player2.HandZone).Count(card => card.Card.Id != "GAME_005") == 30,
                     "a saved deck queues into the selected Classic ladder opponent");
-                var kept = CampaignPilot.Mulligan(selected.Plan, ranked.Player2, profile.Ladder.StarIndex);
+                var kept = CampaignPilot.Mulligan(selected, ranked.Player2);
                 Check(kept.Count == kept.Distinct().Count() && kept.All(ranked.Player2.Choice.Choices.Contains),
                     "campaign pilot retains only offered opening cards");
                 profile.CancelMatch();

@@ -142,7 +142,7 @@ internal static class CampaignTacticsProof
     }
 
     private static PlayerTask Choose(Game game, CampaignDeckPlan plan) =>
-        CampaignPilot.Choose(plan, game.CurrentPlayer, game.CurrentPlayer.Options(), stars: 90);
+        CampaignPilot.Choose(plan, game.CurrentPlayer, game.CurrentPlayer.Options(), stars: 0);
 
     private static void PlayToWin(Game game, CampaignDeckPlan plan, string expectedOpening = null)
     {

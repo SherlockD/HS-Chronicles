@@ -66,10 +66,7 @@ internal static partial class ClientBridge
         match = new NativeMatch(Send, profile.Rules.Cards, seed, start);
         match.CampaignEncounter = encounter;
         if (encounter == null)
-        {
             match.CampaignLadderOpponent = () => profile.RankedOpponent;
-            match.CampaignLadderStars = profile.Ladder.StarIndex;
-        }
         match.MatchId = matchId = Guid.NewGuid().ToString("N");
         campaign = new CampaignMatch { Profile = profile, Native = match, Return = onReturn };
         npcFailed = false;
