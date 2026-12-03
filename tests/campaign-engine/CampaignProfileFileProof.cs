@@ -19,10 +19,13 @@ internal static class CampaignProfileFileProof
         }
         var classic = CampaignRules.Load(first, ResolveAsset);
         var naxx = CampaignRules.Load(second, ResolveAsset);
+        CheckGoldenCrafting(classic);
         CheckLadder(classic, naxx);
         ClassicDeckStrategyProof.Run(classic);
         CampaignTacticsProof.Run(classic, naxx.Cards);
         CheckPacks(classic);
+        CheckAdventurePackPool(naxx);
+        CampaignEconomyBalanceProof.Run(classic);
         ClassicMissionProof.Run(classic);
         CampaignArenaProof.Run(classic, naxx);
         ClassicHandGlowProof.Run(classic.Cards);
@@ -34,6 +37,10 @@ internal static class CampaignProfileFileProof
             using (var profile = NativeCampaignProfile.Create(folder, classic, "Fixture", 48))
             {
                 profile.UseStarterDeck("HERO_01");
+                var journalKeys = profile.JournalMissions.Select(progress => progress.Mission.Key).ToArray();
+                Check(journalKeys.Take(4).SequenceEqual(new[] { "FirstMatch", "Upgrade", "SettledDeck", "SecondDeck" }) &&
+                    journalKeys.Length == profile.Missions.Count && journalKeys.ToHashSet().SetEquals(profile.Missions.Select(p => p.Mission.Key)),
+                    "the full quest list leads with the chapter goals and includes every quest beyond the journal widget slots");
                 Check(profile.SavedDecks.Count == 0, "a new profile starts without personal decks");
                 var removed = profile.CreateDeck("Removed", profile.HeroId);
                 profile.DeleteDeck(removed.Id);
@@ -61,8 +68,23 @@ internal static class CampaignProfileFileProof
                     profile.CompleteMatch(game);
                 }
                 Check(profile.CanAdvanceTo(naxx), "Legend opens Naxxramas");
+                var journal = profile.JournalMissions.ToArray();
+                Check(journal.TakeWhile(p => !p.Completed).Count() == profile.ActiveMissions.Count &&
+                    journal.Skip(profile.ActiveMissions.Count).Any(p => p.Completed && p.Mission.Key == "FirstMatch"),
+                    "unfinished quests remain first and completed quest details stay available");
                 profile.BuyPack();
                 profile.ClaimRoadmapReward(classic.EraId, 0);
+                var stock = profile.UnopenedPacks;
+                var choices = profile.Roadmap(classic.EraId).Rewards;
+                Check(choices.Where(step => step.ChooseTheme).Select(step => (step.Scrolls, step.Packs))
+                    .SequenceEqual(new[] { (80, 5), (150, 5) }), "both early chapters offer five themed packs");
+                RejectClaim(() => profile.ClaimRoadmapReward(classic.EraId, 2));
+                RejectClaim(() => profile.ClaimRoadmapReward(classic.EraId, 2, "not-a-theme"));
+                RejectClaim(() => profile.ClaimRoadmapReward(classic.EraId, 1, "classic-freeze"));
+                Check(profile.UnopenedPacks == stock && !profile.Roadmap(classic.EraId).Rewards[2].Claimed,
+                    "a missing or invalid choice preserves the claim and inventory");
+                profile.ClaimRoadmapReward(classic.EraId, 2, "classic-freeze");
+                RejectClaim(() => profile.ClaimRoadmapReward(classic.EraId, 2, "classic-zoo"));
                 int gold = profile.Gold;
                 var beforePurchase = profile.Collection;
                 var recipe = classic.MetaDecks.First(offer => offer.OwnedCopies(beforePurchase).Values.Sum() < 30);
@@ -77,6 +99,21 @@ internal static class CampaignProfileFileProof
             string path = Directory.GetFiles(folder, "*.xml").Single();
             string id = Path.GetFileNameWithoutExtension(path);
             var before = XDocument.Load(path).Root;
+            Check((int)before.Element("CampaignRun").Element("PackOdds").Element("Offer").Attribute("packs") == 2,
+                "themed packs do not consume the regular booster's rarity guarantees");
+            var oldRun = new XElement(before.Element("CampaignRun"));
+            oldRun.Element("Roadmaps").Element("Era").Attribute("firstTheme").Remove();
+            using (var stream = new MemoryStream())
+            {
+                oldRun.Save(stream);
+                stream.Position = 0;
+                var previous = CampaignRun.Read(classic, stream);
+                var rewards = previous.Roadmap(classic.EraId).Rewards;
+                Check(rewards[2].Claimed && rewards[2].Packs == 2 && !rewards[2].ChooseTheme &&
+                    !rewards[3].Claimed && rewards[3].ChooseTheme,
+                    "an earlier paid chapter keeps its original pack award while an unclaimed chapter offers a theme");
+                RejectClaim(() => previous.ClaimRoadmapReward(classic, 2, "classic-freeze"));
+            }
             using (var profile = NativeCampaignProfile.Open(folder, ResolveRules, id))
             {
                 var recipe = profile.SavedDecks.Single(deck => deck.Recipe != null);
@@ -99,11 +136,38 @@ internal static class CampaignProfileFileProof
                 var personal = advanced.SavedDecks.Single();
                 Check(personal.Name == "Ranked" && personal.Cards.Values.Sum() == naxx.DeckSize,
                     "a named personal deck survives reopening and changing era");
-                Check(savedPacks.Length > 1 && advanced.Missions.Count == 30 && advanced.UnopenedPacks == savedPacks.Length &&
+                Check(savedPacks.Length == 7 && advanced.Missions.Any(quest => quest.Mission.Key == "SecondDeck") &&
+                    advanced.Missions.All(quest => quest.Mission.Group != CampaignMissionGroup.Arena) && advanced.UnopenedPacks == savedPacks.Length &&
                     advanced.Roadmap(naxx.EraId).Scrolls == 0 && advanced.Roadmap(classic.EraId).Rewards[0].Claimed,
                     "Naxxramas has fresh tasks and keeps Classic stock, track, and claims");
-                foreach (var pack in savedPacks)
-                    Check(advanced.OpenPack().SequenceEqual(pack), "purchased and earned Classic packs open in order in Naxxramas");
+                RejectClaim(() => advanced.ClaimRoadmapReward(classic.EraId, 3, "deathrattle-hunter"));
+                advanced.ClaimRoadmapReward(classic.EraId, 3, "classic-freeze-group");
+                Check(advanced.UnopenedPacks == savedPacks.Length + 5 && advanced.SealedPacks.All(pack => pack.EraId == classic.EraId),
+                    "picking a different deck from the previous era grants sealed packs from that era");
+            }
+            using (var advanced = NativeCampaignProfile.Open(folder, ResolveRules, id))
+            {
+                RejectClaim(() => advanced.ClaimRoadmapReward(classic.EraId, 3, "classic-zoo"));
+                Check(advanced.Roadmap(classic.EraId).Rewards.Where(reward => reward.ChooseTheme)
+                    .Select(reward => reward.ClaimedTheme).SequenceEqual(new[] { "classic-freeze", "classic-freeze-group" }),
+                    "the journal remembers both deck choices across eras and reloads");
+                var opened = advanced.OpenBoosters(classic.RewardPack.ClientBooster, advanced.UnopenedPacks);
+                Check(opened.Count == 60 && advanced.UnopenedPacks == 0 &&
+                    opened.Take(savedPacks.Sum(pack => pack.Length)).SequenceEqual(savedPacks.SelectMany(pack => pack)),
+                    "mass opening after reload preserves original sealed cards and award order");
+                var afterFirst = before.Element("CampaignRun").Element("Collection").Elements("Card")
+                    .ToDictionary(card => (string)card.Attribute("id"), card => (int)card.Attribute("count"));
+                foreach (var card in savedPacks.SelectMany(pack => pack))
+                    afterFirst[card] = afterFirst.GetValueOrDefault(card) + 1;
+                foreach (var card in opened.Skip(savedPacks.Sum(pack => pack.Length)))
+                {
+                    afterFirst[card] = afterFirst.GetValueOrDefault(card) + 1;
+                    Check(afterFirst[card] <= CampaignRules.DeckCopyLimit(classic.Cards.FromId(card)),
+                        "the second chapter counts every purchased, earned and themed sealed copy");
+                }
+                Check(new[] { "classic-freeze", "classic-freeze-group" }.Select(id => classic.MetaDecks.Single(theme => theme.Id == id))
+                    .All(theme => theme.OwnedCopies(advanced.Collection).Values.Sum() == classic.DeckSize),
+                    "both overlapping Classic lists remain playable after opening together in Naxxramas");
                 advanced.ClaimRoadmapReward(classic.EraId, 1);
                 Check(advanced.SealedPacks.Single().EraId == classic.EraId, "previous track still grants packs from its own era");
             }
@@ -141,7 +205,7 @@ internal static class CampaignProfileFileProof
                 Check(reopened.Collection["FP1_002"] == 2 && reopened.Collection["FP1_017"] == 3 &&
                     reopened.Collection["FP1_007"] == 2 && reopened.Collection["FP1_010"] == 1,
                     "migration occurs once even without starting a match");
-                var game = reopened.StartAdventure(boss, 321);
+                var game = reopened.StartAdventure(boss, 321, reopened.ResolveAdventureDeck(0));
                 Check(game.Process(ConcedeTask.Any(game.Player2)), "boss victory reaches settlement");
                 firstWin = reopened.CompleteMatch(game);
                 Check(firstWin.Cards.Count > 0, "boss victory returns the saved reward to the UI");
@@ -153,11 +217,12 @@ internal static class CampaignProfileFileProof
             {
                 Check(reopened.HasWonAdventure(boss) && firstWin.Cards.All(card => reopened.Collection[card.CardId] >= card.Copies),
                     "boss victory and reward survive closing before the reveal");
-                var game = reopened.StartAdventure(boss, 322);
+                var game = reopened.StartAdventure(boss, 322, reopened.ResolveAdventureDeck(0));
                 Check(game.Process(ConcedeTask.Any(game.Player2)), "repeated boss victory reaches settlement");
                 Check(reopened.CompleteMatch(game).Cards.Count == 0 &&
                     XNode.DeepEquals(savedVictory.Root.Element("Collection"), XDocument.Load(path).Root.Element("Collection")),
                     "repeating a saved victory after restart grants no extra cards");
+                CheckAdventureDeckSelection(reopened, boss);
             }
         }
         finally
@@ -165,6 +230,76 @@ internal static class CampaignProfileFileProof
             if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
         }
         Console.WriteLine("Campaign profile file checks passed.");
+    }
+
+    private static void CheckAdventureDeckSelection(NativeCampaignProfile profile, CampaignEncounter boss)
+    {
+        const string mage = "HERO_08", common = "EX1_010";
+        var incomplete = profile.CreateDeck("Incomplete", mage);
+        var active = profile.ResolveAdventureDeck(incomplete.Id);
+        Check(active.Hero == profile.HeroId && active.Cards.SequenceEqual(profile.Deck) &&
+            active.GoldenCards.SequenceEqual(profile.GoldenDeck), "an incomplete choice keeps the original adventure deck");
+
+        profile.Craft(common, golden: true);
+        var cards = profile.StarterDeck(mage).ToDictionary(row => row.Key, row => row.Value);
+        if (!cards.ContainsKey(common))
+        {
+            string replaced = cards.Keys.First();
+            if (--cards[replaced] == 0) cards.Remove(replaced);
+            cards.Add(common, 1);
+        }
+        var personal = profile.CreateDeck("Boss deck", mage);
+        profile.SaveDeck(personal.Id, personal.Name, mage, cards, new Dictionary<string, int> { [common] = 1 });
+        var selected = profile.ResolveAdventureDeck(personal.Id);
+        Check(selected.Id == personal.Id && selected.GoldenCards[common] == 1, "the native selection keeps its golden copy");
+        var game = profile.StartAdventure(boss, 323, selected);
+        var originals = game.IdEntityDic.Values.Where(card => game.HistoryFacts.Query.StartedInDeck(card.Id, game.Player1.Id))
+            .GroupBy(card => card.Card.Id).ToDictionary(group => group.Key, group => group.Count());
+        Check(game.Player1.Hero.Card.Id == mage && cards.Count == originals.Count &&
+            cards.All(row => originals.GetValueOrDefault(row.Key) == row.Value), "the boss faces the selected hero and exact deck");
+        profile.CancelMatch();
+
+        profile.ChangeDeck(profile.Deck.Keys.First(), -1);
+        var fallback = profile.ResolveAdventureDeck(incomplete.Id);
+        Check(profile.HasCompleteAdventureDeck && fallback == profile.SavedDecks.First(deck => deck.Cards.Values.Sum() == profile.Rules.DeckSize),
+            "an incomplete active deck falls back to the first complete saved deck");
+        foreach (var deck in profile.SavedDecks.ToArray()) profile.DeleteDeck(deck.Id);
+        Check(!profile.HasCompleteAdventureDeck && profile.ResolveAdventureDeck(personal.Id) == null,
+            "a stale selection with no complete deck keeps the boss unavailable");
+    }
+
+    private static void RejectClaim(Action claim)
+    {
+        try { claim(); }
+        catch (InvalidOperationException) { return; }
+        throw new Exception("Unavailable roadmap reward was claimed.");
+    }
+
+    private static void CheckAdventurePackPool(CampaignRules naxx)
+    {
+        var theme = naxx.MetaDecks.Single(deck => deck.Id == "deathrattle-hunter");
+        var pool = naxx.RewardPack.Pool;
+        var picks = new CampaignPackTheme(naxx, theme, naxx.Starter, Array.Empty<string>());
+        var random = new SabberStoneCore.Model.Util.DeepCloneableRandom(782);
+        var received = new List<string>();
+        for (int i = 0; i < 5; i++)
+        {
+            var cards = Enumerable.Range(0, 5).Select(_ => pool[random.Next(pool.Count)]).ToArray();
+            picks.Apply(cards, random);
+            received.AddRange(cards);
+        }
+        Check(theme.Cards.Keys.Except(pool).Any(id => !naxx.Starter.ContainsKey(id)) && received.All(pool.Contains),
+            "Naxxramas themes award only pack-eligible cards and preserve adventure unlocks");
+        foreach (var card in theme.Cards.Where(row => pool.Contains(row.Key)))
+            Check(naxx.Starter.GetValueOrDefault(card.Key) + received.Count(id => id == card.Key) >= card.Value,
+                "a Naxxramas theme supplies its eligible pieces before filling with era cards");
+
+        var full = pool.ToDictionary(id => id, id => CampaignRules.DeckCopyLimit(naxx.Cards.FromId(id)));
+        picks = new CampaignPackTheme(naxx, theme, full, received);
+        var ordinary = pool.Take(5).ToArray();
+        var saturated = ordinary.ToArray();
+        picks.Apply(saturated, random);
+        Check(saturated.SequenceEqual(ordinary), "a complete collection receives the ordinary rolled cards");
     }
 
     private static void CheckCrafting(NativeCampaignProfile profile)
@@ -180,6 +315,95 @@ internal static class CampaignProfileFileProof
         profile.Disenchant(id);
         Check(profile.Rules.TryGetDisenchantValue(id, out int refund) && profile.Dust == dust - 40 + refund
             && !profile.Collection.ContainsKey(id), "disenchanting removes the copy and credits the configured dust");
+    }
+
+    private static void CheckGoldenCrafting(CampaignRules rules)
+    {
+        const string common = "EX1_010", legendary = "EX1_298";
+        foreach (var (rarity, expected) in new[] { (Rarity.COMMON, 400), (Rarity.RARE, 800), (Rarity.EPIC, 1600), (Rarity.LEGENDARY, 3200) })
+        {
+            string id = rules.Cards.All.First(card => card.Rarity == rarity && rules.TryGetCraftCost(card.Id, out _)).Id;
+            Check(rules.TryGetCraftCost(id, out int cost, golden: true) && cost == expected &&
+                rules.TryGetDisenchantValue(id, out int refund, golden: true) && refund == expected / 2,
+                "golden crafting and disenchant prices for " + rarity);
+        }
+        string folder = Path.Combine(Path.GetTempPath(), "hs-golden-profile-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            string slot;
+            using (var fresh = NativeCampaignProfile.Create(folder, rules, "Golden", 26))
+            {
+                slot = fresh.Id;
+                Refuse(() => fresh.Craft(legendary, golden: true));
+                Check(fresh.Dust == rules.StartingDust && fresh.GoldenCollection.Count == 0, "unaffordable golden craft is atomic");
+            }
+            string path = Path.Combine(folder, slot + ".xml");
+            var old = XDocument.Load(path);
+            old.Root!.Element("CampaignRun")!.SetAttributeValue("dust", 6600);
+            old.Save(path);
+            using (var profile = NativeCampaignProfile.Open(folder, rules, slot))
+            {
+                Check(profile.GoldenCollection.Count == 0 && profile.GoldenDeck.Count == 0,
+                    "existing collection and active deck are entirely normal");
+                profile.Craft(legendary, golden: true);
+                Check(profile.Dust == 3400 && profile.GoldenCollection[legendary] == 1 && profile.Collection[legendary] == 1,
+                    "Bronze profile buys an independent golden legendary at its full price");
+                Refuse(() => profile.Disenchant(legendary));
+                Refuse(() => profile.ChangeCollection(common, normalCount: 1, goldenCount: 10, disenchant: false));
+                Check(profile.Dust == 3400 && !profile.Collection.ContainsKey(common), "unaffordable mixed batch spends no dust");
+                profile.ChangeCollection(common, normalCount: 1, goldenCount: 1, disenchant: false);
+                var totals = new Dictionary<string, int> { [common] = 2, [legendary] = 1 };
+                var golden = new Dictionary<string, int> { [common] = 1, [legendary] = 1 };
+                var draft = profile.CreateDeck("Mixed", profile.HeroId);
+                profile.SaveDeck(draft.Id, draft.Name, draft.Hero, totals, golden);
+                Refuse(() => profile.SaveDeck(draft.Id, draft.Name, draft.Hero, totals));
+                golden[common] = 2;
+                Refuse(() => profile.SaveDeck(draft.Id, draft.Name, draft.Hero, totals, golden));
+                golden[common] = 1;
+                profile.Craft(legendary);
+                profile.Craft(common);
+                totals[legendary] = 2;
+                Refuse(() => profile.SaveDeck(draft.Id, draft.Name, draft.Hero, totals, golden));
+                totals[legendary] = 1;
+                totals[common] = 3;
+                Refuse(() => profile.SaveDeck(draft.Id, draft.Name, draft.Hero, totals, golden));
+                profile.Disenchant(legendary);
+                profile.Disenchant(common);
+                Refuse(() => profile.Disenchant(common, golden: true));
+                Refuse(() => profile.Disenchant(common));
+                Check(profile.Dust == 2140 && profile.Collection[common] == 2, "failed sales preserve selected copies and dust");
+                profile.ChangeDeck(profile.Deck.Keys.First(), -1);
+                profile.ChangeDeck(legendary, 1, golden: true);
+            }
+            using (var profile = NativeCampaignProfile.Open(folder, rules, slot))
+            {
+                var saved = profile.SavedDecks.Single();
+                Check(profile.Dust == 2140 && saved.GoldenCards[common] == 1 && saved.Cards[common] == 2 &&
+                    saved.GoldenCards[legendary] == 1 && profile.GoldenDeck[legendary] == 1,
+                    "mixed collection and both deck selections survive restart");
+                profile.DeleteDeck(saved.Id);
+                Refuse(() => profile.Disenchant(legendary, golden: true));
+                profile.ChangeDeck(legendary, -1, golden: true);
+                profile.Disenchant(legendary, golden: true);
+                profile.Disenchant(common, golden: true);
+                Check(profile.Dust == 3940 && profile.GoldenCollection.Count == 0 && profile.Collection[common] == 1,
+                    "selling golden copies refunds the golden value and preserves the normal copy");
+            }
+            var corrupt = XDocument.Load(path);
+            corrupt.Root!.Element("CampaignRun")!.Element("Collection")!.Elements("Card").Single(row => (string)row.Attribute("id") == common)
+                .SetAttributeValue("golden", 2);
+            corrupt.Save(path);
+            try { using var invalid = NativeCampaignProfile.Open(folder, rules, slot); throw new Exception("Invalid golden subset loaded."); }
+            catch (InvalidDataException) { }
+        }
+        finally { if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true); }
+
+        static void Refuse(Action action)
+        {
+            try { action(); }
+            catch (InvalidOperationException) { return; }
+            throw new Exception("Expected campaign crafting or deck edit to be refused.");
+        }
     }
 
     private static void CheckPacks(CampaignRules rules)

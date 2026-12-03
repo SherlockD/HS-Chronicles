@@ -69,9 +69,19 @@ internal static partial class NativeCrafting
         pending.GoldenUpgradeFromNormalCount = 0;
         pending.GoldenCreateCount = 1;
         Assert(!TryReadBatch(pending, out _, out _, out _), "pure GoldenCreate refused");
+        Assert(TryReadCampaignBatch(pending, out bool disenchant, out int normal, out int golden) && !disenchant && normal == 0 && golden == 1,
+            "campaign directly crafts the selected golden copy");
+        pending.NormalCreateCount = 1;
+        Assert(TryReadCampaignBatch(pending, out disenchant, out normal, out golden) && !disenchant && normal == 1 && golden == 1,
+            "campaign keeps both quantities when switching quality before closing the card view");
+        pending.GoldenDisenchantCount = 1;
+        Assert(!TryReadCampaignBatch(pending, out _, out _, out _), "mixed campaign directions refused");
+        pending.GoldenDisenchantCount = 0;
+        pending.NormalCreateCount = 0;
         pending.GoldenCreateCount = 0;
         pending.GoldenUpgradeFromNothingCount = 1;
         Assert(!TryReadBatch(pending, out _, out _, out _), "pure upgrade from nothing refused");
+        Assert(!TryReadCampaignBatch(pending, out _, out _, out _), "campaign refuses an unsupported upgrade");
         pending.GoldenUpgradeFromNothingCount = 0;
         foreach (var sale in new[] { ("GoldenDisenchantCount", TAG_PREMIUM.GOLDEN),
             ("DiamondDisenchantCount", TAG_PREMIUM.DIAMOND), ("SignatureDisenchantCount", TAG_PREMIUM.SIGNATURE) }) {

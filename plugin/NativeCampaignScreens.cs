@@ -110,6 +110,9 @@ internal static class NativeCampaignScreens
 
     internal static void Prepare()
     {
+        // The crafting dialog adds its pending transactions to this settled balance.
+        // Match rewards can change it without changing the profile or its rules.
+        Publish(new NetCache.NetCacheArcaneDustBalance { Balance = Profile.Dust });
         if (projectedProfile == Profile && projectedRules == Profile.Rules) return;
         var rules = Profile.Rules;
         campaignByNative = rules.Cards.All.Where(card => card.Collectible)
@@ -137,7 +140,6 @@ internal static class NativeCampaignScreens
                 new NetCache.CardDefinition { Name = hero, Premium = TAG_PREMIUM.NORMAL }));
         Publish(favorites);
         PublishCosmetics();
-        Publish(new NetCache.NetCacheArcaneDustBalance { Balance = Profile.Dust });
         if (CollectionManager.Get() == null) CollectionManager.Init();
         SyncCollection();
         if (!CollectionManager.Get().IsFullyLoaded()) achievementsLoaded.Invoke(CollectionManager.Get(), null);
@@ -166,20 +168,32 @@ internal static class NativeCampaignScreens
         CosmeticCoinManager.Get()?.SetShouldSort(true);
     }
 
+    private static IEnumerable<(string Id, TAG_PREMIUM Premium, int Count)> CardStacks(
+        IReadOnlyDictionary<string, int> cards, IReadOnlyDictionary<string, int> golden)
+    {
+        foreach (var card in cards)
+        {
+            golden.TryGetValue(card.Key, out int goldCount);
+            if (card.Value > goldCount) yield return (card.Key, TAG_PREMIUM.NORMAL, card.Value - goldCount);
+            if (goldCount > 0) yield return (card.Key, TAG_PREMIUM.GOLDEN, goldCount);
+        }
+    }
+
     private static void SyncCollection()
     {
         var collection = new PegasusUtil.Collection();
         var unseen = new HashSet<string>(Profile.NewCards, StringComparer.Ordinal);
-        foreach (var row in Profile.Collection.GroupBy(card => CollectionCardId(card.Key)))
+        foreach (var row in CardStacks(Profile.Collection, Profile.GoldenCollection)
+            .GroupBy(card => (Id: CollectionCardId(card.Id), card.Premium)))
         {
-            int asset = GameUtils.TranslateCardIdToDbId(row.Key);
+            int asset = GameUtils.TranslateCardIdToDbId(row.Key.Id);
             if (asset <= 0) continue;
-            int count = row.Sum(card => card.Value);
+            int count = row.Sum(card => card.Count);
             collection.Stacks.Add(new CardStack
             {
-                CardDef = new PegasusShared.CardDef { Asset = asset, Premium = (int)TAG_PREMIUM.NORMAL },
+                CardDef = new PegasusShared.CardDef { Asset = asset, Premium = (int)row.Key.Premium },
                 Count = count,
-                NumSeen = row.Any(card => unseen.Contains(card.Key)) ? 0 : count,
+                NumSeen = row.Key.Premium == TAG_PREMIUM.NORMAL && row.Any(card => unseen.Contains(card.Id)) ? 0 : count,
                 LatestInsertDate = new Date { Year = 2026, Month = 1, Day = 1 }
             });
         }
@@ -231,11 +245,11 @@ internal static class NativeCampaignScreens
         {
             headers.Decks.Add(DeckHeader(saved));
             var deck = new PegasusUtil.DeckContents { DeckId = saved.Id, Success = true };
-            foreach (var row in saved.Cards)
+            foreach (var row in CardStacks(saved.Cards, saved.GoldenCards))
                 deck.Cards.Add(new DeckCardData
                 {
-                    Def = new PegasusShared.CardDef { Asset = GameUtils.TranslateCardIdToDbId(CollectionCardId(row.Key)), Premium = 0 },
-                    Qty = row.Value
+                    Def = new PegasusShared.CardDef { Asset = GameUtils.TranslateCardIdToDbId(CollectionCardId(row.Id)), Premium = (int)row.Premium },
+                    Qty = row.Count
                 });
             contents.Add(deck);
         }
@@ -281,10 +295,14 @@ internal static class NativeCampaignScreens
         {
             if (Profile.SavedDecks.Any(deck => deck.Id == __instance.ID))
             {
-                var cards = __instance.GetSlots().Where(slot => slot.Count > 0)
-                    .GroupBy(slot => campaignByNative.TryGetValue(slot.CardID, out string id) ? id : slot.CardID)
-                    .ToDictionary(group => group.Key, group => group.Sum(slot => slot.Count), StringComparer.Ordinal);
-                Profile.SaveDeck(__instance.ID, __instance.Name, __instance.HeroCardID, cards);
+                var entries = NativeUIProbe.DeckEntries(__instance);
+                if (entries.Any(card => card.Premium != (int)TAG_PREMIUM.NORMAL && card.Premium != (int)TAG_PREMIUM.GOLDEN))
+                    throw new InvalidOperationException("This card quality is unavailable in the campaign.");
+                string CardId(LocalDeckCard card) => CampaignCollectionId(card.Id) ?? card.Id;
+                var cards = entries.GroupBy(CardId).ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
+                var golden = entries.Where(card => card.Premium == (int)TAG_PREMIUM.GOLDEN).GroupBy(CardId)
+                    .ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
+                Profile.SaveDeck(__instance.ID, __instance.Name, __instance.HeroCardID, cards, golden);
                 ProjectDeckHeaders();
             }
         }
@@ -458,17 +476,21 @@ internal static class NativeCampaignScreens
 
     internal static void RefreshCraftedCard(string native)
     {
-        int owned = Profile.Collection.Where(row => CollectionCardId(row.Key) == native).Sum(row => row.Value);
         var manager = CollectionManager.Get();
-        int delta = owned - manager.GetNumCopiesInCollection(native, TAG_PREMIUM.NORMAL);
-        if (delta != 0)
-            manager.OnCardsModified(new List<CollectionManager.CardModification> {
-                new CollectionManager.CardModification {
-                    cardID = native, premium = TAG_PREMIUM.NORMAL, count = Math.Abs(delta), seenBefore = true,
-                    modificationType = delta > 0 ? CollectionManager.CardModification.ModificationType.Add
-                        : CollectionManager.CardModification.ModificationType.Remove
-                }
+        var owned = CardStacks(Profile.Collection, Profile.GoldenCollection).Where(card => CollectionCardId(card.Id) == native)
+            .ToLookup(card => card.Premium, card => card.Count);
+        var changes = new List<CollectionManager.CardModification>();
+        foreach (var premium in new[] { TAG_PREMIUM.NORMAL, TAG_PREMIUM.GOLDEN })
+        {
+            int delta = owned[premium].Sum() - manager.GetNumCopiesInCollection(native, premium);
+            if (delta == 0) continue;
+            changes.Add(new CollectionManager.CardModification {
+                cardID = native, premium = premium, count = Math.Abs(delta), seenBefore = true,
+                modificationType = delta > 0 ? CollectionManager.CardModification.ModificationType.Add
+                    : CollectionManager.CardModification.ModificationType.Remove
             });
+        }
+        if (changes.Count > 0) manager.OnCardsModified(changes);
     }
 
     internal static void OpenPacks()

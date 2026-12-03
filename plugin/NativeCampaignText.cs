@@ -1,4 +1,7 @@
 #if ENGINE_SOURCE
+using System.Linq;
+using SabberStoneCore.Campaigns;
+
 internal static class NativeCampaignText
 {
     internal static string Local(string ru, string en) => NativeLanguageOption.Running == "ruRU" ? ru : en;
@@ -7,6 +10,48 @@ internal static class NativeCampaignText
     internal static string Deck => Local("Колода", "Deck");
     internal static string Campaign => Local("Кампания", "Campaign");
     internal static string Roadmap => Local("Дорожка наград", "Rewards Track");
+    internal static string Quests => Local("Задания эпохи", "Era Quests");
+    internal static string QuestTitle(CampaignMission mission) => Local(mission.TitleRu, mission.TitleEn);
+    internal static string QuestGoalWithReward(CampaignMission mission) => Local(mission.GoalRu, mission.GoalEn) + "\n" +
+        Local($"Свитки ×{mission.Scrolls}", $"Scrolls ×{mission.Scrolls}");
+    internal static string ThemeSummary(NativeCampaignProfile profile, string era, CampaignRoadmapReward reward)
+    {
+        var theme = profile.RewardThemes(era).FirstOrDefault(deck => deck.Id == reward.ClaimedTheme);
+        if (reward.ClaimedTheme != null) return theme == null ? reward.ClaimedTheme : ThemeName(theme);
+        return Local("Выберите направление", "Choose a deck theme");
+    }
+
+    internal static string ThemeName(CampaignMetaDeck deck) => deck.Id switch
+    {
+        "deathrattle-hunter" => Local("Охотник на предсмертных хрипах", deck.Name),
+        "secret-mage" => Local("Маг на секретах", deck.Name),
+        _ => Local(deck.Name, deck.Id switch
+        {
+            "classic-zoo" => "Zoo Warlock",
+            "classic-neo-ramp" => "Neo-Ramp Druid",
+            "classic-token" => "Token Druid",
+            "classic-tempo-shaman" => "Tempo Shaman",
+            "classic-face-hunter" => "Face Hunter",
+            "classic-control-warrior" => "Control Warrior",
+            "classic-shockadin" => "Aggro Paladin",
+            "classic-miracle" => "Miracle Rogue",
+            "classic-handlock" => "Handlock",
+            "classic-freeze" => "Freeze Mage",
+            "classic-backspace" => "Backspace Rogue",
+            "classic-beast-hunter" => "Midrange Hunter",
+            "classic-control-paladin" => "Control Paladin",
+            "classic-control-priest" => "Control Priest",
+            "classic-murloc" => "Murloc Warlock",
+            "classic-freeze-group" => "Cycle Freeze Mage",
+            "classic-handlock-realz" => "Jaraxxus Handlock",
+            "classic-miracle-realz" => "Charge Miracle Rogue",
+            "classic-shaman-rdu" => "Overload Shaman",
+            "classic-token-reynad" => "Aggro Token Druid",
+            "gvg-mech-mage" => "Mech Mage",
+            "gvg-recruit-paladin" => "Silver Hand Paladin",
+            _ => deck.Name
+        })
+    };
     internal static string Adventures => Local("Приключения", "Adventures");
     internal static string Profiles => Local("Профили кампании", "Campaign Profiles");
     internal static string Back => NativeStrings.Get("GLOBAL_BACK", Local("Назад", "Back"));

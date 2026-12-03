@@ -440,6 +440,12 @@ internal static class NativeCampaignHub
         NativeProfileSelector.ShowCampaign(menu);
     }
 
+    internal static void OpenRoadmapThemes(string era, int level)
+    {
+        menu.OpenRoadmapThemes(era, level);
+        NativeProfileSelector.ShowCampaign(menu);
+    }
+
     internal static void ReopenModesAfterAdventureFailure() => reopenModes = true;
 
     internal static void ReturnFromMatch(string message, bool interrupted)

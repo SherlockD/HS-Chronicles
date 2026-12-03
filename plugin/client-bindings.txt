@@ -1196,6 +1196,7 @@ M	Assembly-CSharp	CraftingManager	CanCraftCardRightNow	*
 M	Assembly-CSharp	CraftingManager	Get	CraftingManager()
 M	Assembly-CSharp	CraftingManager	GetCardValue	*
 M	Assembly-CSharp	CraftingManager	GetNumClientTransactions	System.Int32()
+M	Assembly-CSharp	CraftingManager	GetNumOwnedIncludePending	System.Int32(System.String,System.Nullable`1<TAG_PREMIUM>)
 M	Assembly-CSharp	CraftingManager	GetPendingClientTransaction	CraftingPendingTransaction()
 M	Assembly-CSharp	CraftingManager	GetShownCardInfo	System.Boolean(EntityDef&,TAG_PREMIUM&)
 M	Assembly-CSharp	CraftingManager	IsCardShowing	System.Boolean()
@@ -1436,6 +1437,7 @@ M	Assembly-CSharp	EntityBase	GetTag	System.Int32(GAME_TAG)
 M	Assembly-CSharp	EntityBase	HasReferencedTag	(GAME_TAG)
 M	Assembly-CSharp	EntityBase	HasReferencedTag	*
 M	Assembly-CSharp	EntityBase	HasTag	System.Boolean(GAME_TAG)
+M	Assembly-CSharp	EntityBase	IsElite	System.Boolean()
 M	Assembly-CSharp	EntityBase	IsHero	System.Boolean()
 M	Assembly-CSharp	EntityBase	IsSecret	System.Boolean()
 M	Assembly-CSharp	EntityDef	GetFlavorText	System.String()

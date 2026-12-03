@@ -292,6 +292,25 @@ internal static partial class NativeCrafting
         return true;
     }
 
+    // The campaign sells both qualities outright. Switching quality in an open card view can queue both.
+    internal static bool TryReadCampaignBatch(CraftingPendingTransaction transaction, out bool disenchant,
+        out int normal, out int golden)
+    {
+        disenchant = false;
+        normal = golden = 0;
+        if (transaction == null || string.IsNullOrEmpty(transaction.CardID) ||
+            transaction.GoldenUpgradeFromNormalCount != 0 || transaction.GoldenUpgradeFromNothingCount != 0 ||
+            transaction.SignatureDisenchantCount != 0 || transaction.DiamondDisenchantCount != 0 ||
+            transaction.NormalCreateCount < 0 || transaction.GoldenCreateCount < 0 ||
+            transaction.NormalDisenchantCount < 0 || transaction.GoldenDisenchantCount < 0) return false;
+        bool create = transaction.NormalCreateCount > 0 || transaction.GoldenCreateCount > 0;
+        disenchant = transaction.NormalDisenchantCount > 0 || transaction.GoldenDisenchantCount > 0;
+        if (create == disenchant) return false;
+        normal = disenchant ? transaction.NormalDisenchantCount : transaction.NormalCreateCount;
+        golden = disenchant ? transaction.GoldenDisenchantCount : transaction.GoldenCreateCount;
+        return true;
+    }
+
     private static bool CommitBatch(CraftingPendingTransaction __0, int __2, int __3, int __4, int __5)
     {
         if (!NativeUIProbe.Active) return true;

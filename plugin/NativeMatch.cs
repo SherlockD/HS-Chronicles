@@ -516,11 +516,14 @@ public sealed class NativeMatch
     }
 
 #if ENGINE_SOURCE
+    private readonly IReadOnlyDictionary<string, int> campaignGoldenCards;
+
     internal NativeMatch(Action<int, IProtoBuf> send, SabberStoneCore.Campaigns.CampaignCardCatalog cards,
-        int seed, Func<EngineGame> startGame) : this(send)
+        int seed, Func<EngineGame> startGame, IReadOnlyDictionary<string, int> goldenCards = null) : this(send)
     {
         CampaignCards = cards ?? throw new ArgumentNullException(nameof(cards));
         startCampaignGame = startGame ?? throw new ArgumentNullException(nameof(startGame));
+        campaignGoldenCards = goldenCards;
         this.seed = seed;
     }
 #endif
@@ -783,6 +786,15 @@ public sealed class NativeMatch
         if (startCampaignGame != null)
         {
             Game = startCampaignGame();
+            if (campaignGoldenCards?.Count > 0)
+            {
+                // The campaign factory has already dealt the hand. Match original entities in all zones.
+                var originals = Game.IdEntityDic.Values.Where(card => Game.HistoryFacts.Query.StartedInDeck(card.Id, Game.Player1.Id));
+                foreach (var copies in originals.GroupBy(card => card.Card.Id))
+                    if (campaignGoldenCards.TryGetValue(copies.Key, out int golden))
+                        foreach (var card in copies.OrderBy(card => card.Id).Take(golden))
+                            entityPremiums[card.Id] = (int)TAG_PREMIUM.GOLDEN;
+            }
             OpponentPlateName = OpponentName = Game.Player2.Name;
             PresentStartup();
             return;

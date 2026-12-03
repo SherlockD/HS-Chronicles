@@ -99,10 +99,14 @@ internal static class NativeCampaignRewardTrack
         // The native upper lane is enabled for every campaign profile.
         model.PaidRewardsUnlocked = true;
         model.Unclaimed = rewards.Count(reward => reward.Unlocked && !reward.Claimed);
-        model.ShortDescription = model.LongDescription = era == owner.Rules.EraId && owner.NextMissionUnlock is int unlock
-            ? NativeCampaignText.Local($"Следующие задания откроются на отметке {unlock} свитков.",
-                $"More quests unlock at {unlock} scrolls.")
-            : "";
+        string description = NativeCampaignText.Local(
+            "Выполняйте задания любым классом и забирайте комплекты за свитки.",
+            "Complete quests with any class and claim packs as you earn scrolls.");
+        if (rewards.Any(reward => reward.ChooseTheme))
+            description += NativeCampaignText.Local(
+                " В главах с выбором укажите колоду для тематических комплектов.",
+                " In choice chapters, pick a deck for your themed packs.");
+        model.ShortDescription = model.LongDescription = description;
         journalMeta.RewardTrackSeasonName = model.Name;
         journalMeta.RewardTrackHasUnclaimed = model.Unclaimed > 0;
         journalMeta.RewardTrackPaidUnlocked = true;
@@ -190,7 +194,9 @@ internal static class NativeCampaignRewardTrack
             Items = items,
             IsClaimed = reward.Claimed,
             IsClaimable = reward.Unlocked && !reward.Claimed,
-            Summary = Summary(reward.Scrolls)
+            Summary = reward.ChooseTheme
+                ? NativeCampaignText.ThemeSummary(owner, era, reward) + " · " + reward.Scrolls
+                : Summary(reward.Scrolls)
         };
     }
 
@@ -203,6 +209,13 @@ internal static class NativeCampaignRewardTrack
         if (track == null || reward.RewardTrackId != track.RewardTrackId ||
             !ReferenceEquals(owner, NativeCampaignHub.Profile) || !reward.IsClaimable) return false;
         int level = reward.Level;
+        var rewards = owner.Roadmap(era).Rewards;
+        if (level < 1 || level > rewards.Count) return false;
+        if (rewards[level - 1].ChooseTheme)
+        {
+            NativeCampaignQuests.ChooseTheme(era, level - 1);
+            return false;
+        }
         try { owner.ClaimRoadmapReward(era, level - 1); }
         catch (Exception error) when (error is IOException or InvalidOperationException or UnauthorizedAccessException)
         {

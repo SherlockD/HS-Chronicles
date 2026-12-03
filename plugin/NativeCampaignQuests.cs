@@ -75,6 +75,13 @@ internal static class NativeCampaignQuests
         queuedEra = eraId;
     }
 
+    internal static void ChooseTheme(string eraId, int level)
+    {
+        if (popup == null || era != eraId || !ReferenceEquals(owner, NativeCampaignHub.Profile)) return;
+        popup.Close();
+        NativeCampaignHub.OpenRoadmapThemes(eraId, level);
+    }
+
     private static bool CanOpen() => Available && !BlocksHome && !JournalPopup.s_isShowing &&
         NativeCampaignHub.CanOpenJournal && Box.Get()?.IsInStateWithButtons() == true;
 
@@ -174,16 +181,18 @@ internal static class NativeCampaignQuests
     {
         if (!Owns(__instance)) return true;
         int slots = Math.Max(1, (int)MaxPerRow.GetValue(__instance));
-        var usual = models.Where(entry => entry.Value.Mission.Group is CampaignMissionGroup.Play or CampaignMissionGroup.Class)
-            .Take(slots).ToArray();
-        var special = models.Except(usual).Take(slots).ToArray();
-        Bind((Widget)DailyList.GetValue(__instance), usual);
+        var play = models.Where(entry => entry.Value.Mission.Group == CampaignMissionGroup.Play).ToArray();
+        var milestones = models.Where(entry => entry.Value.Mission.Group != CampaignMissionGroup.Play)
+            .GroupBy(entry => entry.Value.Mission.Group).Select(group => group.First());
+        var remaining = play.Skip(slots).OrderByDescending(entry => entry.Value.Mission.Key == "SecondDeck");
+        var special = remaining.Take(1).Concat(milestones).Concat(remaining.Skip(1)).Take(slots).ToArray();
+        Bind((Widget)DailyList.GetValue(__instance), play.Take(slots));
         Bind((Widget)WeeklyList.GetValue(__instance), special);
-        LabelQuestRows(__instance, special.Length == 0 ? owner.NextMissionUnlock : null);
+        LabelQuestRows(__instance);
         return false;
     }
 
-    private static void LabelQuestRows(Component questLog, int? nextUnlock)
+    private static void LabelQuestRows(Component questLog)
     {
         var textType = GameTypes.ByName("UberText");
         var text = AccessTools.Property(textType, "Text");
@@ -194,11 +203,9 @@ internal static class NativeCampaignQuests
         {
             string value = text.GetValue(label, null) as string;
             if (value == daily)
-                text.SetValue(label, NativeCampaignText.Local("Задания эпохи", "Era Quests"), null);
+                text.SetValue(label, NativeCampaignText.Quests, null);
             else if (value == weekly)
-                text.SetValue(label, nextUnlock is int scrolls
-                    ? NativeCampaignText.Local($"Следующие на отметке {scrolls}", $"More at {scrolls} scrolls")
-                    : NativeCampaignText.Local("Особые задания", "Challenges"), null);
+                text.SetValue(label, NativeCampaignText.Local("Особые задания", "Challenges"), null);
         }
     }
 
@@ -232,8 +239,8 @@ internal static class NativeCampaignQuests
         if (!models.TryGetValue(questId, out var progress)) return true;
         __result = new RewardScrollDataModel
         {
-            DisplayName = Title(progress.Mission),
-            Description = GoalWithReward(progress.Mission),
+            DisplayName = NativeCampaignText.QuestTitle(progress.Mission),
+            Description = NativeCampaignText.QuestGoalWithReward(progress.Mission),
             RewardList = Rewards(progress.Mission),
             RewardOriginData = questId
         };
@@ -253,9 +260,9 @@ internal static class NativeCampaignQuests
         var model = new QuestDataModel
         {
             QuestId = id,
-            Name = Title(mission),
-            Description = GoalWithReward(mission),
-            ToastDescription = GoalWithReward(mission),
+            Name = NativeCampaignText.QuestTitle(mission),
+            Description = NativeCampaignText.QuestGoalWithReward(mission),
+            ToastDescription = NativeCampaignText.QuestGoalWithReward(mission),
             Progress = progress.Value,
             Quota = mission.Target,
             ProgressMessage = ProgressUtils.FormatProgressMessage(progress.Value, mission.Target),
@@ -272,10 +279,6 @@ internal static class NativeCampaignQuests
         return model;
     }
 
-    private static string Title(CampaignMission mission) => NativeCampaignText.Local(mission.TitleRu, mission.TitleEn);
-    private static string Goal(CampaignMission mission) => NativeCampaignText.Local(mission.GoalRu, mission.GoalEn);
-    private static string GoalWithReward(CampaignMission mission) => Goal(mission) + "\n" +
-        NativeCampaignText.Local($"Свитки ×{mission.Scrolls}", $"Scrolls ×{mission.Scrolls}");
     private static QuestManager.QuestStatus Status(CampaignMissionProgress progress) => progress.Completed
         ? QuestManager.QuestStatus.REWARD_GRANTED : QuestManager.QuestStatus.ACTIVE;
 

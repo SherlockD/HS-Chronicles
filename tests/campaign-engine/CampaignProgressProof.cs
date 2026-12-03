@@ -214,7 +214,8 @@ internal static class CampaignProgressProof
         var rules = Rules(catalog.Eras[0], false, twoOffers: true);
         var next = Rules(catalog.Eras[1], true, twoOffers: true);
         var run = new CampaignRun(rules, 140, catalog);
-        Check(run.HasMissions && run.Missions.Count == 30 && rules.MetaDecks.Single().Id == "fixture-opponent",
+        Check(run.HasMissions && run.Missions.Any(p => p.Mission.Key == "SecondDeck") &&
+            run.Missions.All(p => p.Mission.Group != CampaignMissionGroup.Arena) && rules.MetaDecks.Single().Id == "fixture-opponent",
             "content enables missions and one shop deck, without enabling Arena");
         var deck = run.DefaultDeck();
         for (int seed = 0; seed < 80 && !run.CanAdvanceTo(next); seed++)

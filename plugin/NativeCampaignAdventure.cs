@@ -253,7 +253,7 @@ internal static class NativeCampaignAdventure
                 NativeCampaignText.Back);
             return false;
         }
-        if (!route.Profile.HasCompleteDeck)
+        if (!route.Profile.HasCompleteAdventureDeck)
             NativeCampaignText.Show("BOSS_DECK", NativeCampaignText.Deck, NativeCampaignText.ChooseCompleteDeck, NativeCampaignText.Back);
         else
         {

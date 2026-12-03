@@ -49,7 +49,6 @@ namespace SabberStoneCore.Model
         {
             if (amount <= 0) return;
             Store.Append(new ArmorGainedFact(Seq,Turn,entity.Controller.Id,Active,entity.Id,amount));
-            Campaigns.ClassicMissionMatch.ArmorGained(_executingSource, entity, amount);
         }
         internal IDisposable PlayPayment(IPlayable source)
         {
@@ -116,7 +115,6 @@ namespace SabberStoneCore.Model
                 _combat=new CombatStartedFact(_owner.Seq,_owner.Turn,_source.Controller.Id,_owner.Active,_start.AttackId,_source.Id,_source.Card.Type,target.Id,target.Controller.Id,target.Card.Type,
                     _source.AttackDamage,board?.Incarnation??0,_owner.Store.Definition(_source.Card),target.Health,(target as Hero)?.Armor??0,_owner._game.Resolution.Current.SequenceId);
                 _owner.Store.Append(_combat);
-                Campaigns.ClassicMissionMatch.CombatStarted(_source, _start.AttackId);
             }
             internal void Finish(bool reached)
             {

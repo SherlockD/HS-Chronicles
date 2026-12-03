@@ -571,7 +571,6 @@ namespace SabberStoneCore.Model.Entities
 			int healthBefore = Health;
             using (Game.Facts.SuppressHealth()) Damage -= amount;
             Game.Facts.HealthChanged(this,healthBefore,HistoryHealthChangeReason.Heal);
-            Campaigns.ClassicMissionMatch.Healed(source, this, amount);
             visual?.Dispose();
 
 			// Heal event created

@@ -240,21 +240,40 @@ namespace SabberStoneCore.Campaigns
             return revision?.Revision.Recognizes(hash) == true ? revision : null;
         }
 
-        public bool TryGetCraftCost(string id, out int cost)
+        public bool TryGetCraftCost(string id, out int cost) => TryGetCraftCost(id, out cost, false);
+
+        public bool TryGetCraftCost(string id, out int cost, bool golden)
         {
-            if (id != null && _craft.TryGetValue(id, out var price))
-            {
-                cost = price.Cost;
-                return true;
-            }
-            cost = 0;
-            return false;
+            bool priced = TryPrice(id, golden, out var price);
+            cost = price.Cost;
+            return priced;
         }
 
-        public bool TryGetDisenchantValue(string id, out int refund)
+        public bool TryGetDisenchantValue(string id, out int refund) => TryGetDisenchantValue(id, out refund, false);
+
+        public bool TryGetDisenchantValue(string id, out int refund, bool golden)
         {
-            refund = id != null && _craft.TryGetValue(id, out var price) ? price.Refund : 0;
+            TryPrice(id, golden, out var price);
+            refund = price.Refund;
             return refund > 0;
+        }
+
+        private bool TryPrice(string id, bool golden, out CraftPrice price)
+        {
+            price = default;
+            if (id == null || !_craft.TryGetValue(id, out price)) return false;
+            if (!golden) return true;
+            int cost = Cards.FromId(id).Rarity switch
+            {
+                Rarity.COMMON => 400,
+                Rarity.RARE => 800,
+                Rarity.EPIC => 1600,
+                Rarity.LEGENDARY => 3200,
+                _ => 0
+            };
+            // Campaign crafting refunds half the price. Preserve any era restriction on selling the card.
+            price = new CraftPrice(cost, price.Refund == 0 ? 0 : cost / 2);
+            return cost > 0;
         }
 
         public static CampaignRules Read(CampaignEra era, CampaignCardCatalog cards, Stream stream) =>
@@ -319,7 +338,7 @@ namespace SabberStoneCore.Campaigns
             ? hero : throw new InvalidOperationException("Hero is unavailable in this era: " + id);
         internal Opponent OpponentById(string id) => id != null && _opponents.TryGetValue(id, out var opponent)
             ? opponent : throw new InvalidOperationException("Opponent is unavailable in this era: " + id);
-        internal CraftPrice Price(string id) => id != null && _craft.TryGetValue(id, out var price)
+        internal CraftPrice Price(string id, bool golden) => TryPrice(id, golden, out var price)
             ? price : throw new InvalidOperationException("Crafting is unavailable for " + id);
 
         internal List<Card> ResolveDeck(string heroId, IReadOnlyDictionary<string, int> rows, bool requireComplete = true)
@@ -342,7 +361,7 @@ namespace SabberStoneCore.Campaigns
         private static bool IsDeckCard(Card card) => card?.Collectible == true &&
             (card.Type == CardType.MINION || card.Type == CardType.SPELL || card.Type == CardType.WEAPON);
 
-        private static int DeckCopyLimit(Card card) => card.Rarity == Rarity.LEGENDARY ? 1 : 2;
+        internal static int DeckCopyLimit(Card card) => card.Rarity == Rarity.LEGENDARY ? 1 : 2;
 
         private Dictionary<string, int> ReadCardCounts(XElement element)
         {

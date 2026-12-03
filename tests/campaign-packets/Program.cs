@@ -33,7 +33,8 @@ var match = new NativeMatch((id, message) => {
 }, cards, seed, () => {
     var game = new EngineGame(new GameConfig {
         CampaignCards = cards, Player1HeroClass = CardClass.MAGE, Player2HeroClass = CardClass.MAGE,
-        Player1Deck = Enumerable.Repeat(cards.FromId("EX1_050"), 30).ToList(),
+        Player1Deck = Enumerable.Repeat(cards.FromId("EX1_050"), 2)
+            .Concat(Enumerable.Repeat(cards.FromId("CS2_182"), 28)).ToList(),
         Player2Deck = Enumerable.Repeat(cards.FromId("CS2_182"), 30).ToList(),
         StartPlayer = 1, RandomSeed = seed, Shuffle = false, SkipMulligan = false, History = true,
     });
@@ -42,10 +43,18 @@ var match = new NativeMatch((id, message) => {
     for (int missing = 10 - game.Player2.HandZone.Count; missing > 0; missing--)
         EngineEntity.FromCard(game.Player2, cards.FromId("CS2_182"), zone: game.Player2.HandZone);
     return game;
-});
+}, new Dictionary<string, int> { ["EX1_050"] = 1 });
 match.Start();
-match.SendChoices(mulligan.Id, new List<int>());
-var oracle = match.Game.Player1.HandZone.First(card => card.Card.Id == "EX1_050");
+match.SendChoices(mulligan.Id, match.Game.Player1.HandZone.Select(card => card.Id).ToList());
+var copies = match.Game.Player1.HandZone.Where(card => card.Card.Id == "EX1_050").OrderBy(card => card.Id).ToArray();
+Check(copies.Length == 2, "Both opening copies should be in hand");
+var shownCopies = packets.SelectMany(packet => packet).Select(row => row.ShowEntity ?? row.FullEntity)
+    .Where(entity => entity != null && entity.Name == cards.ClientIdFor("EX1_050")).ToArray();
+bool ShowsGolden(int id) => shownCopies.Any(entity => entity.Entity == id &&
+    entity.Tags.Any(tag => tag.Name == (int)GameTag.PREMIUM && tag.Value == 1));
+var oracle = copies[0];
+Check(ShowsGolden(oracle.Id) && shownCopies.Any(entity => entity.Entity == copies[1].Id) &&
+    !ShowsGolden(copies[1].Id), "Opening hand must show exactly the selected golden copy");
 
 int index = options.Options.FindIndex(option => option.MainOption?.Id == oracle.Id);
 Check(index >= 0, "Oracle missing from native options");

@@ -1,5 +1,6 @@
 #if ENGINE_SOURCE
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using SabberStoneCore.Campaigns;
 using UnityEngine;
@@ -47,7 +48,8 @@ internal static partial class ClientBridge
         bool complete = deck.Cards.Values.Sum() == profile.Rules.DeckSize;
         var names = NativeLanguageOption.Running == "ruRU" ? CampaignOpponentsRu : CampaignOpponentsEn;
         string alias = names[CampaignNameRandom.Next(names.Length)];
-        StartCampaignGame(profile, complete, seed, () => profile.StartRankedMatch(seed, deck, alias), onReturn, null);
+        StartCampaignGame(profile, complete, seed, () => profile.StartRankedMatch(seed, deck, alias), onReturn, null,
+            goldenCards: deck.GoldenCards);
     }
 
     internal static void StartCampaignAdventure(NativeCampaignProfile profile, CampaignEncounter encounter, string opponentName,
@@ -55,7 +57,9 @@ internal static partial class ClientBridge
     {
         if (!profile.IsAdventureUnlocked(encounter))
             throw new InvalidOperationException("The encounter is unavailable in this era.");
-        StartCampaignGame(profile, profile.HasCompleteDeck, seed, () => profile.StartAdventure(encounter, seed, opponentName), onReturn, encounter);
+        var deck = profile.ResolveAdventureDeck(Options.Get().GetLong(global::Option.LAST_CUSTOM_DECK_CHOSEN, 0));
+        StartCampaignGame(profile, deck != null, seed, () => profile.StartAdventure(encounter, seed, deck, opponentName), onReturn, encounter,
+            goldenCards: deck?.GoldenCards);
     }
 
     internal static void StartCampaignArena(NativeCampaignProfile profile, DraftBotResult opponent, int seed)
@@ -67,13 +71,13 @@ internal static partial class ClientBridge
     }
 
     private static void StartCampaignGame(NativeCampaignProfile profile, bool completeDeck, int seed, Func<EngineGame> start,
-        Action<string, bool> onReturn, CampaignEncounter encounter, bool arena = false)
+        Action<string, bool> onReturn, CampaignEncounter encounter, bool arena = false, IReadOnlyDictionary<string, int> goldenCards = null)
     {
         if (!campaignMode || staged || GameMgr.Get() == null || Network.Get() == null || !SceneMgr.IsInitialized() || SceneMgr.Get().IsTransitioning())
             throw new InvalidOperationException("The campaign match is not ready.");
         if (!completeDeck)
             throw new InvalidOperationException("Choose a complete deck before starting a match.");
-        match = new NativeMatch(Send, profile.Rules.Cards, seed, start);
+        match = new NativeMatch(Send, profile.Rules.Cards, seed, start, goldenCards);
         match.CampaignEncounter = encounter;
         match.CampaignArena = arena;
         if (encounter == null && !arena)
