@@ -13,6 +13,9 @@ using UnityEngine;
 
 internal static class NativeCampaignScreens
 {
+    // The starter collection includes the Basic class cards unlocked through level 10.
+    private const int StartingHeroLevel = 10;
+
     private static readonly Dictionary<Type, object> cache = new Dictionary<Type, object>();
     private static readonly HashSet<Type> missingCache = new HashSet<Type>();
     private static ManualLogSource log;
@@ -110,7 +113,11 @@ internal static class NativeCampaignScreens
         {
             Levels = rules.HeroIds.Select(hero => new NetCache.HeroLevel
             {
-                Class = (TAG_CLASS)(int)rules.Cards.FromId(hero).Class, CurrentLevel = new NetCache.HeroLevel.LevelInfo { Level = 1, MaxLevel = 1, MaxXP = 1 }
+                Class = (TAG_CLASS)(int)rules.Cards.FromId(hero).Class,
+                CurrentLevel = new NetCache.HeroLevel.LevelInfo
+                {
+                    Level = StartingHeroLevel, MaxLevel = StartingHeroLevel, XP = 1, MaxXP = 1
+                }
             }).GroupBy(level => level.Class).Select(group => group.First()).ToList()
         });
         Publish(new NetCache.NetCacheClientOptions());
