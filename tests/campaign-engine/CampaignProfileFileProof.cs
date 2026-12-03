@@ -22,7 +22,7 @@ internal static class CampaignProfileFileProof
         var naxx = CampaignRules.Load(second, ResolveAsset);
         CheckLadder(classic, naxx);
         ClassicDeckStrategyProof.Run(classic);
-        CampaignTacticsProof.Run(classic.Cards, naxx.Cards);
+        CampaignTacticsProof.Run(classic, naxx.Cards);
         CheckPacks(classic);
         ClassicMissionProof.Run(classic);
         CampaignArenaProof.Run(classic, naxx);

@@ -2,7 +2,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using SabberStoneCore.Actions;
 using SabberStoneCore.Enums;
+using SabberStoneCore.Model;
 using SabberStoneCore.Model.Entities;
 using SabberStoneCore.Tasks.PlayerTasks;
 
@@ -66,15 +68,13 @@ namespace SabberStoneCore.Campaigns
             var enemy = own.Opponent.BoardZone.Interactable;
             var hand = own.HandZone.ToArray();
             int theirLife = own.Opponent.Hero.Health + own.Opponent.Hero.Armor;
-            int incoming = enemy.Where(card => !card.IsFrozen && !card.CantAttack).Sum(card => card.AttackDamage) +
-                (own.Opponent.Hero.Weapon?.AttackDamage ?? 0);
-            bool danger = own.Hero.Health + own.Hero.Armor <= incoming + 3;
+            bool danger = CampaignTactics.UnderPressure(own);
             int spellPower = own.CurrentSpellPower;
             int readyAttack = legal.Where(task => task.Target == own.Opponent.Hero && IsAttack(task))
                 .GroupBy(task => task.Source?.Id ?? own.Hero.Id).Sum(group =>
                 {
                     var attacker = group.First().Source as Character ?? own.Hero;
-                    return attacker.AttackDamage * Math.Max(1, (attacker.HasWindfury ? 2 : 1) - attacker.NumAttacksThisTurn);
+                    return attacker.AttackDamage * Math.Max(1, CombatRules.AttackLimit(attacker) - attacker.NumAttacksThisTurn);
                 });
             if (readyAttack >= theirLife)
                 return legal.First(task => task.Target == own.Opponent.Hero && IsAttack(task));
@@ -87,7 +87,8 @@ namespace SabberStoneCore.Campaigns
                     card.Card.Id == "CS2_031" ? 4 + spellPower :
                     DirectDamage(card.Card.Id, own, own.Opponent.Hero, spellPower))) is PlayerTask setup)
                 return setup;
-            if (strategy?.ChooseSequence(own, legal, danger) is PlayerTask sequence)
+            var view = new Lazy<Game>(() => CampaignTactics.CreateView(own, hideOpponentSecrets: true));
+            if (strategy?.ChooseSequence(own, legal, danger) is PlayerTask sequence && SafeTarget(sequence))
                 return sequence;
             bool combo = plan is CampaignDeckPlan.Ramp or CampaignDeckPlan.Token;
             double trade = strategy?.TradeWeight ?? 1;
@@ -102,8 +103,7 @@ namespace SabberStoneCore.Campaigns
             if (danger && theirLife > readyAttack) face *= .68;
 
             // The same legality and tactical priorities are used by HsSim and the client.
-            PlayerTask best = null;
-            double bestScore = double.NegativeInfinity;
+            var scored = new List<(PlayerTask Task, double Score)>(legal.Count);
             foreach (var task in legal)
             {
                 double score;
@@ -284,13 +284,15 @@ namespace SabberStoneCore.Campaigns
                 }
                 else score = task.PlayerTaskType == PlayerTaskType.END_TURN ? 0 : -1000;
 
-                if (score > bestScore)
-                {
-                    best = task;
-                    bestScore = score;
-                }
+                scored.Add((task, score));
             }
-            return best;
+            var ordered = scored.OrderByDescending(item => item.Score).Select(item => item.Task).ToArray();
+            var safe = ordered.Where(SafeTarget);
+            return (danger && own.Choice == null ? CampaignTactics.FindDefense(view.Value, own.Id, safe) : null)
+                ?? safe.FirstOrDefault() ?? ordered[0];
+
+            bool SafeTarget(PlayerTask task) => task.Target != own.Hero ||
+                !CampaignTactics.HarmsOwnHero(view.Value, own, task);
         }
 
         private static PlayerTask Finish(Controller own, IReadOnlyList<PlayerTask> legal, IPlayable[] hand,

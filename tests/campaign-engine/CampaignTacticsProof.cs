@@ -7,9 +7,12 @@ using SabberStoneCore.Tasks.PlayerTasks;
 
 internal static class CampaignTacticsProof
 {
-    internal static void Run(CampaignCardCatalog classic, CampaignCardCatalog naxx)
+    internal static void Run(CampaignRules classicRules, CampaignCardCatalog naxx)
     {
+        var classic = classicRules.Cards;
         CheckPaladinOpening(classic);
+        CheckTargetedEffects(classicRules);
+        CheckVisibleLethalDefense(classic);
 
         var druid = Start(classic, CardClass.DRUID, 8, 14);
         AddHand(druid.Player1, "GAME_005", "EX1_571", "CS2_011");
@@ -90,6 +93,115 @@ internal static class CampaignTacticsProof
 
         CheckHiddenDeck(naxx, "CS2_182");
         CheckHiddenDeck(naxx, "CS2_179");
+    }
+
+    private static void CheckTargetedEffects(CampaignRules rules)
+    {
+        var decks = rules.LadderOpponents.Decks.Where(deck => deck.Cards.Any(card => card.Id == "EX1_166"));
+        foreach (var deck in decks)
+        {
+            var game = Start(rules.Cards, CardClass.DRUID, 4, 30, seat: 2);
+            var bot = game.CurrentPlayer;
+            AddHand(bot, "EX1_166");
+            var action = CampaignPilot.Choose(deck, bot, bot.Options());
+            Check(action?.Source?.Card.Id == "EX1_166" && action.Target == bot.Opponent.Hero &&
+                game.Process(action) && bot.Hero.Health == 30 && bot.Opponent.Hero.Health == 28,
+                deck.Id + " points the chosen damage effect at the opposing hero");
+        }
+
+        foreach (var (id, mana, damage) in new[] { ("CS2_141", 3, 1), ("CS2_150", 5, 2) })
+        {
+            var game = Start(rules.Cards, CardClass.PALADIN, mana, 30, seat: 2);
+            var bot = game.CurrentPlayer;
+            AddHand(bot, id);
+            var action = Choose(game, CampaignDeckPlan.Tempo);
+            Check(action?.Source?.Card.Id == id && action.Target == bot.Opponent.Hero &&
+                game.Process(action) && bot.Hero.Health == 30 && bot.Opponent.Hero.Health == 30 - damage,
+                id + " points its battlecry at the opposing hero in the Arena policy");
+        }
+
+        foreach (string secretId in new[] { "EX1_287", "EX1_289" })
+        {
+            var game = Start(rules.Cards, CardClass.PALADIN, 3, 30, seat: 2);
+            var bot = game.CurrentPlayer;
+            var enemy = bot.Opponent;
+            Check(game.Process(EndTurnTask.Any(bot)), "the opponent gets a turn to play a secret");
+            enemy.BaseMana = 3;
+            AddHand(enemy, secretId);
+            Check(game.Process(enemy.Options().First(task => task.Source?.Card.Id == secretId)) &&
+                game.Process(EndTurnTask.Any(enemy)), "the opponent plays the secret and passes");
+            bot.BaseMana = 3;
+            AddHand(bot, "CS2_141");
+            var action = Choose(game, CampaignDeckPlan.Tempo);
+            Check(action?.Source?.Card.Id == "CS2_141" && action.Target == enemy.Hero &&
+                enemy.SecretZone.Single().Card.Id == secretId && bot.Hero.Health == 30 && enemy.Hero.Health == 30,
+                "target selection leaves the real heroes and hidden secret untouched");
+        }
+
+        var healing = Start(rules.Cards, CardClass.PRIEST, 2, 30);
+        healing.CurrentPlayer.Hero.Damage = 2;
+        var heal = Choose(healing, CampaignDeckPlan.Tempo);
+        Check(heal?.PlayerTaskType == PlayerTaskType.HERO_POWER && heal.Target == healing.CurrentPlayer.Hero &&
+            healing.Process(heal) && healing.CurrentPlayer.Hero.Health == 30, "the bot can still heal its hero");
+
+        var tapGame = Start(rules.Cards, CardClass.WARLOCK, 2, 30);
+        var tap = Choose(tapGame, CampaignDeckPlan.Handlock);
+        Check(tap?.PlayerTaskType == PlayerTaskType.HERO_POWER && tapGame.Process(tap) &&
+            tapGame.CurrentPlayer.Hero.Health == 28 && tapGame.CurrentPlayer.HandZone.Count == 1,
+            "the untargeted hero power can spend health to draw");
+    }
+
+    private static void CheckVisibleLethalDefense(CampaignCardCatalog classic)
+    {
+        var game = Start(classic, CardClass.PALADIN, 4, 30, seat: 2);
+        var bot = game.CurrentPlayer;
+        AddHand(bot, "CS2_182");
+        Check(game.Process(bot.Options().First(task => task.Source?.Card.Id == "CS2_182")), "the defender is played");
+        PassRound(game);
+        bot.BaseMana = 0;
+        bot.Hero.Damage = 26;
+        bot.BoardZone.Single().Damage = 1;
+        AddMinion(bot.Opponent, "CS2_182");
+        bot.Opponent.BoardZone.Single().Damage = 1;
+        AddMinion(bot.Opponent, "CS2_189");
+
+        var trade = Choose(game, CampaignDeckPlan.Tempo);
+        Check(trade?.PlayerTaskType == PlayerTaskType.MINION_ATTACK && trade.Target?.Card.Id == "CS2_182" &&
+            game.Process(trade), "trading into the larger attacker prevents visible lethal");
+        Check(game.Process(EndTurnTask.Any(bot)), "the bot ends the turn");
+        var swing = bot.Opponent.Options().Single(task => task.PlayerTaskType == PlayerTaskType.MINION_ATTACK &&
+            task.Target == bot.Hero);
+        Check(game.Process(swing) && bot.Hero.Health == 3, "the bot survives the remaining attack");
+
+        foreach (var smallAttackers in new[] { new[] { "CS2_120" }, Enumerable.Repeat("CS2_231", 5).ToArray() })
+        {
+            var mage = Start(classic, CardClass.MAGE, 2, 30);
+            mage.CurrentPlayer.Hero.Damage = 18;
+            AddHand(mage.CurrentPlayer, "CS2_024");
+            AddMinion(mage.CurrentPlayer.Opponent, "CS2_200");
+            mage.CurrentPlayer.Opponent.BoardZone.Single().HasWindfury = true;
+            foreach (string id in smallAttackers)
+                AddMinion(mage.CurrentPlayer.Opponent, id);
+            var freeze = Choose(mage, CampaignDeckPlan.Tempo);
+            Check(freeze?.Source?.Card.Id == "CS2_024" && freeze.Target?.Card.Id == "CS2_200" &&
+                mage.Process(freeze) && freeze.Target.IsFrozen,
+                "freezing the Windfury attacker is better than killing a smaller one");
+        }
+
+        var guarded = Start(classic, CardClass.PALADIN, 2, 30, seat: 2);
+        var defender = guarded.CurrentPlayer;
+        defender.Hero.Damage = 26;
+        AddHand(defender, "EX1_058");
+        AddMinion(defender, "CS2_231");
+        AddMinion(defender, "CS2_200");
+        foreach (var minion in defender.BoardZone)
+            minion.IsExhausted = true;
+        AddMinion(defender.Opponent, "CS2_189");
+        AddMinion(defender.Opponent, "CS2_182");
+        var taunt = Choose(guarded, CampaignDeckPlan.Tempo);
+        Check(taunt?.Source?.Card.Id == "EX1_058" && guarded.Process(taunt) &&
+            defender.BoardZone.Single(minion => minion.Card.Id == "CS2_200").HasTaunt,
+            "the placement gives Taunt to the minion that can survive the opposing attacks");
     }
 
     private static void CheckPaladinOpening(CampaignCardCatalog classic)
