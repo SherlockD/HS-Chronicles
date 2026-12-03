@@ -294,7 +294,7 @@ internal sealed class NativeCampaignMenu : IDisposable
             yield return new Row("missing." + card.Key, $"{label} ×{card.Value - count}", null);
         }
         if (!hasMissing)
-            yield return new Row("recipe.complete", NativeCampaignText.Local("Все карты собраны", "All cards collected"), null);
+            yield return new Row("recipe.complete", NativeCampaignText.Local("Все карты собраны", "Recipe complete"), null);
     }
 
     private static string State(bool completed, bool unlocked) => completed
