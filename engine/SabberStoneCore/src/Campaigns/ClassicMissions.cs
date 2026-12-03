@@ -41,7 +41,7 @@ namespace SabberStoneCore.Campaigns
             GoalRu = goalRu;
             GoalEn = goalEn;
             Target = target;
-            Scrolls = scrolls;
+            Scrolls = scrolls * CampaignRoadmap.ScrollScale;
             HeroClass = heroClass;
         }
     }
@@ -96,8 +96,8 @@ namespace SabberStoneCore.Campaigns
             Class(ClassicMissionId.Warlock, CardClass.WARLOCK, "Чернокнижник", "Warlock", "Доберите 4 карты силой героя.", "Draw four cards with your Hero Power.", 4),
             Class(ClassicMissionId.Warrior, CardClass.WARRIOR, "Воин", "Warrior", "Получите 8 брони силой героя.", "Gain 8 Armor with your Hero Power.", 8),
 
-            Arena(ClassicMissionId.ArenaRun, "Первый заход", "First Run", "Завершите заход с 3 поражениями или 12 победами.", "Finish a run at three losses or twelve wins.", 1, 3),
             Arena(ClassicMissionId.ArenaWin, "Есть победа!", "On the Board", "Выиграйте бой на Арене.", "Win an Arena match.", 1, 2),
+            Arena(ClassicMissionId.ArenaRun, "Первый заход", "First Run", "Завершите заход с 3 поражениями или 12 победами.", "Finish a run at three losses or twelve wins.", 1, 3),
             Arena(ClassicMissionId.ArenaSixTotal, "Освоился", "Getting the Hang of It", "Наберите 6 побед за любые заходы.", "Win six matches across any Arena runs.", 6, 3),
             Arena(ClassicMissionId.ArenaClasses, "Две разные колоды", "Two Different Drafts", "Выиграйте по бою двумя разными классами на Арене.", "Win a match with each of two different classes in Arena.", 2, 3),
             Arena(ClassicMissionId.ArenaThree, "Крепкий заход", "Solid Run", "Наберите 3 победы за один заход.", "Reach three wins in a single run.", 3, 4),
@@ -112,7 +112,9 @@ namespace SabberStoneCore.Campaigns
         private readonly Dictionary<ClassicMissionId, int> _counts;
         private readonly HashSet<string> _acquired;
         private readonly HashSet<CardClass> _arenaClasses;
+        private readonly HashSet<ClassicMissionId> _activeForMatch;
         private int _rankedWins;
+        private CardClass? _lastRankedClass;
 
         internal ClassicMissions()
         {
@@ -121,12 +123,14 @@ namespace SabberStoneCore.Campaigns
             _arenaClasses = new HashSet<CardClass>();
         }
 
-        private ClassicMissions(ClassicMissions original)
+        private ClassicMissions(ClassicMissions original, HashSet<ClassicMissionId> activeForMatch)
         {
             _counts = new Dictionary<ClassicMissionId, int>(original._counts);
             _acquired = new HashSet<string>(original._acquired, StringComparer.Ordinal);
             _arenaClasses = new HashSet<CardClass>(original._arenaClasses);
+            _activeForMatch = activeForMatch;
             _rankedWins = original._rankedWins;
+            _lastRankedClass = original._lastRankedClass;
         }
 
         internal static bool SupportedEra(string era) =>
@@ -147,10 +151,53 @@ namespace SabberStoneCore.Campaigns
         internal CampaignMissionProgress[] View(string era) => Missions.Where(m => InEra(m, era))
             .Select(m => new CampaignMissionProgress(m, Value(m.Id))).ToArray();
 
-        internal ClassicMissions WithMatch(string era, Game game, bool qualified, LadderOutcome outcome, LadderPosition before,
+        private static int UnlockAt(CampaignMission mission) => CampaignRoadmap.ScrollScale * (mission.Id switch
+        {
+            ClassicMissionId.FirstMatch or ClassicMissionId.FirstWin or ClassicMissionId.Opening => 0,
+            ClassicMissionId.Upgrade or ClassicMissionId.HeroPower => 2,
+            ClassicMissionId.SettledDeck or ClassicMissionId.Trade or ClassicMissionId.Deathrattles => 4,
+            ClassicMissionId.SpellRemoval or ClassicMissionId.HeavyMinion => 8,
+            ClassicMissionId.RetakeBoard or ClassicMissionId.DecisiveTurn => 15,
+            ClassicMissionId.Comeback or ClassicMissionId.PlatinumWins => 25,
+            _ => mission.Group switch
+            {
+                CampaignMissionGroup.Rank => 2,
+                CampaignMissionGroup.Class => 15,
+                CampaignMissionGroup.Arena => 4,
+                _ => throw new InvalidOperationException("Missing campaign mission unlock.")
+            }
+        });
+
+        private IEnumerable<CampaignMission> Active(string era, int scrolls, CardClass hero)
+        {
+            int playSlots = scrolls == 0 ? 3 : 2;
+            return Missions.Where(mission => InEra(mission, era) && !IsComplete(mission.Id) && UnlockAt(mission) <= scrolls &&
+                    (mission.Group != CampaignMissionGroup.Class || mission.HeroClass == hero))
+                .OrderBy(UnlockAt).GroupBy(mission => mission.Group)
+                .SelectMany(group => group.Take(group.Key == CampaignMissionGroup.Play ? playSlots : 1));
+        }
+
+        internal CampaignMissionProgress[] ActiveView(string era, int scrolls, CardClass defaultHero, CardClass? arenaHero)
+        {
+            var hero = _lastRankedClass ?? defaultHero;
+            var missions = Active(era, scrolls, hero);
+            if (arenaHero is CardClass draft && draft != hero)
+                missions = missions.Concat(Active(era, scrolls, draft).Where(mission => mission.Group == CampaignMissionGroup.Class));
+            return missions.Select(m => new CampaignMissionProgress(m, Value(m.Id))).ToArray();
+        }
+
+        internal int? NextUnlock(string era, int scrolls) => Missions
+            .Where(mission => InEra(mission, era) && !IsComplete(mission.Id) && UnlockAt(mission) > scrolls)
+            .Select(mission => (int?)UnlockAt(mission)).Min();
+
+        internal ClassicMissions WithMatch(string era, int scrolls, Game game, bool qualified, LadderOutcome outcome, LadderPosition before,
             LadderPosition after, int? arenaWins, bool arenaEnded, out CampaignMissionProgress[] changes)
         {
-            var next = new ClassicMissions(this);
+            // A milestone reached in this match only opens quests for a later match.
+            var hero = ClassicMissionMatch.HeroClass(game);
+            var active = Active(era, scrolls, hero).Select(mission => mission.Id).ToHashSet();
+            var next = new ClassicMissions(this, active);
+            if (before != null && HasClassMission(hero)) next._lastRankedClass = hero;
             bool won = outcome == LadderOutcome.Win;
             if (before != null && qualified)
             {
@@ -161,8 +208,11 @@ namespace SabberStoneCore.Campaigns
                 if (won)
                 {
                     next.Add(ClassicMissionId.FirstWin, 1);
-                    next._rankedWins = Math.Min(next._rankedWins + 1, 3);
-                    if (next._rankedWins == 3) next.Raise(ClassicMissionId.SettledDeck, 5);
+                    if (active.Contains(ClassicMissionId.SettledDeck))
+                    {
+                        next._rankedWins = Math.Min(next._rankedWins + 1, 3);
+                        if (next._rankedWins == 3) next.Raise(ClassicMissionId.SettledDeck, 5);
+                    }
                     if (before.StarIndex >= ById[ClassicMissionId.PlatinumTen].Target)
                         next.Add(ClassicMissionId.PlatinumWins, 1);
                 }
@@ -177,7 +227,7 @@ namespace SabberStoneCore.Campaigns
                 {
                     next.Add(ClassicMissionId.ArenaWin, 1);
                     next.Add(ClassicMissionId.ArenaSixTotal, 1);
-                    if (next._arenaClasses.Count < 2 && next._arenaClasses.Add(ClassicMissionMatch.HeroClass(game)))
+                    if (active.Contains(ClassicMissionId.ArenaClasses) && next._arenaClasses.Add(hero))
                         next.Raise(ClassicMissionId.ArenaClasses, next._arenaClasses.Count);
                     next.Raise(ClassicMissionId.ArenaThree, wins);
                     next.Raise(ClassicMissionId.ArenaSeven, wins);
@@ -194,10 +244,11 @@ namespace SabberStoneCore.Campaigns
 
         private void Raise(ClassicMissionId id, int value)
         {
-            if (value > Value(id)) _counts[id] = Math.Min(value, ById[id].Target);
+            if (_activeForMatch.Contains(id) && value > Value(id)) _counts[id] = Math.Min(value, ById[id].Target);
         }
 
         internal XElement Write() => new XElement("Missions", new XAttribute("rankedWins", _rankedWins),
+            _lastRankedClass is CardClass hero ? new XAttribute("lastRankedClass", hero) : null,
             _counts.OrderBy(pair => pair.Key).Select(pair => new XElement("Progress",
                 new XAttribute("id", ById[pair.Key].Key), new XAttribute("value", pair.Value))),
             _acquired.OrderBy(id => id, StringComparer.Ordinal).Select(id => new XElement("Acquired", new XAttribute("id", id))),
@@ -206,6 +257,11 @@ namespace SabberStoneCore.Campaigns
         internal static ClassicMissions Read(XElement root, CampaignRules rules, string era)
         {
             var state = new ClassicMissions { _rankedWins = CampaignRules.Number(root, "rankedWins", 0, 3) };
+            if ((string)root.Attribute("lastRankedClass") is string rankedClass)
+            {
+                if (!TryReadClass(rankedClass, out var hero)) throw InvalidProgress();
+                state._lastRankedClass = hero;
+            }
             foreach (var row in root.Elements())
             {
                 if (row.HasElements) throw InvalidProgress();
@@ -216,9 +272,7 @@ namespace SabberStoneCore.Campaigns
                         id == mission.Key && InEra(mission, era) &&
                         state._counts.TryAdd(key, CampaignRules.Number(row, "value", 1, mission.Target)),
                     "Acquired" => rules.CanOwn(id) && state._acquired.Add(id),
-                    "ArenaClass" => HasArena(era) && Enum.TryParse<CardClass>(id, out var heroClass) && id == heroClass.ToString() &&
-                        Missions.Any(mission => mission.Group == CampaignMissionGroup.Class && mission.HeroClass == heroClass) &&
-                        state._arenaClasses.Add(heroClass),
+                    "ArenaClass" => HasArena(era) && TryReadClass(id, out var heroClass) && state._arenaClasses.Add(heroClass),
                     _ => false
                 };
                 if (!accepted) throw InvalidProgress();
@@ -229,6 +283,12 @@ namespace SabberStoneCore.Campaigns
                 throw InvalidProgress();
             return state;
         }
+
+        private static bool TryReadClass(string id, out CardClass hero) =>
+            Enum.TryParse(id, out hero) && id == hero.ToString() && HasClassMission(hero);
+
+        private static bool HasClassMission(CardClass hero) =>
+            Missions.Any(mission => mission.Group == CampaignMissionGroup.Class && mission.HeroClass == hero);
 
         private static System.IO.InvalidDataException InvalidProgress() =>
             new System.IO.InvalidDataException("Invalid Classic mission progress.");

@@ -24,7 +24,7 @@ namespace SabberStoneCore.Campaigns
 
         internal static Game Track(Game game, Card hero)
         {
-            if (game.CampaignCards.Id == CampaignEraCatalog.FirstEraId)
+            if (ClassicMissions.SupportedEra(game.CampaignCards.Id))
                 Tracked.Add(game, new Evidence { HeroClass = hero.Class });
             return game;
         }

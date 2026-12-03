@@ -326,7 +326,13 @@ var hooks = new[] {
     ("Hearthstone.Progression.JournalTrayDisplay", "HandleTabSelected", "NativeAchievements", "TabSelected"),
     ("Hearthstone.Progression.JournalButton", "HandleEvent", "NativeAchievements", "JournalButtonEvent"),
     ("Hearthstone.Progression.JournalButton", "ShowJournal", "NativeAchievements", "JournalButtonShow"),
-    ("Hearthstone.Progression.AchievementInspectionPopup", "UpdateAchievement", "NativeAchievements", "InspectionDetail")
+    ("Hearthstone.Progression.AchievementInspectionPopup", "UpdateAchievement", "NativeAchievements", "InspectionDetail"),
+    // The local campaign supplies its own reward nodes and saves claims before the offline popup refreshes.
+    ("Hearthstone.Progression.RewardTrackDisplay", "InitializePages", "NativeCampaignRewardTrack", "OpenPage"),
+    ("Hearthstone.Progression.RewardTrackDisplay", "Update", "NativeCampaignRewardTrack", "UpdatePage"),
+    ("Hearthstone.Progression.RewardTrackDisplay", "SetPageData", "NativeCampaignRewardTrack", "PageChanged"),
+    ("Hearthstone.Progression.RewardTrack", "SetRewardTrackNodePage", "NativeCampaignRewardTrack", "BindPage"),
+    ("RewardTrackItemClaimListener", "ClaimReward", "NativeCampaignRewardTrack", "Claim")
 };
 var failures = new List<string>();
 // Creation portrait (#119): the plugin reads the texture of an AssetHandle<Texture> by reflection (its assembly is not referenced).
@@ -447,7 +453,7 @@ foreach (var (typeName, methodName, patchType, patchName) in hooks)
         else if (name.StartsWith("___", StringComparison.Ordinal))
         {
             var field = Field(gameMetadata, typeName, name.Substring(3));
-            expected = field.DecodeSignature(signatures, (object)null) + "&";
+            expected = field.DecodeSignature(signatures, (object)null);
         }
         else
         {
@@ -1707,7 +1713,10 @@ static int? TryEnumValue(MetadataReader reader, string typeName, string fieldNam
 }
 static FieldDefinition Field(MetadataReader reader, string typeName, string fieldName)
 {
-    return reader.TypeDefinitions.Select(reader.GetTypeDefinition).Where(t => reader.GetString(t.Name) == typeName)
+    int dot = typeName.LastIndexOf('.');
+    string space = dot < 0 ? null : typeName.Substring(0, dot), shortName = typeName.Substring(dot + 1);
+    return reader.TypeDefinitions.Select(reader.GetTypeDefinition).Where(t => reader.GetString(t.Name) == shortName
+            && (space == null || reader.GetString(t.Namespace) == space))
         .SelectMany(type => type.GetFields()).Select(reader.GetFieldDefinition).Single(f => reader.GetString(f.Name) == fieldName);
 }
 static HashSet<string> UserStrings(MetadataReader reader)

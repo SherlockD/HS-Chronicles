@@ -124,6 +124,12 @@ internal sealed class NativeCampaignMenu : IDisposable
 
     private void OpenRoadmap(string era)
     {
+        if (NativeCampaignQuests.TrackAvailable)
+        {
+            CloseToHub();
+            NativeCampaignQuests.QueueRoadmap(profile, era);
+            return;
+        }
         roadmapEra = era;
         Open(Screen.Roadmap);
         var rewards = profile.Roadmap(era).Rewards;

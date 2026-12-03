@@ -53,8 +53,8 @@ internal static class CampaignArenaProof
             }
             var reward = service.View();
             Check(reward.Phase == ArenaPhase.RewardPending && reward.Losses == 3 && resumed.Ladder.StarIndex == rank &&
-                resumed.Gold == paidBalance && resumed.UnopenedPacks == packs + 1 && resumed.Roadmap(classic.EraId).Scrolls == 3,
-                "three losses grant one base pack and three mission scrolls without moving rank");
+                resumed.Gold == paidBalance && resumed.UnopenedPacks == packs + 1 && resumed.Roadmap(classic.EraId).Scrolls == 0,
+                "three losses grant one base pack without moving rank or counting unopened quests");
             Check(service.Retire().Reward.PackTypes.Single() == ArenaReward.ClassicPack && resumed.UnopenedPacks == packs + 1,
                 "a repeat request does not pay again");
             Check(service.AcknowledgeReward(reward.RunId).Phase == ArenaPhase.None &&
@@ -76,9 +76,10 @@ internal static class CampaignArenaProof
                 Check(service.StartMatch(out _) && game.Process(ConcedeTask.Any(game.Player2)), "win an Arena match");
                 resumed.CompleteMatch(game);
             }
-            Check(resumed.UnopenedPacks == packs + 5 && resumed.Roadmap(classic.EraId).Scrolls >= scrolls + 35 && resumed.Missions.Count(progress =>
-                progress.Mission.Group == CampaignMissionGroup.Arena && progress.Completed) == 7,
-                "a twelve-win run grants five base packs and scrolls for all earned one-time thresholds");
+            Check(resumed.UnopenedPacks == packs + 5 && resumed.Roadmap(classic.EraId).Scrolls == scrolls + 50 && resumed.Missions.Count(progress =>
+                progress.Mission.Group == CampaignMissionGroup.Arena && progress.Completed) == 2 &&
+                resumed.ActiveMissions.Any(progress => progress.Mission.Key == "ArenaSixTotal" && progress.Value == 0),
+                "a twelve-win run grants five base packs and opens the next Arena quest for later games");
             Check(!CampaignArenaState.Supported(naxx), "Arena only appears in Classic");
             Console.WriteLine("PASS Classic Arena draft, reopen, campaign match and one-time reward");
         }

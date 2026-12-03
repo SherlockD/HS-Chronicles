@@ -10,9 +10,15 @@ internal static class ClassicMissionProof
     internal static void Run(CampaignRules classic)
     {
         var run = new CampaignRun(classic, 49);
-        Check(run.Missions.Count == 38 && run.Missions.Sum(progress => progress.Mission.Scrolls) == 164 &&
+        Check(run.Missions.Count == 38 && run.Missions.Sum(progress => progress.Mission.Scrolls) == 1640 &&
             run.Missions.Where(progress => progress.Mission.Group == CampaignMissionGroup.Rank)
-                .Sum(progress => progress.Mission.Scrolls) == 53, "all agreed missions and rewards are present");
+                .Sum(progress => progress.Mission.Scrolls) == 530, "all agreed missions and rewards are present");
+        Check(run.Roadmap(classic.EraId).Rewards.Select(reward => reward.Scrolls)
+            .SequenceEqual(new[] { 20, 40, 80, 150, 250, 400, 600, 850, 1100, 1640 }),
+            "reward thresholds use the new scroll units");
+        Check(run.ActiveMissions(CardClass.HUNTER).Select(progress => progress.Mission.Key)
+            .SequenceEqual(new[] { "FirstMatch", "FirstWin", "Opening" }) && run.NextMissionUnlock == 20,
+            "a fresh era offers three starter quests and the first unlock threshold");
 
         var game = Start(run, "HERO_05", 1);
         Check(game.Process(ConcedeTask.Any(game.Player1)), "finish an immediate concession");
@@ -31,22 +37,29 @@ internal static class ClassicMissionProof
 
         var reward = run.SettleMatchWithReward();
         Check(reward.Missions.Count(progress => progress.Completed) == 2 && run.UnopenedPacks == 0 &&
-            run.Roadmap(classic.EraId).Scrolls == 4 &&
-            Progress(run, "Hunter").Value == 2, "ranked mission rewards and action facts are credited once");
+            run.Roadmap(classic.EraId).Scrolls == 40 &&
+            Progress(run, "Hunter").Value == 0 && Progress(run, "HeroPower").Value == 0 &&
+            run.ActiveMissions(CardClass.HUNTER).Any(progress => progress.Mission.Key == "Upgrade") &&
+            run.NextMissionUnlock == 80, "one win opens new quests without using actions from that match");
         run.ClaimRoadmapReward(classic, 1);
         Reject(() => run.ClaimRoadmapReward(classic, 1), "the same reward cannot be claimed again");
         Reject(() => run.ClaimRoadmapReward(classic, 2), "a locked reward cannot be claimed");
         var persisted = Save(run);
-        Check((string)persisted.Attribute("schemaVersion") == "6", "mission progress is persisted");
+        Check((string)persisted.Attribute("schemaVersion") == "6" &&
+            (int)persisted.Element("Roadmaps")!.Element("Era")!.Attribute("scrolls")! == 4,
+            "the profile still stores scrolls in the original save units");
+        persisted.Element("Missions")!.Add(new XElement("Progress", new XAttribute("id", "Hunter"), new XAttribute("value", 2)));
         using (var data = new MemoryStream())
         {
             persisted.Save(data);
             data.Position = 0;
             run = CampaignRun.Read(classic, data);
         }
-        Check(run.UnopenedPacks == 1 && Progress(run, "FirstMatch").Completed && Progress(run, "Hunter").Value == 2 &&
+        Check(run.UnopenedPacks == 1 && run.Roadmap(classic.EraId).Scrolls == 40 &&
+            Progress(run, "FirstMatch").Completed && Progress(run, "Hunter").Value == 2 &&
+            !run.ActiveMissions(CardClass.HUNTER).Any(progress => progress.Mission.Key == "Hunter") &&
             !run.Roadmap(classic.EraId).Rewards[0].Claimed && run.Roadmap(classic.EraId).Rewards[1].Claimed,
-            "reload preserves completed and partial missions and specific roadmap claims");
+            "reload preserves completed missions, locked partial progress and specific roadmap claims");
         var cards = run.OpenPack();
         Check(run.NewCards.ToHashSet().SetEquals(cards), "pack contents are marked new");
         var marked = Save(run);
@@ -67,11 +80,12 @@ internal static class ClassicMissionProof
             persisted.Save(data);
             data.Position = 0;
             var migrated = CampaignRun.Read(classic, data);
-            Check(migrated.UnopenedPacks == 1 && migrated.Roadmap(classic.EraId).Rewards.Take(2).All(level => level.Claimed),
+            Check(migrated.UnopenedPacks == 1 && migrated.Roadmap(classic.EraId).Scrolls == 40 &&
+                migrated.Roadmap(classic.EraId).Rewards.Take(2).All(level => level.Claimed),
                 "original pack rewards survive and completed missions do not pay twice");
         }
 
-        for (int seed = 3; !run.Ladder.LegendReached && seed < 100; seed++)
+        for (int seed = 3; !Progress(run, "Legend").Completed && seed < 100; seed++)
         {
             game = Start(run, "HERO_05", seed);
             Check(game.Process(ConcedeTask.Any(game.Player2)), "finish a ladder win");
@@ -79,8 +93,18 @@ internal static class ClassicMissionProof
         }
         Check(run.Ladder.LegendReached && run.Missions.Where(progress => progress.Mission.Group == CampaignMissionGroup.Rank)
             .All(progress => progress.Completed), "every ladder threshold pays even when a win skips ranks");
-        Check(run.UnopenedPacks == 0 && run.Roadmap(classic.EraId).Scrolls == 53 + 4 + 3 + 5 && Progress(run, "SettledDeck").Completed,
-            "repeat wins pay the ladder, first-match, deck and Platinum missions exactly once");
+        Check(run.UnopenedPacks == 0 && run.Roadmap(classic.EraId).Scrolls == 570 &&
+            run.ActiveMissions(CardClass.HUNTER).Any(progress => progress.Mission.Key == "Hunter" && progress.Value == 2),
+            "rank pays once and legacy class progress becomes active at its milestone");
+        using (var data = new MemoryStream())
+        {
+            run.Write(data);
+            data.Position = 0;
+            var resumed = CampaignRun.Read(classic, data);
+            var classes = resumed.ActiveMissions(CardClass.WARRIOR, CardClass.MAGE)
+                .Where(progress => progress.Mission.Group == CampaignMissionGroup.Class).Select(progress => progress.Mission.Key);
+            Check(classes.SequenceEqual(new[] { "Hunter", "Mage" }), "journal resumes the played class and shows the active Arena class");
+        }
 
         CheckClass(classic, "HERO_01", "Warrior", 2, _ => null);
         CheckClass(classic, "HERO_02", "Shaman", 1, _ => null);
@@ -115,7 +139,7 @@ internal static class ClassicMissionProof
     private static void CheckClass(CampaignRules classic, string hero, string mission, int expected,
         Func<Game, Minion> target, Action<Game> followup = null)
     {
-        var run = new CampaignRun(classic, 510);
+        var run = StartWithCompleted(classic, 510, "FirstMatch", "FirstWin", "Opening", "Upgrade", "HeroPower", "SettledDeck", "Trade");
         var game = Start(run, hero, 8);
         Check(game.Process(HeroPowerTask.Any(game.Player1, target(game))), "resolve " + mission + " hero power");
         followup?.Invoke(game);
@@ -126,7 +150,7 @@ internal static class ClassicMissionProof
 
     private static void CheckTrade(CampaignRules classic)
     {
-        var run = new CampaignRun(classic, 541);
+        var run = StartWithCompleted(classic, 541, "FirstMatch", "FirstWin", "Opening", "Upgrade", "HeroPower");
         var game = Start(run, "HERO_08", 12);
         var attacker = AddMinion(game.Player1, "CS2_182");
         attacker.IsExhausted = false;
@@ -146,6 +170,9 @@ internal static class ClassicMissionProof
         const string hero = "HERO_08";
         const string upgrade = "EX1_008";
         var run = new CampaignRun(classic, 566);
+        var starter = Start(run, hero, 52);
+        Check(starter.Process(ConcedeTask.Any(starter.Player2)), "unlock the upgrade quest");
+        run.SettleMatchWithReward();
         run.Craft(upgrade);
         var deck = run.DefaultDeck(hero).Cards.ToDictionary(pair => pair.Key, pair => pair.Value);
         if (!deck.ContainsKey(upgrade))
@@ -185,6 +212,21 @@ internal static class ClassicMissionProof
 
     private static CampaignMissionProgress Progress(CampaignRun run, string id) =>
         run.Missions.Single(progress => progress.Mission.Key == id);
+
+    private static CampaignRun StartWithCompleted(CampaignRules rules, int seed, params string[] keys)
+    {
+        var run = new CampaignRun(rules, seed);
+        var save = Save(run);
+        var missions = keys.Select(key => Progress(run, key).Mission).ToArray();
+        save.Element("Missions")!.Add(missions.Select(mission =>
+            new XElement("Progress", new XAttribute("id", mission.Key), new XAttribute("value", mission.Target))));
+        save.Element("Roadmaps")!.Add(new XElement("Era", new XAttribute("id", rules.EraId),
+            new XAttribute("scrolls", missions.Sum(mission => mission.Scrolls) / 10), new XAttribute("claimed", 0)));
+        using var data = new MemoryStream();
+        save.Save(data);
+        data.Position = 0;
+        return CampaignRun.Read(rules, data);
+    }
 
     private static XElement Save(CampaignRun run)
     {

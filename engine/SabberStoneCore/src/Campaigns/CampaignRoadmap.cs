@@ -23,6 +23,7 @@ namespace SabberStoneCore.Campaigns
 
     internal readonly struct CampaignRoadmap
     {
+        internal const int ScrollScale = 10;
         private static readonly int[] Thresholds = { 2, 4, 8, 15, 25, 40, 60, 85, 110 };
         private static readonly int[] Packs = { 1, 1, 2, 2, 3, 3, 4, 4, 5, 6 };
 
@@ -39,7 +40,8 @@ namespace SabberStoneCore.Campaigns
 
         internal CampaignRoadmapReward[] Rewards(string era)
         {
-            var thresholds = Thresholds.Append(ClassicMissions.ScrollLimit(era)).ToArray();
+            var thresholds = Thresholds.Select(threshold => threshold * ScrollScale)
+                .Append(ClassicMissions.ScrollLimit(era)).ToArray();
             var rewards = new CampaignRoadmapReward[thresholds.Length];
             for (int i = 0; i < thresholds.Length; i++)
                 rewards[i] = new CampaignRoadmapReward(thresholds[i], Packs[i], Scrolls >= thresholds[i], (Claimed & (1 << i)) != 0);
@@ -57,12 +59,14 @@ namespace SabberStoneCore.Campaigns
             return track;
         }
 
+        // The save format uses the original scroll units so existing balances and claims can be read directly.
         internal XElement Write(string era) => new XElement("Era", new XAttribute("id", era),
-            new XAttribute("scrolls", Scrolls), new XAttribute("claimed", Claimed));
+            new XAttribute("scrolls", Scrolls / ScrollScale), new XAttribute("claimed", Claimed));
 
         internal static CampaignRoadmap Read(string era, XElement row)
         {
-            var track = new CampaignRoadmap(CampaignRules.Number(row, "scrolls", 1, ClassicMissions.ScrollLimit(era)),
+            int storedScrolls = CampaignRules.Number(row, "scrolls", 1, ClassicMissions.ScrollLimit(era) / ScrollScale);
+            var track = new CampaignRoadmap(storedScrolls * ScrollScale,
                 CampaignRules.Number(row, "claimed", 0, (1 << Packs.Length) - 1));
             if (track.Rewards(era).Any(reward => reward.Claimed && !reward.Unlocked))
                 throw new InvalidDataException("A locked campaign reward was claimed.");

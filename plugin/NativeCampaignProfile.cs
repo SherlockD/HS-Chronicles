@@ -48,6 +48,9 @@ internal sealed partial class NativeCampaignProfile : IDisposable
     internal IReadOnlyList<(string EraId, string OfferId)> SealedPacks => run.SealedPacks;
     internal bool HasMissions => run.HasMissions;
     internal IReadOnlyList<CampaignMissionProgress> Missions => run.Missions;
+    internal IReadOnlyList<CampaignMissionProgress> ActiveMissions =>
+        run.ActiveMissions(Rules.Cards.FromId(HeroId).Class, Rules.Cards.FromId(ActiveArena?.Hero)?.Class);
+    internal int? NextMissionUnlock => run.NextMissionUnlock;
 
     internal sealed class Slot
     {

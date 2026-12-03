@@ -24,7 +24,8 @@ internal static class NativeCampaignQuests
     private static readonly Dictionary<int, CampaignMissionProgress> models = new Dictionary<int, CampaignMissionProgress>();
     private static readonly List<CampaignMissionProgress> notices = new List<CampaignMissionProgress>();
     private static ManualLogSource log;
-    private static NativeCampaignProfile owner, noticeOwner;
+    private static NativeCampaignProfile owner, noticeOwner, queuedOwner;
+    private static string era, queuedEra;
     private static WidgetInstance widget;
     private static JournalPopup popup;
     private static float readyWait, nextDrawerRefresh;
@@ -32,17 +33,19 @@ internal static class NativeCampaignQuests
     private static string[] icons;
 
     internal static bool Available => enabled && NativeCampaignHub.Profile?.HasMissions == true;
+    internal static bool TrackAvailable => Available && NativeCampaignRewardTrack.Available;
     internal static bool BlocksHome => widget != null;
     internal static string JournalLabel => NativeStrings.Get("GLUE_BOX_JOURNAL", NativeCampaignText.Local("Журнал", "Journal"));
 
     internal static void Initialize(Harmony harmony, ManualLogSource logger)
     {
         log = logger;
+        try { NativeCampaignRewardTrack.Initialize(harmony, logger); }
+        catch (Exception error) { log.LogWarning("CAMPAIGN_TRACK unavailable: " + error); }
         Patch(typeof(JournalButton), "HandleEvent", nameof(DrawerClick));
         Patch(typeof(JournalPopup), "HandleEvent", nameof(PopupEvent));
         Patch(typeof(JournalPopup), "UpdateJournalMeta", nameof(KeepLocalMeta));
         Patch(typeof(JournalPopup), "OnDestroy", nameof(PopupDestroyed), postfix: true);
-        Patch(typeof(JournalTrayDisplay), "HandleTabSelected", nameof(KeepQuestTab));
         Patch(typeof(ProgressionQuestLog), "UpdateDailyWeeklyQuestLists", nameof(UseLocalLists));
         Patch(typeof(QuestManager), "CreateQuestDataModelById", nameof(UseLocalQuest));
         Patch(typeof(QuestManager), "GetPlayerQuestStateById", nameof(UseLocalQuestState));
@@ -62,28 +65,41 @@ internal static class NativeCampaignQuests
         if (!Available || eventName != "BUTTON_CLICKED" || Box.Get()?.m_journalButtonWidget is not WidgetInstance drawer ||
             !__instance.transform.IsChildOf(drawer.transform))
             return true;
-        Open();
+        Open(NativeCampaignHub.Profile.Rules.EraId);
         return false;
     }
 
-    private static void Open()
+    internal static void QueueRoadmap(NativeCampaignProfile profile, string eraId)
     {
-        if (!Available || BlocksHome || JournalPopup.s_isShowing || !NativeCampaignHub.CanOpenJournal ||
-            Box.Get()?.IsInStateWithButtons() != true) return;
+        queuedOwner = profile;
+        queuedEra = eraId;
+    }
+
+    private static bool CanOpen() => Available && !BlocksHome && !JournalPopup.s_isShowing &&
+        NativeCampaignHub.CanOpenJournal && Box.Get()?.IsInStateWithButtons() == true;
+
+    private static void Open(string eraId)
+    {
+        if (!CanOpen()) return;
         try
         {
             owner = NativeCampaignHub.Profile;
+            era = eraId;
             models.Clear();
-            var missions = owner.Missions;
-            for (int i = 0; i < missions.Count; i++) models.Add(FirstQuestId + i, missions[i]);
-            JournalTrayDisplay.SetActiveTabForTrackType(Global.RewardTrackType.GLOBAL, JournalTrayDisplay.JournalTab.Quest);
+            if (era == owner.Rules.EraId)
+            {
+                var ids = MissionIds(owner);
+                foreach (var progress in owner.ActiveMissions) models.Add(ids[progress.Mission.Key], progress);
+            }
+            var tab = TrackAvailable ? JournalTrayDisplay.JournalTab.Reward : JournalTrayDisplay.JournalTab.Quest;
+            JournalTrayDisplay.SetActiveTabForTrackType(Global.RewardTrackType.GLOBAL, tab);
             var meta = new JournalMetaDataModel
             {
-                TabIndex = (int)JournalTrayDisplay.JournalTab.Quest,
-                HidingAllBadges = true,
+                TabIndex = (int)tab,
                 HasSeenWelcomeApprentice = true,
                 HasPassedTavernGuideButtonIntro = true
             };
+            if (TrackAvailable) NativeCampaignRewardTrack.Open(owner, era, meta);
             var created = WidgetInstance.Create(NativeAchievements.JournalPrefab)
                 ?? throw new InvalidOperationException("Journal widget unavailable.");
             widget = created;
@@ -112,15 +128,20 @@ internal static class NativeCampaignQuests
         !Owns(__instance) || eventName == "CODE_CLOSE";
 
     private static bool KeepLocalMeta(JournalPopup __instance) => !Owns(__instance);
-    private static bool KeepQuestTab(JournalTrayDisplay __instance) => !Owns(__instance) ||
-        __instance.GetActiveJournalTab() == JournalTrayDisplay.JournalTab.Quest;
-
     private static void HideOtherTabs()
     {
         var tabs = popup.GetComponentsInChildren<Transform>(true).FirstOrDefault(node => node.name == "ButtonManager");
         if (tabs == null) return;
         foreach (Transform tab in tabs)
-            if (tab.name != "QuestButton" && tab.gameObject.activeSelf) tab.gameObject.SetActive(false);
+        {
+            bool visible = tab.name switch
+            {
+                "RewardButton" => TrackAvailable,
+                "QuestButton" => era == owner.Rules.EraId,
+                _ => false
+            };
+            if (!visible && tab.gameObject.activeSelf) tab.gameObject.SetActive(false);
+        }
     }
 
     private static void PopupDestroyed(JournalPopup __instance)
@@ -144,41 +165,46 @@ internal static class NativeCampaignQuests
         widget = null;
         popup = null;
         owner = null;
+        era = null;
         models.Clear();
+        NativeCampaignRewardTrack.Clear();
     }
 
     private static bool UseLocalLists(ProgressionQuestLog __instance)
     {
         if (!Owns(__instance)) return true;
         int slots = Math.Max(1, (int)MaxPerRow.GetValue(__instance));
-        var pending = models.Where(entry => !entry.Value.Completed).OrderBy(entry => entry.Key).ToArray();
-        var hero = owner.Rules.Cards.FromId(owner.HeroId)?.Class;
-
-        var usual = pending.Where(entry => !LongQuest(entry.Value.Mission))
-            .OrderBy(entry => entry.Value.Mission.Group == CampaignMissionGroup.Class && entry.Value.Mission.HeroClass != hero)
-            .ThenByDescending(entry => (double)entry.Value.Value / entry.Value.Mission.Target)
-            .ThenBy(entry => entry.Value.Mission.Scrolls).Take(slots).ToArray();
-        var longer = pending.Where(entry => LongQuest(entry.Value.Mission))
-            .GroupBy(entry => entry.Value.Mission.Group)
-            .Select(group => new Queue<KeyValuePair<int, CampaignMissionProgress>>(group)).ToArray();
-        var chosen = new List<KeyValuePair<int, CampaignMissionProgress>>();
-        while (chosen.Count < slots && longer.Any(queue => queue.Count > 0))
-            foreach (var queue in longer)
-                if (queue.Count > 0 && chosen.Count < slots) chosen.Add(queue.Dequeue());
-
+        var usual = models.Where(entry => entry.Value.Mission.Group is CampaignMissionGroup.Play or CampaignMissionGroup.Class)
+            .Take(slots).ToArray();
+        var special = models.Except(usual).Take(slots).ToArray();
         Bind((Widget)DailyList.GetValue(__instance), usual);
-        Bind((Widget)WeeklyList.GetValue(__instance), chosen);
-        log?.LogInfo($"CAMPAIGN_QUESTS bound native rows {usual.Length}/{chosen.Count}; icons={string.Join(",", icons ?? Array.Empty<string>())}");
-        var textType = GameTypes.ByName("UberText");
-        var textProperty = AccessTools.Property(textType, "Text");
-        if (textType != null && textProperty != null)
-            foreach (var label in __instance.GetComponentsInChildren(textType, true))
-                log?.LogInfo($"CAMPAIGN_QUESTS native text {label.transform.parent?.name}/{label.name} = {textProperty.GetValue(label, null)}");
+        Bind((Widget)WeeklyList.GetValue(__instance), special);
+        LabelQuestRows(__instance, special.Length == 0 ? owner.NextMissionUnlock : null);
         return false;
     }
 
-    private static bool LongQuest(CampaignMission mission) => mission.Group == CampaignMissionGroup.Rank ||
-        mission.Group == CampaignMissionGroup.Arena || mission.Scrolls >= 5;
+    private static void LabelQuestRows(Component questLog, int? nextUnlock)
+    {
+        var textType = GameTypes.ByName("UberText");
+        var text = AccessTools.Property(textType, "Text");
+        if (text?.CanWrite != true) return;
+        string daily = GameStrings.Get("GLUE_PROGRESSION_QUEST_DAILY");
+        string weekly = GameStrings.Get("GLUE_PROGRESSION_QUEST_WEEKLY");
+        foreach (var label in questLog.GetComponentsInChildren(textType, true))
+        {
+            string value = text.GetValue(label, null) as string;
+            if (value == daily)
+                text.SetValue(label, NativeCampaignText.Local("Задания эпохи", "Era Quests"), null);
+            else if (value == weekly)
+                text.SetValue(label, nextUnlock is int scrolls
+                    ? NativeCampaignText.Local($"Следующие на отметке {scrolls}", $"More at {scrolls} scrolls")
+                    : NativeCampaignText.Local("Особые задания", "Challenges"), null);
+        }
+    }
+
+    private static Dictionary<string, int> MissionIds(NativeCampaignProfile profile) =>
+        profile.Missions.Select((progress, index) => (progress.Mission.Key, Id: FirstQuestId + index))
+            .ToDictionary(item => item.Key, item => item.Id, StringComparer.Ordinal);
 
     private static void Bind(Widget list, IEnumerable<KeyValuePair<int, CampaignMissionProgress>> quests)
     {
@@ -278,6 +304,13 @@ internal static class NativeCampaignQuests
     internal static void Update(SceneMgr.Mode mode, Box box)
     {
         if (!enabled) return;
+        if (queuedOwner != null && (!ReferenceEquals(queuedOwner, NativeCampaignHub.Profile) || CanOpen()))
+        {
+            string requested = ReferenceEquals(queuedOwner, NativeCampaignHub.Profile) ? queuedEra : null;
+            queuedOwner = null;
+            queuedEra = null;
+            if (requested != null) Open(requested);
+        }
         if (widget != null)
         {
             if (!ReferenceEquals(owner, NativeCampaignHub.Profile))
@@ -308,13 +341,13 @@ internal static class NativeCampaignQuests
 
         var manager = QuestToastManager.Get();
         if (manager == null || manager.AreToastsActive()) return;
-        var order = noticeOwner.Missions.Select((progress, index) => (progress.Mission.Key, Id: FirstQuestId + index))
-            .ToDictionary(item => item.Key, item => item.Id, StringComparer.Ordinal);
+        var order = MissionIds(noticeOwner);
         int count = Math.Min(3, notices.Count);
         try
         {
             for (int i = 0; i < count; i++)
-                OnProgress.Invoke(manager, new object[] { Project(order[notices[i].Mission.Key], notices[i]) });
+                if (order.TryGetValue(notices[i].Mission.Key, out int id))
+                    OnProgress.Invoke(manager, new object[] { Project(id, notices[i]) });
             manager.ShowNextQuestProgress();
         }
         catch (Exception error) { log?.LogWarning("CAMPAIGN_QUESTS toast: " + error); }

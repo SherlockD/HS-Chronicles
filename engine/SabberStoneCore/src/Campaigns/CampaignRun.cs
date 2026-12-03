@@ -57,6 +57,25 @@ namespace SabberStoneCore.Campaigns
             get { lock (_gate) return ClassicMissions.Available(_rules) ? _missions.View(_rules.EraId) : Array.Empty<CampaignMissionProgress>(); }
         }
 
+        public IReadOnlyList<CampaignMissionProgress> ActiveMissions(CardClass defaultHero, CardClass? arenaHero = null)
+        {
+            lock (_gate)
+                return ClassicMissions.Available(_rules)
+                    ? _missions.ActiveView(_rules.EraId, _roadmaps.GetValueOrDefault(_rules.EraId).Scrolls, defaultHero, arenaHero)
+                    : Array.Empty<CampaignMissionProgress>();
+        }
+
+        public int? NextMissionUnlock
+        {
+            get
+            {
+                lock (_gate)
+                    return ClassicMissions.Available(_rules)
+                        ? _missions.NextUnlock(_rules.EraId, _roadmaps.GetValueOrDefault(_rules.EraId).Scrolls)
+                        : null;
+            }
+        }
+
         public IReadOnlyList<string> NewCards { get { lock (_gate) return _newCards.ToArray(); } }
 
         public (int Scrolls, IReadOnlyList<CampaignRoadmapReward> Rewards) Roadmap(string era)
@@ -570,13 +589,11 @@ namespace SabberStoneCore.Campaigns
             LadderPosition before, int? runWins = null, bool runEnded = false)
         {
             string era = _rules.EraId;
-            var next = _missions.WithMatch(era, match, qualified, outcome, before, _ladder, runWins, runEnded, out var changes);
+            _roadmaps.TryGetValue(era, out var roadmap);
+            var next = _missions.WithMatch(era, roadmap.Scrolls, match, qualified, outcome, before, _ladder, runWins, runEnded, out var changes);
             int scrolls = changes.Where(change => change.Completed).Sum(change => change.Mission.Scrolls);
             if (scrolls > 0)
-            {
-                _roadmaps.TryGetValue(era, out var roadmap);
                 _roadmaps[era] = roadmap.Add(scrolls);
-            }
             _missions = next;
             return changes;
         }
