@@ -36,7 +36,7 @@ internal sealed class NativeCampaignMenu : IDisposable
     internal bool HasProfile => profile != null;
     internal bool AtHub => screen == Screen.Hub;
     internal bool AtProfiles => screen == Screen.Profiles;
-    internal bool HasModes => HasProfile && (Profile.HasMissions || Rules.Encounters.Count != 0 || NextRules != null);
+    internal bool HasModes => HasProfile && (RoadmapEras().Any() || Rules.Encounters.Count != 0 || NextRules != null);
     internal int UnopenedPacks => profile?.UnopenedPacks ?? 0;
     internal bool Playing { get; private set; }
     internal string Status { get; private set; }
@@ -108,6 +108,8 @@ internal sealed class NativeCampaignMenu : IDisposable
 
     private CampaignRules FindRules(string id) => id != null && installedRules.TryGetValue(id, out var rules) ? rules : null;
     private CampaignRules NextRules => FindRules(CampaignEraCatalog.Installed.Next(Rules.EraId)?.Id);
+    private IEnumerable<string> RoadmapEras() => CampaignEraCatalog.Installed.Eras.TakeWhile(era => era.Id != Rules.EraId)
+        .Select(era => era.Id).Append(Rules.EraId).Reverse().Where(id => FindRules(id)?.Content.HasMissions == true);
     internal static string EraTitle(string id) => CampaignEraCatalog.Installed.Find(id)?.Title ?? id;
 
     private static string AdventureTitle(string id)
@@ -206,7 +208,7 @@ internal sealed class NativeCampaignMenu : IDisposable
                     : new Row("quit", NativeStrings.Get("GLOBAL_QUIT", NativeCampaignText.Local("Выход", "Quit")), () => UnityEngine.Application.Quit());
                 break;
             case Screen.Campaign:
-                if (profile.HasMissions)
+                if (RoadmapEras().Any())
                     yield return Navigate("roadmaps", NativeCampaignText.Roadmap, Screen.Roadmaps);
                 if (profile.SavedDecks.Any(deck => deck.Recipe != null))
                     yield return Navigate("recipes", NativeCampaignText.Local("Рецепты колод", "Deck Recipes"), Screen.Recipes);
@@ -222,9 +224,7 @@ internal sealed class NativeCampaignMenu : IDisposable
                 yield return Navigate("back", NativeCampaignText.Back, Screen.Hub);
                 break;
             case Screen.Roadmaps:
-                var visited = CampaignEraCatalog.Installed.Eras.TakeWhile(era => era.Id != Rules.EraId)
-                    .Where(era => installedRules.ContainsKey(era.Id)).Select(era => era.Id).Reverse();
-                foreach (string id in visited.Prepend(Rules.EraId))
+                foreach (string id in RoadmapEras())
                 {
                     int ready = profile.Roadmap(id).Rewards.Count(reward => reward.Unlocked && !reward.Claimed);
                     string label = EraTitle(id) + (ready > 0 ? NativeCampaignText.Local($" · Награды ×{ready}", $" · Rewards ×{ready}") : "");

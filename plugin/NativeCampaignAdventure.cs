@@ -23,6 +23,8 @@ internal static class NativeCampaignAdventure
     private sealed class Route
     {
         internal NativeCampaignProfile Profile;
+        internal CampaignAdventure Adventure;
+        internal AdventureDbId ClientAdventure;
         internal CampaignEncounter First;
         internal Dictionary<int, CampaignEncounter> Encounters = new Dictionary<int, CampaignEncounter>();
         internal Dictionary<int, Wing> Wings = new Dictionary<int, Wing>();
@@ -35,7 +37,7 @@ internal static class NativeCampaignAdventure
     private static ManualLogSource log;
     private static MethodInfo projectProgress;
     private static Route route;
-    private static CampaignRules unavailable;
+    private static (CampaignRules Rules, string AdventureId) unavailable;
     private static bool AtAdventure => route != null && SceneMgr.Get()?.GetMode() == SceneMgr.Mode.ADVENTURE;
 
     internal static void Initialize(Harmony harmony, ManualLogSource logger)
@@ -64,15 +66,17 @@ internal static class NativeCampaignAdventure
 
     internal static bool TryOpen(NativeCampaignProfile profile, string adventureId, Action<CampaignEncounter> play)
     {
-        if (adventureId != "curse-of-naxxramas" || unavailable == profile.Rules) return false;
+        var adventure = CampaignEraCatalog.Installed.FindAdventure(adventureId);
+        if (adventure?.ClientAdventure == null || unavailable == (profile.Rules, adventureId)) return false;
         try
         {
-            var next = BuildRoute(profile, adventureId);
+            var next = BuildRoute(profile, adventure);
             next.Play = play;
             next.Deadline = Time.realtimeSinceStartup + 45f;
             route = next;
             RequestProgress();
-            EnsureNaxxramasPreferences();
+            if (adventure.ClientSaveKey != null)
+                EnsurePreferences(NativeCampaignKey.Resolve<GameSaveKeyId>(adventure.ClientSaveKey));
             SceneMgr.Get().SetNextMode(SceneMgr.Mode.ADVENTURE);
             return true;
         }
@@ -80,26 +84,26 @@ internal static class NativeCampaignAdventure
         {
             log.LogWarning("CAMPAIGN_ADVENTURE_OPEN " + error);
             route = null;
-            unavailable = profile.Rules;
+            unavailable = (profile.Rules, adventureId);
             return false;
         }
     }
 
-    private static void EnsureNaxxramasPreferences()
+    private static void EnsurePreferences(GameSaveKeyId key)
     {
         var saves = GameSaveDataManager.Get();
-        var key = GameSaveKeyId.ADVENTURE_DATA_CLIENT_NAXX;
         if (!saves.IsDataReady(key))
             saves.ApplyGameSaveDataUpdate(new GameSaveDataUpdate { Tuple = new List<GameSaveKey> {
                 new GameSaveKey { Id = (long)key }
             } });
     }
 
-    private static Route BuildRoute(NativeCampaignProfile profile, string adventureId)
+    private static Route BuildRoute(NativeCampaignProfile profile, CampaignAdventure adventure)
     {
-        var next = new Route { Profile = profile };
+        var next = new Route { Profile = profile, Adventure = adventure,
+            ClientAdventure = NativeCampaignKey.Resolve<AdventureDbId>(adventure.ClientAdventure) };
         var missions = GameDbf.AdventureMission.GetRecords().ToLookup(mission => mission.ScenarioId);
-        foreach (var group in profile.Rules.Encounters.Where(boss => boss.AdventureId == adventureId).GroupBy(boss => boss.WingTitle))
+        foreach (var group in profile.Rules.Encounters.Where(boss => boss.AdventureId == adventure.Id).GroupBy(boss => boss.WingTitle))
         {
             var wing = new Wing { First = group.First() };
             foreach (var encounter in group)
@@ -107,7 +111,7 @@ internal static class NativeCampaignAdventure
                 var mission = missions[encounter.ScenarioId].SingleOrDefault();
                 if (mission == null || mission.ReqWingId <= 0 || mission.ReqWingId != mission.GrantsWingId ||
                     (wing.Id != 0 && wing.Id != mission.ReqWingId) ||
-                    GameDbf.Wing.GetRecord(mission.ReqWingId)?.AdventureId != (int)AdventureDbId.NAXXRAMAS)
+                    GameDbf.Wing.GetRecord(mission.ReqWingId)?.AdventureId != (int)next.ClientAdventure)
                     throw new InvalidOperationException("No matching native wing for campaign scenario " + encounter.ScenarioId);
                 wing.Id = mission.ReqWingId;
                 next.Encounters.Add(encounter.ScenarioId, encounter);
@@ -124,7 +128,7 @@ internal static class NativeCampaignAdventure
             });
             next.First ??= wing.First;
         }
-        if (next.First == null) throw new InvalidOperationException("No campaign encounters for " + adventureId);
+        if (next.First == null) throw new InvalidOperationException("No campaign encounters for " + adventure.Id);
         return next;
     }
 
@@ -140,7 +144,7 @@ internal static class NativeCampaignAdventure
         }
         if (Time.realtimeSinceStartup < route.Deadline) return;
         log.LogWarning("CAMPAIGN_ADVENTURE_LOAD_TIMEOUT");
-        unavailable = route.Profile.Rules;
+        unavailable = (route.Profile.Rules, route.Adventure.Id);
         route = null;
         SceneMgr.Get().SetNextMode(SceneMgr.Mode.HUB);
         NativeCampaignHub.ReopenModesAfterAdventureFailure();
@@ -165,7 +169,7 @@ internal static class NativeCampaignAdventure
         try
         {
             RequestProgress();
-            __instance.SetSelectedAdventureMode(AdventureDbId.NAXXRAMAS, AdventureModeDbId.LINEAR);
+            __instance.SetSelectedAdventureMode(route.ClientAdventure, AdventureModeDbId.LINEAR);
             __instance.SetMission((ScenarioDbId)route.First.ScenarioId, showDetails: false);
             __instance.ResetSubScene(SubScene.MISSION_DISPLAY);
         }
@@ -187,7 +191,7 @@ internal static class NativeCampaignAdventure
 
     private static bool WingLocked(AdventureWingDef __0, ref bool __result)
     {
-        if (route == null || __0?.GetAdventureId() != AdventureDbId.NAXXRAMAS) return true;
+        if (route == null || __0?.GetAdventureId() != route.ClientAdventure) return true;
         __result = !route.Wings.TryGetValue((int)__0.GetWingId(), out var wing) || !route.Profile.IsAdventureUnlocked(wing.First);
         return false;
     }

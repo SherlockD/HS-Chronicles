@@ -1,5 +1,6 @@
 #if SOURCE_ENGINE
 using System.Text.Json;
+using System.Xml.Linq;
 using SabberStoneCore.Campaigns;
 using SabberStoneCore.Enums;
 using SabberStoneCore.Model;
@@ -24,12 +25,26 @@ internal static class CampaignPlaytest
         }
 
         using var eraFile = File.OpenRead(args[1]);
-        var era = CampaignEraCatalog.Read(eraFile).Find(args[0]);
+        var catalog = CampaignEraCatalog.Read(eraFile);
+        var era = catalog.Find(args[0]);
         if (era?.Content == null) throw new InvalidDataException("This era has no declared campaign content.");
-        using var cardsFile = File.OpenRead(args[2]);
-        var cards = CampaignCardCatalog.Read(era.Content.CardPoolId, cardsFile, resolveClientId);
         using var rulesFile = File.OpenRead(args[3]);
-        var rules = CampaignRules.Read(era, cards, rulesFile);
+        var rulesId = (string)XElement.Load(rulesFile).Attribute("id");
+        var content = era.Revisions.SingleOrDefault(revision => revision.RulesId == rulesId)
+            ?? throw new InvalidDataException("This era does not declare the supplied rules revision.");
+        using var cardsFile = File.OpenRead(args[2]);
+        var cards = CampaignCardCatalog.Read(content.CardPoolId, cardsFile, resolveClientId);
+        rulesFile.Position = 0;
+        var installed = new Dictionary<string, CampaignRules>(StringComparer.Ordinal);
+        CampaignRules InstalledRules(string eraId)
+        {
+            var historical = catalog.Find(eraId);
+            if (!CampaignRules.IsInstalled(historical)) return null;
+            if (!installed.TryGetValue(eraId, out var packaged))
+                installed.Add(eraId, packaged = CampaignRules.Load(historical, resolveClientId));
+            return packaged;
+        }
+        var rules = CampaignRules.Read(era, cards, rulesFile, id => InstalledRules(era.Id)?.FindRevision(id));
 
         string save = Path.GetFullPath(args[4]);
         Directory.CreateDirectory(Path.GetDirectoryName(save));
@@ -38,11 +53,11 @@ internal static class CampaignPlaytest
         if (File.Exists(save))
         {
             using var saveFile = File.OpenRead(save);
-            run = CampaignRun.Read(rules, saveFile);
+            run = CampaignRun.Read(rules, saveFile, catalog, InstalledRules);
         }
         else
         {
-            run = new CampaignRun(rules, Random.Shared.Next());
+            run = new CampaignRun(rules, Random.Shared.Next(), catalog);
             Save(run, save);
         }
 

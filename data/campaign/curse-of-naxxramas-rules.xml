@@ -1,4 +1,4 @@
-<CampaignRules schemaVersion="1" id="curse-of-naxxramas-local" deckSize="30">
+<CampaignRules schemaVersion="1" id="curse-of-naxxramas-local" deckSize="30" legacyShape="12oOLwQFniocTG3NsPr7B4vmVOVRIlqid+kKp2IEKmI=" legacyHashes="B5A6qePYfdqNT0voW22UJTrD+kUlAP+u+g3dFV14erY= RMExi7Z2NtE8AU5RIjaMv63CAb9SUZNn8PuL4Ce1/eo=">
   <Heroes id="curse-of-naxxramas-local-heroes">
     <Hero id="HERO_08" />
     <Hero id="HERO_01" />

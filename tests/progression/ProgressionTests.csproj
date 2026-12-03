@@ -28,7 +28,9 @@
     <Compile Include="../../plugin/LocalClassRewards.cs" />
     <Compile Include="../../plugin/LocalEconomy.cs" />
     <Compile Include="../../plugin/StableSeed.cs" />
+    <Compile Include="../../plugin/CraftPlan.cs" />
     <Compile Include="../../plugin/LocalCrafting.cs" />
+    <Compile Include="../../plugin/ICraftingLedger.cs" />
     <Compile Include="../../plugin/LocalCraftingLedger.cs" />
     <Compile Include="../../plugin/LocalCardCatalog.cs" />
     <Compile Include="../../plugin/LocalDecks.cs" />

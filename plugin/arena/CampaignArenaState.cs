@@ -24,7 +24,7 @@ internal sealed class CampaignArenaState
         Entries = entries;
     }
 
-    internal static bool Supported(CampaignRules rules) => rules?.EraId == CampaignEraCatalog.FirstEraId;
+    internal static bool Supported(CampaignRules rules) => rules?.Content.HasArena == true;
 
     internal static CampaignArenaState Read(CampaignRules rules, XmlElement element)
     {

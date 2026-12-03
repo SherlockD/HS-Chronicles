@@ -51,17 +51,21 @@ namespace SabberStoneCore.Campaigns
         {
             get { lock (_gate) return _packs.Select(pack => (pack.EraId, pack.OfferId)).ToArray(); }
         }
-        public bool HasMissions { get { lock (_gate) return ClassicMissions.Available(_rules); } }
+        public IReadOnlyList<string> SealedBoosters
+        {
+            get { lock (_gate) return _packs.Select(pack => pack.ClientBooster).ToArray(); }
+        }
+        public bool HasMissions { get { lock (_gate) return _rules.Content.HasMissions; } }
         public IReadOnlyList<CampaignMissionProgress> Missions
         {
-            get { lock (_gate) return ClassicMissions.Available(_rules) ? _missions.View(_rules.EraId) : Array.Empty<CampaignMissionProgress>(); }
+            get { lock (_gate) return _rules.Content.HasMissions ? _missions.View(_rules.Content) : Array.Empty<CampaignMissionProgress>(); }
         }
 
         public IReadOnlyList<CampaignMissionProgress> ActiveMissions(CardClass defaultHero, CardClass? arenaHero = null)
         {
             lock (_gate)
-                return ClassicMissions.Available(_rules)
-                    ? _missions.ActiveView(_rules.EraId, _roadmaps.GetValueOrDefault(_rules.EraId).Scrolls, defaultHero, arenaHero)
+                return _rules.Content.HasMissions
+                    ? _missions.ActiveView(_rules.Content, _roadmaps.GetValueOrDefault(_rules.EraId).Scrolls, defaultHero, arenaHero)
                     : Array.Empty<CampaignMissionProgress>();
         }
 
@@ -70,22 +74,29 @@ namespace SabberStoneCore.Campaigns
             get
             {
                 lock (_gate)
-                    return ClassicMissions.Available(_rules)
-                        ? _missions.NextUnlock(_rules.EraId, _roadmaps.GetValueOrDefault(_rules.EraId).Scrolls)
+                    return _rules.Content.HasMissions
+                        ? _missions.NextUnlock(_rules.Content, _roadmaps.GetValueOrDefault(_rules.EraId).Scrolls)
                         : null;
             }
         }
 
         public IReadOnlyList<string> NewCards { get { lock (_gate) return _newCards.ToArray(); } }
 
+        private CampaignEraContent MissionContent(string eraId)
+        {
+            if (eraId == _rules.EraId) return _rules.Content;
+            return CampaignRules.ActiveContent(_eras.Find(eraId));
+        }
+
         public (int Scrolls, IReadOnlyList<CampaignRoadmapReward> Rewards) Roadmap(string era)
         {
             lock (_gate)
             {
-                if (!ClassicMissions.SupportedEra(era) || !IsCurrentOrEarlierEra(era))
+                var content = MissionContent(era);
+                if (content?.HasMissions != true || !IsCurrentOrEarlierEra(era))
                     throw new InvalidOperationException("This campaign roadmap is unavailable.");
                 _roadmaps.TryGetValue(era, out var roadmap);
-                return (roadmap.Scrolls, roadmap.Rewards(era));
+                return (roadmap.Scrolls, roadmap.Rewards(content));
             }
         }
 
@@ -93,13 +104,13 @@ namespace SabberStoneCore.Campaigns
         {
             lock (_gate)
             {
-                if (_match != null || origin == null || !ClassicMissions.Available(origin))
+                if (_match != null || origin == null || !origin.Content.HasMissions)
                     throw new InvalidOperationException("This campaign reward is unavailable.");
                 string era = origin.EraId;
                 var rewards = Roadmap(era).Rewards;
                 if (level < 0 || level >= rewards.Count || !rewards[level].Unlocked || rewards[level].Claimed)
                     throw new InvalidOperationException("This campaign reward is unavailable.");
-                var offer = origin.PackOffers.First(pack => era != "goblins-vs-gnomes" || pack.Id == "gvg");
+                var offer = origin.RewardPack;
                 if (offer.Pool.Any(id => !_rules.CanOwn(id)))
                     throw new InvalidOperationException("This reward pack is unavailable in the current era.");
                 AddPacks(offer, rewards[level].Packs, origin);
@@ -146,9 +157,10 @@ namespace SabberStoneCore.Campaigns
             lock (_gate)
             {
                 var next = _eras.Next(_rules.EraId);
+                var content = CampaignRules.ActiveContent(next);
                 return _match == null && rules != null && _legendEras.Contains(_rules.EraId) &&
-                    next?.Content != null && next.Id == rules.EraId &&
-                    next.Content.RulesId == rules.RulesId && next.Content.CardPoolId == rules.Cards.Id;
+                    content != null && next.Id == rules.EraId &&
+                    content.RulesId == rules.RulesId && content.CardPoolId == rules.Cards.Id;
             }
         }
 
@@ -231,7 +243,7 @@ namespace SabberStoneCore.Campaigns
                     throw new ArgumentOutOfRangeException(nameof(packs), "Invalid Arena reward.");
                 int balance = checked(_gold + gold);
                 int newDust = checked(_dust + dust);
-                AddPacks(_rules.PackOffers.Single(), packs);
+                AddPacks(_rules.RewardPack ?? throw new InvalidOperationException("No Arena reward pack is available."), packs);
                 _gold = balance;
                 _dust = newDust;
             }
@@ -249,7 +261,7 @@ namespace SabberStoneCore.Campaigns
                 int sequence = _packSequence + i + 1;
                 var random = new Util.DeepCloneableRandom(((long)_seed << 32) | (uint)sequence);
                 var cards = RollPack(offer, random, ref odds);
-                sealedPacks[i] = new SealedPack(origin ?? _rules, offer.Id, cards);
+                sealedPacks[i] = new SealedPack(origin ?? _rules, offer, cards);
             }
             foreach (var pack in sealedPacks) _packs.Enqueue(pack);
             if (offer.HasNormalRarities) _packOdds[oddsKey] = odds;
@@ -295,13 +307,21 @@ namespace SabberStoneCore.Campaigns
 
         public IReadOnlyList<string> OpenPack() => OpenPack(null);
 
-        public IReadOnlyList<string> OpenPack(Func<string, string, bool> select)
+        public IReadOnlyList<string> OpenPack(Func<string, string, bool> select) =>
+            OpenSealedPack(pack => select == null || select(pack.EraId, pack.OfferId));
+
+        public IReadOnlyList<string> OpenBooster(string clientBooster)
+        {
+            if (string.IsNullOrEmpty(clientBooster)) throw new ArgumentException("Missing booster key.", nameof(clientBooster));
+            return OpenSealedPack(pack => pack.ClientBooster == clientBooster);
+        }
+
+        private IReadOnlyList<string> OpenSealedPack(Predicate<SealedPack> select)
         {
             lock (_gate)
             {
                 var packs = _packs.ToArray();
-                int index = select == null ? (packs.Length == 0 ? -1 : 0)
-                    : Array.FindIndex(packs, pack => select(pack.EraId, pack.OfferId));
+                int index = Array.FindIndex(packs, select);
                 if (index < 0) throw new InvalidOperationException("No unopened pack of the chosen type.");
                 var cards = packs[index].Cards;
                 var updated = new Dictionary<string, int>(_owned, StringComparer.Ordinal);
@@ -311,7 +331,7 @@ namespace SabberStoneCore.Campaigns
                     if (i != index) _packs.Enqueue(packs[i]);
                 _owned = updated;
                 _newCards.UnionWith(cards);
-                if (ClassicMissions.Available(_rules)) _missions.RecordAcquisition(cards);
+                if (_rules.Content.HasMissions) _missions.RecordAcquisition(cards);
                 return Array.AsReadOnly(cards);
             }
         }
@@ -324,7 +344,7 @@ namespace SabberStoneCore.Campaigns
                 if (_dust < price.Cost) throw new InvalidOperationException("Not enough dust.");
                 _owned[id] = checked(Count(_owned, id) + 1);
                 _dust -= price.Cost;
-                if (ClassicMissions.Available(_rules)) _missions.RecordAcquisition(new[] { id });
+                if (_rules.Content.HasMissions) _missions.RecordAcquisition(new[] { id });
             }
         }
 
@@ -471,7 +491,7 @@ namespace SabberStoneCore.Campaigns
             RandomSeed = seed,
             SkipMulligan = !openingMulligan,
             Logging = false
-        }), hero);
+        }), hero, _rules.Content.HasMissions);
 
         private void SetupBoard(Controller controller, IReadOnlyList<string> board)
         {
@@ -535,7 +555,7 @@ namespace SabberStoneCore.Campaigns
                         var step = LadderRules.Apply(_ladder, outcome, LadderRules.RatingForIndex(_ladder.StarIndex));
                         _ladder = step.After;
                         if (step.LegendReachedNow) reachedLegend = _legendEras.Add(_rules.EraId);
-                        if (ClassicMissions.Available(_rules))
+                        if (_rules.Content.HasMissions)
                             missionChanges = ApplyMissions(completed, award.Gold > 0, outcome, previousLadder);
                     }
                     else if (outcome == LadderOutcome.Win && !_adventureWins.Contains(AdventureKey(encounter)))
@@ -573,10 +593,11 @@ namespace SabberStoneCore.Campaigns
         {
             lock (_gate)
             {
-                if (!ClassicMissions.Available(_rules) || !ClassicMissions.HasArena(_rules.EraId) ||
+                if (!_rules.Content.HasArena ||
                     !ReferenceEquals(match?.CampaignCards, _rules.Cards) ||
                     match.State != State.COMPLETE || runWins < 0 || runWins > 12)
                     throw new InvalidOperationException("Invalid completed Classic Arena match.");
+                if (!_rules.Content.HasMissions) return new CampaignMatchReward(0, 0, null);
                 var outcome = match.Player1.PlayState == PlayState.WON ? LadderOutcome.Win :
                     match.Player1.PlayState == PlayState.TIED ? LadderOutcome.Tie : LadderOutcome.Loss;
                 var changes = ApplyMissions(match, RankedCurrencies(match, outcome).Gold > 0, outcome,
@@ -590,7 +611,7 @@ namespace SabberStoneCore.Campaigns
         {
             string era = _rules.EraId;
             _roadmaps.TryGetValue(era, out var roadmap);
-            var next = _missions.WithMatch(era, roadmap.Scrolls, match, qualified, outcome, before, _ladder, runWins, runEnded, out var changes);
+            var next = _missions.WithMatch(_rules.Content, roadmap.Scrolls, match, qualified, outcome, before, _ladder, runWins, runEnded, out var changes);
             int scrolls = changes.Where(change => change.Completed).Sum(change => change.Mission.Scrolls);
             if (scrolls > 0)
                 _roadmaps[era] = roadmap.Add(scrolls);
@@ -696,9 +717,12 @@ namespace SabberStoneCore.Campaigns
             if (version is "5" or "6") sections = sections.Append("Missions").ToArray();
             if (version == "6") sections = sections.Concat(new[] { "Roadmaps", "NewCards" }).ToArray();
             if (version == "6" && root?.Element("Cosmetics") != null) sections = sections.Append("Cosmetics").ToArray();
+            var savedRules = rules.SavedRevision((string)root?.Attribute("rules"), (string)root?.Attribute("rulesHash"));
             if (root == null || root.Name != "CampaignRun" || version is not ("1" or "2" or "3" or "4" or "5" or "6") ||
-                (string)root.Attribute("era") != rules.EraId || (string)root.Attribute("rules") != rules.RulesId ||
-                (string)root.Attribute("rulesHash") != rules.Hash || (string)root.Attribute("catalog") != rules.Cards.ProfileCatalogHash ||
+                (string)root.Attribute("era") != rules.EraId || savedRules == null ||
+                savedRules.Revision.CompatibilityHash != rules.Revision.CompatibilityHash ||
+                (string)root.Attribute("catalog") != rules.Cards.ProfileCatalogHash ||
+                savedRules.Cards.ProfileCatalogHash != rules.Cards.ProfileCatalogHash ||
                 root.Elements().Count() != sections.Length || sections.Any(name => root.Elements(name).Count() != 1))
                 throw new InvalidDataException("The profile is incompatible with the selected era.");
 
@@ -723,23 +747,23 @@ namespace SabberStoneCore.Campaigns
                     throw new InvalidDataException("Invalid unopened pack.");
                 string era = legacy ? rules.EraId : CampaignRules.Required(pack, "era");
                 if (!run.IsCurrentOrEarlierEra(era)) throw new InvalidDataException("Invalid unopened pack era.");
-                var origin = era == rules.EraId ? rules : resolvePackRules?.Invoke(era);
-                if (origin?.EraId != era || !legacy && ((string)pack.Attribute("rules") != origin.RulesId ||
-                    (string)pack.Attribute("rulesHash") != origin.Hash))
+                var eraRules = era == rules.EraId ? rules : resolvePackRules?.Invoke(era);
+                var origin = legacy ? savedRules : eraRules?.SavedRevision((string)pack.Attribute("rules"), (string)pack.Attribute("rulesHash"));
+                if (origin?.EraId != era)
                     throw new InvalidDataException("Invalid unopened pack rules.");
                 var ids = pack.Elements("Card").Select(row => CampaignRules.Required(row, "id")).ToArray();
                 // A saved pack contains the draws from the pool that was active when it was bought.
                 var offer = origin.PackOffers.SingleOrDefault(entry => entry.Id == (string)pack.Attribute("offer"));
                 if (offer == null || ids.Length != offer.Size || ids.Any(id => !offer.Pool.Contains(id) || !rules.CanOwn(id)))
                     throw new InvalidDataException("Unopened pack has an invalid size or card.");
-                run._packs.Enqueue(new SealedPack(origin, offer.Id, ids));
+                run._packs.Enqueue(new SealedPack(origin, offer, ids));
             }
             if (run._packs.Count > run._packSequence) throw new InvalidDataException("Invalid pack sequence.");
             if (version is "4" or "5" or "6") run.ReadPackOdds(root.Element("PackOdds"));
             if (!legacy) run.ReadProgress(root);
             if (version == "6") run.ReadRoadmaps(root);
             else if (version == "5") run.MigratePackMissions(root.Element("Missions"));
-            else if (ClassicMissions.Available(rules))
+            else if (rules.Content.HasMissions)
                 run._missions.RecordAcquisition(run._owned.Where(pair => pair.Value > Count(rules.Starter, pair.Key)).Select(pair => pair.Key));
             if (version == "2") run.MigrateAdventureRewards();
             run.ReadCosmetics(root.Element("Cosmetics"));
@@ -749,25 +773,27 @@ namespace SabberStoneCore.Campaigns
         private void MigratePackMissions(XElement missions)
         {
             const string classic = CampaignEraCatalog.FirstEraId;
-            var old = ClassicMissions.Read(missions, _rules, classic);
-            int scrolls = old.View(classic).Where(progress => progress.Completed).Sum(progress => progress.Mission.Scrolls);
+            var content = MissionContent(classic);
+            var old = ClassicMissions.Read(missions, _rules, content);
+            int scrolls = old.View(content).Where(progress => progress.Completed).Sum(progress => progress.Mission.Scrolls);
             if (scrolls > 0 && IsCurrentOrEarlierEra(classic))
-                _roadmaps.Add(classic, CampaignRoadmap.FromPackMissions(classic, scrolls));
+                _roadmaps.Add(classic, CampaignRoadmap.FromPackMissions(content, scrolls));
             if (_rules.EraId == classic) _missions = old;
         }
 
         private void ReadRoadmaps(XElement root)
         {
-            _missions = ClassicMissions.Read(root.Element("Missions"), _rules, _rules.EraId);
+            _missions = ClassicMissions.Read(root.Element("Missions"), _rules, _rules.Content);
             foreach (var row in root.Element("Roadmaps").Elements())
             {
                 string era = CampaignRules.Required(row, "id");
-                if (row.Name != "Era" || row.HasElements || !ClassicMissions.SupportedEra(era) || !IsCurrentOrEarlierEra(era) ||
-                    !_roadmaps.TryAdd(era, CampaignRoadmap.Read(era, row)))
+                var content = MissionContent(era);
+                if (row.Name != "Era" || row.HasElements || content?.HasMissions != true || !IsCurrentOrEarlierEra(era) ||
+                    !_roadmaps.TryAdd(era, CampaignRoadmap.Read(content, row)))
                     throw new InvalidDataException("Invalid campaign roadmap.");
             }
             _roadmaps.TryGetValue(_rules.EraId, out var current);
-            if (current.Scrolls != _missions.View(_rules.EraId).Where(progress => progress.Completed).Sum(progress => progress.Mission.Scrolls))
+            if (current.Scrolls != _missions.View(_rules.Content).Where(progress => progress.Completed).Sum(progress => progress.Mission.Scrolls))
                 throw new InvalidDataException("Campaign missions and roadmap disagree.");
             foreach (var row in root.Element("NewCards").Elements())
             {
@@ -875,14 +901,16 @@ namespace SabberStoneCore.Campaigns
             internal string RulesId { get; }
             internal string RulesHash { get; }
             internal string OfferId { get; }
+            internal string ClientBooster { get; }
             internal string[] Cards { get; }
 
-            internal SealedPack(CampaignRules origin, string offerId, string[] cards)
+            internal SealedPack(CampaignRules origin, CampaignRules.PackOffer offer, string[] cards)
             {
                 EraId = origin.EraId;
                 RulesId = origin.RulesId;
                 RulesHash = origin.Hash;
-                OfferId = offerId;
+                OfferId = offer.Id;
+                ClientBooster = offer.ClientBooster;
                 Cards = cards;
             }
         }

@@ -335,6 +335,9 @@ var hooks = new[] {
     ("RewardTrackItemClaimListener", "ClaimReward", "NativeCampaignRewardTrack", "Claim")
 };
 var failures = new List<string>();
+if (!Calls(plugin, pluginMetadata, Method(pluginMetadata, "NativeCampaignScreens", "Initialize"))
+    .Contains(("NativeCampaignScreens", "InstallDeckDeletionTransport")))
+    failures.Add("Campaign screen startup must install the deck deletion transport prefix.");
 // Creation portrait (#119): the plugin reads the texture of an AssetHandle<Texture> by reflection (its assembly is not referenced).
 // The handle has two implicit operators taking it (to the asset and to bool), so selecting one by parameter type is ambiguous; the
 // plugin must read the Asset property, which the client calls with the type argument as its return type.

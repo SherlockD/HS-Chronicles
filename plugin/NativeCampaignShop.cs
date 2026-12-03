@@ -85,8 +85,8 @@ internal static class NativeCampaignShop
         var bundles = new List<Network.Bundle>();
         foreach (var offer in rules.PackOffers)
         {
-            int booster = NativeCampaignScreens.BoosterId(rules.EraId, offer.Id);
-            long id = 80700000 + booster;
+            int booster = NativeCampaignScreens.BoosterId(offer.ClientBooster);
+            long id = 80700000L + offers.Count;
             offers.Add(id, offer);
             bundles.Add(new Network.Bundle
             {

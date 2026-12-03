@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <PluginOutput>$(ArtifactsPath)/bin/OfflineProbe/$(Configuration.ToLowerInvariant())</PluginOutput>
+    <PluginOutput Condition="'$(ArtifactsPath)' == ''">../../plugin/bin/$(Configuration)/net48</PluginOutput>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="HSNativeUIProbe" HintPath="$(PluginOutput)/HSNativeUIProbe.dll" />
+    <Reference Include="SabberStoneCore" HintPath="$(PluginOutput)/SabberStoneCore.dll" />
+    <Reference Include="../../references/game/*.dll" />
+    <Compile Include="../native-match/NativeAdmission.cs" />
+    <Compile Include="../shared/AdmissionFault.cs" />
+  </ItemGroup>
+</Project>

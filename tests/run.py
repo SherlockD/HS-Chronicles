@@ -46,7 +46,8 @@ TAIL_LINES = 60
 GAME_REFERENCES = ROOT / 'references' / 'game'
 # The player's own libraries that the plugin and the client-tier suites reference (docs/BUILDING.md, step 1).
 CLIENT_FILES = ('Assembly-CSharp.dll', 'blizzard.bgsclient.dll', 'blizzard.bgssdk.dll', 'Blizzard.T5.Core.dll',
-                'Blizzard.T5.JobQueue.dll', 'Blizzard.T5.MiniJSON.dll', 'Blizzard.T5.ServiceLocator.dll', 'UnityEngine.dll',
+                'Blizzard.T5.JobQueue.dll', 'Blizzard.T5.Logging.dll', 'Blizzard.T5.MiniJSON.dll', 'Blizzard.T5.ServiceLocator.dll',
+                'Microsoft.Extensions.Logging.Abstractions.dll', 'UnityEngine.dll',
                 'UnityEngine.CoreModule.dll', 'UnityEngine.IMGUIModule.dll', 'UnityEngine.InputLegacyModule.dll',
                 'UnityEngine.PhysicsModule.dll', 'UnityEngine.ScreenCaptureModule.dll')
 # Where the Managed folder sits under a Hearthstone folder: Windows, then the macOS app bundle.
@@ -207,7 +208,15 @@ SUITES += [
           'tests/transport-invariants/TransportInvariants.csproj', args=['--strict'], needs_client=True, needs_local=(CARDDB,)),
 ]
 SUITES.append(Suite('campaign-engine', 'dotnet', 'empty engine and match-scoped catalogs using original test cards',
-                    'tests/campaign-engine/CampaignEngineTests.csproj'))
+                    'tests/campaign-engine/CampaignEngineTests.csproj', args=['--release'], props=['-p:CampaignPreview=false']))
+SUITES.append(Suite('campaign-preview', 'dotnet', 'installed era resources, campaign profiles and historical match scenarios',
+                    'tests/campaign-engine/CampaignEngineTests.csproj', args=['--preview'], props=['-p:CampaignPreview=true'],
+                    artifacts='campaign-preview'))
+SUITES.append(Suite('campaign-packets', 'dotnet', 'campaign plays through the native transport, R7 admission and burn rows',
+                    'tests/campaign-packets/CampaignPacketTests.csproj', needs_client=True, needs_local=PLUGIN_REFERENCES,
+                    prebuild=['plugin/OfflineProbe.csproj'], artifacts='campaign-packets'))
+SUITES.append(Suite('compare-card', 'python', 'compare card definitions and historical stats across campaign snapshots',
+                    folder='tests/compare-card'))
 SUITES.append(Suite('campaign-launcher', 'dotnet', 'campaign save isolation and catalog-scoped translations',
                     'installer/SoloStone.Launcher.Tests/SoloStone.Launcher.Tests.csproj',
                     args=['--campaign'], artifacts='campaign-launcher'))
@@ -220,9 +229,9 @@ BY_NAME = {suite.name: suite for suite in SUITES}
 # These suites exercise reusable code and the empty campaign. The previous
 # release's card-dependent proofs are reproducible at the archived revision.
 CAMPAIGN_SUITES = frozenset({
-    'campaign-engine', 'campaign-launcher', 'campaign-wild', 'campaign-arena', 'ladder-rules', 'tier-presentation', 'fire-fx-scene',
+    'campaign-engine', 'campaign-preview', 'campaign-launcher', 'campaign-wild', 'campaign-arena', 'ladder-rules', 'tier-presentation', 'fire-fx-scene',
     'run-tool', 'installer-python', 'deck-ui', 'native-bindings-logic', 'test-control',
-    'fx-harmony', 'native-bindings',
+    'fx-harmony', 'native-bindings', 'campaign-packets', 'compare-card',
 })
 LEGACY_REVISION = 'e24aa018e0ecc0c87736beab5be1e3d8759e7cdf'
 

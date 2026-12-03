@@ -9,6 +9,14 @@ catalogs with original fixtures and reusable launcher, client and game logic. Se
 active suites. Use Git revision `e24aa018e0ecc0c87736beab5be1e3d8759e7cdf` to run any suite marked `archived` with its
 original card resources. The catalog-dependent entries below document that release.
 
+The CI runner builds `campaign-engine` with release resources and `campaign-preview` in a separate
+output directory with preview resources. Both verify the exact embedded campaign inventory. The preview
+suite also plays the historical card and adventure scenarios and reopens profiles across rules revisions.
+Run either suite using `python tests/run.py --suite campaign-preview` or `--suite campaign-engine`.
+With the client libraries installed, `--suite campaign-packets` starts a Classic match, completes the mulligan and
+plays Coldlight Oracle through native options. It checks R7 on the serialized packets, the opposing overdraw and the
+privacy of the opposing deck. It also checks the byte representation and order of normalized burn rows.
+
 ## Wild scenarios by campaign catalog
 
 Run the engine proof executable from the repository root with the catalog ID and its JSON file.
@@ -81,8 +89,8 @@ with one (see "The client tier"): the pinned section-loader code of the native s
 python3 tests/run.py --client "/path/to/Hearthstone"
 ```
 
-`--client` takes your Hearthstone folder, or its `Managed` folder. It copies the libraries the plugin references (the
-13 files in step 1 of [BUILDING.md](BUILDING.md)) into `references/game/`, which git ignores, then runs everything.
+`--client` takes your Hearthstone folder, or its `Managed` folder. It copies the client libraries for the plugin and its tests
+(listed in step 1 of [BUILDING.md](BUILDING.md)) into `references/game/`, which git ignores, then runs everything.
 Nothing is committed and nothing leaves your machine. Later runs find the copied files, so `--client` is needed only
 after your client changes. It refuses a folder that is `references/game` itself (or links to it), so it never removes
 the copy it would copy from. Use the client version named in `installer/tested-client.json`; another one can fail

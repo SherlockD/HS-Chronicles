@@ -20,6 +20,8 @@ namespace SabberStoneCore.Campaigns
         public CampaignEraContent Content { get; }
         public IReadOnlyList<CampaignAdventure> Adventures { get; }
         public IReadOnlyList<CampaignEraUpdate> Updates { get; }
+        internal IEnumerable<CampaignEraContent> Revisions => Content == null
+            ? Enumerable.Empty<CampaignEraContent>() : Updates.Select(update => update.Content).Prepend(Content);
 
         internal CampaignEra(XElement row)
         {
@@ -47,6 +49,8 @@ namespace SabberStoneCore.Campaigns
             if (Content == null && updates.Length > 0)
                 throw new InvalidDataException("Campaign era updates require base content in " + Id);
             Updates = Array.AsReadOnly(updates);
+            if (Revisions.Select(revision => revision.RulesId).Distinct(StringComparer.Ordinal).Count() != Revisions.Count())
+                throw new InvalidDataException("Repeated rules revision in " + Id);
         }
     }
 
@@ -56,6 +60,8 @@ namespace SabberStoneCore.Campaigns
         public string EraId { get; }
         public string Title { get; }
         public string EnglishTitle { get; }
+        public string ClientAdventure { get; }
+        public string ClientSaveKey { get; }
         public IReadOnlyList<CampaignEncounter> Encounters { get; }
 
         internal CampaignAdventure(string eraId, XElement row)
@@ -65,6 +71,10 @@ namespace SabberStoneCore.Campaigns
             Title = CampaignEraCatalog.Required(row, "title");
             string englishTitle = (string)row.Attribute("titleEn");
             EnglishTitle = string.IsNullOrWhiteSpace(englishTitle) ? Title : englishTitle;
+            ClientAdventure = (string)row.Attribute("clientAdventure");
+            ClientSaveKey = (string)row.Attribute("clientSaveKey");
+            if (ClientSaveKey != null && ClientAdventure == null)
+                throw new InvalidDataException("A client save key requires a native adventure in " + Id);
             var children = row.Elements().ToArray();
             if (children.Any(child => child.Name != "Encounter" && child.Name != "Wing"))
                 throw new InvalidDataException("Invalid adventure declaration for " + Id);
@@ -210,6 +220,26 @@ namespace SabberStoneCore.Campaigns
         public string HeroesId { get; }
         public string OpponentsId { get; }
         public IReadOnlyList<string> AdventureIds { get; }
+        public string LadderId { get; }
+        internal int? MetaDeckGroup { get; }
+        public bool HasMissions { get; }
+        public bool HasArena { get; }
+        internal IReadOnlyList<string> MetaDeckIds { get; }
+        internal IReadOnlyList<PackBinding> Packs { get; }
+
+        internal sealed class PackBinding
+        {
+            public string OfferId { get; }
+            public string ClientBooster { get; }
+            public bool Reward { get; }
+
+            internal PackBinding(XElement row)
+            {
+                OfferId = row.Attribute("offer") == null ? null : CampaignEraCatalog.Identifier(row, "offer");
+                ClientBooster = CampaignEraCatalog.Required(row, "clientBooster");
+                Reward = (bool?)row.Attribute("reward") ?? false;
+            }
+        }
 
         internal CampaignEraContent(XElement row)
         {
@@ -219,15 +249,33 @@ namespace SabberStoneCore.Campaigns
             EconomyId = CampaignEraCatalog.Identifier(row, "economy");
             HeroesId = CampaignEraCatalog.Identifier(row, "heroes");
             OpponentsId = CampaignEraCatalog.Identifier(row, "opponents");
+            LadderId = row.Attribute("ladder") == null ? null : CampaignEraCatalog.Identifier(row, "ladder");
+            if (row.Attribute("metaDeckGroup") != null)
+            {
+                if (LadderId == null) throw new InvalidDataException("A shop deck group requires a ladder in " + RulesId);
+                MetaDeckGroup = CampaignRules.Number(row, "metaDeckGroup", 0);
+            }
+            HasMissions = (bool?)row.Attribute("classicMissions") ?? false;
+            HasArena = (bool?)row.Attribute("arena") ?? false;
 
             var items = row.Elements().ToArray();
-            if (items.Any(item => item.Name != "Adventure" || item.HasElements))
-                throw new InvalidDataException("Invalid campaign adventure declaration.");
+            if (items.Any(item => item.HasElements || item.Name != "Adventure" && item.Name != "MetaDeck" && item.Name != "Pack"))
+                throw new InvalidDataException("Invalid campaign content declaration.");
+            AdventureIds = ReadIds(row.Elements("Adventure"));
+            MetaDeckIds = ReadIds(row.Elements("MetaDeck"));
+            var packs = row.Elements("Pack").Select(item => new PackBinding(item)).ToArray();
+            if (packs.Select(pack => pack.OfferId).Distinct(StringComparer.Ordinal).Count() != packs.Length ||
+                (packs.Length > 0 || HasMissions || HasArena) && packs.Count(pack => pack.Reward) != 1)
+                throw new InvalidDataException("Declare unique pack offers and one reward pack in " + RulesId);
+            Packs = Array.AsReadOnly(packs);
+        }
 
+        private static IReadOnlyList<string> ReadIds(IEnumerable<XElement> items)
+        {
             var ids = items.Select(item => CampaignEraCatalog.Identifier(item, "id")).ToArray();
             if (ids.Distinct(StringComparer.Ordinal).Count() != ids.Length)
-                throw new InvalidDataException("Duplicate campaign adventure ID.");
-            AdventureIds = Array.AsReadOnly(ids);
+                throw new InvalidDataException("Duplicate campaign content ID.");
+            return Array.AsReadOnly(ids);
         }
     }
 
@@ -241,7 +289,7 @@ namespace SabberStoneCore.Campaigns
             var assembly = typeof(CampaignEraCatalog).Assembly;
             using (var stream = assembly.GetManifestResourceStream(ResourceName))
                 return Read(stream ?? throw new InvalidDataException("Missing campaign era catalog."),
-                    id => assembly.GetManifestResourceStream("SabberStoneCore.Resources.CampaignPreviewContent." + id + ".xml"));
+                    id => assembly.GetManifestResourceStream("SabberStoneCore.Resources.CampaignContent." + id + ".xml"));
         });
 
         public static CampaignEraCatalog Installed => Embedded.Value;
@@ -292,7 +340,7 @@ namespace SabberStoneCore.Campaigns
 
         public static CampaignEraCatalog Read(Stream stream) => Read(stream, null);
 
-        private static CampaignEraCatalog Read(Stream stream, Func<string, Stream> openPreview)
+        internal static CampaignEraCatalog Read(Stream stream, Func<string, Stream> openContent)
         {
             using (var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit }))
             {
@@ -301,18 +349,23 @@ namespace SabberStoneCore.Campaigns
                     || root.Elements().Any(row => row.Name != "Era"))
                     throw new InvalidDataException("Invalid campaign era catalog schema.");
 
-                if (openPreview != null)
+                if (openContent != null)
                 {
                     foreach (var row in root.Elements("Era"))
                     {
                         string id = Identifier(row, "id");
-                        using var preview = openPreview(id);
-                        if (preview == null) continue;
-                        using var previewReader = XmlReader.Create(preview, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit });
-                        var content = XElement.Load(previewReader);
-                        if (content.Name != "Content" || row.Element("Content") != null)
-                            throw new InvalidDataException("Invalid preview content for " + id);
-                        row.Add(content);
+                        using var resource = openContent(id);
+                        if (resource == null) continue;
+                        using var contentReader = XmlReader.Create(resource, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit });
+                        var package = XElement.Load(contentReader);
+                        if (row.Element("Content") != null)
+                            throw new InvalidDataException("Invalid packaged content for " + id);
+                        if (package.Name == "Content")
+                            row.Add(package);
+                        else if (package.Name == "EraContent" && package.Elements("Content").Count() == 1 &&
+                            package.Elements().All(item => item.Name == "Content" || item.Name == "Update"))
+                            row.Add(package.Elements());
+                        else throw new InvalidDataException("Invalid packaged content for " + id);
                     }
                 }
 

@@ -19,7 +19,6 @@ namespace SabberStoneCore.Campaigns
     internal static class CampaignGvgEffects
     {
         internal const string Recipe = "gvg-legacy";
-        internal const string EraId = "goblins-vs-gnomes";
 
         internal static Dictionary<string, CardDef> Definitions(Func<string, Card> find)
         {
@@ -92,40 +91,6 @@ namespace SabberStoneCore.Campaigns
             card.Implemented = true;
             return true;
         }
-
-        internal static ICharacter RedirectAttack(Game game, ICharacter attacker, ICharacter defender)
-        {
-            if (game.CampaignCards?.Id != EraId) return defender;
-            int rolls = attacker switch
-            {
-                Hero hero => hero.Weapon?.Card.Id == "GVG_054" ? 1 : 0,
-                Minion minion => (!minion.IsSilenced && minion.Card.Id is "GVG_065" or "GVG_066" or "GVG_088" ? 1 : 0) +
-                    minion.Controller.BoardZone.CountInteractable(IsMogor) +
-                    minion.Controller.Opponent.BoardZone.CountInteractable(IsMogor),
-                _ => 0
-            };
-            if (rolls == 0) return defender;
-
-            // A misdirected swing can hit a different enemy through Taunt or Stealth.
-            var targets = new List<ICharacter> { defender };
-            var enemy = attacker.Controller.Opponent;
-            if (enemy.Hero != defender) targets.Add(enemy.Hero);
-            foreach (var minion in enemy.BoardZone.Interactable)
-                if (minion != defender && !minion.ToBeDestroyed) targets.Add(minion);
-            if (targets.Count == 1) return defender;
-
-            game.OnRandomHappened(true);
-            int current = 0;
-            for (int roll = 0; roll < rolls; roll++)
-            {
-                if (game.Random.Next(2) != 0) continue;
-                int next = game.Random.Next(targets.Count - 1);
-                current = next < current ? next : next + 1;
-            }
-            return targets[current];
-        }
-
-        private static bool IsMogor(Minion minion) => minion.Card.Id == "GVG_112" && !minion.IsSilenced;
 
         private static Card Required(Func<string, Card> find, string id) =>
             find(id) ?? throw new InvalidDataException("Missing Goblins vs Gnomes dependency " + id);

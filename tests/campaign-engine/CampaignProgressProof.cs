@@ -12,6 +12,7 @@ internal static class CampaignProgressProof
 
     internal static void Run()
     {
+        CheckPackCapabilities();
         using var eraData = Xml($"""
             <CampaignEras schemaVersion="1">
               <Era id="classic-2014" title="First" month="2014-06">
@@ -180,7 +181,66 @@ internal static class CampaignProgressProof
         }
     }
 
-    private static CampaignRules Rules(CampaignEra era, bool later, int startingGold = 1000)
+    private enum ClientBooster { FIRST = 12, SECOND = 42 }
+
+    private static void CheckPackCapabilities()
+    {
+        const string content = """
+            <Content rules="fixture-market" cards="fixture-market-cards" collection="starter" economy="economy"
+                     heroes="heroes" opponents="opponents" classicMissions="true">
+              <Pack offer="first" clientBooster="FIRST" />
+              <Pack offer="second" clientBooster="SECOND" reward="true" />
+              <MetaDeck id="fixture-opponent" />
+            </Content>
+            """;
+        const string later = """
+            <Content rules="fixture-later" cards="fixture-later-cards" collection="starter" economy="economy"
+                     heroes="heroes" opponents="opponents">
+              <Pack offer="first" clientBooster="SECOND" />
+              <Pack offer="second" clientBooster="FIRST" reward="true" />
+            </Content>
+            """;
+        CampaignEraCatalog Catalog(string first)
+        {
+            using var xml = Xml($"""
+                <CampaignEras schemaVersion="1">
+                  <Era id="classic-2014" title="Market" month="2014-06">{first}</Era>
+                  <Era id="fixture-next" title="Next market" month="2014-07">{later}</Era>
+                </CampaignEras>
+                """);
+            return CampaignEraCatalog.Read(xml);
+        }
+        var catalog = Catalog(content);
+        var rules = Rules(catalog.Eras[0], false, twoOffers: true);
+        var next = Rules(catalog.Eras[1], true, twoOffers: true);
+        var run = new CampaignRun(rules, 140, catalog);
+        Check(run.HasMissions && run.Missions.Count == 30 && rules.MetaDecks.Single().Id == "fixture-opponent",
+            "content enables missions and one shop deck, without enabling Arena");
+        var deck = run.DefaultDeck();
+        for (int seed = 0; seed < 80 && !run.CanAdvanceTo(next); seed++)
+        {
+            Finish(run.StartMatch(deck.HeroId, deck.Cards, "fixture-opponent", seed), won: true);
+            run.SettleMatch();
+        }
+        run.BuyPack("first");
+        run.ClaimRoadmapReward(rules, 0);
+        Check(rules.RewardPack == rules.PackOffers[1] && run.SealedPacks[1].OfferId == "second" &&
+            NativeCampaignKey.Resolve<ClientBooster>(rules.RewardPack.ClientBooster) == ClientBooster.SECOND,
+            "the reward and the second shop offer share a native booster");
+        run.AdvanceTo(next);
+        run = Reload(next, catalog, Save(run), rules);
+        Check(!run.HasMissions && run.SealedBoosters.SequenceEqual(new[] { "FIRST", "SECOND" }) &&
+            next.RewardPack.ClientBooster == "FIRST", "pack skins come from the originating offer after advance and restart");
+        Check(run.OpenBooster("SECOND").Single() == "fixture_trail_birch" &&
+            run.SealedPacks.Single().OfferId == "first", "the tray opens the chosen reward stack");
+        Reject<InvalidOperationException>(() => NativeCampaignKey.Resolve<ClientBooster>("missing"), "unknown booster skin");
+        Reject<InvalidDataException>(() => Rules(Catalog(content.Replace("offer=\"second\"", "offer=\"missing\"")).Eras[0],
+            false, twoOffers: true), "reward references a missing offer");
+        Reject<InvalidDataException>(() => Rules(Catalog(content.Replace("id=\"fixture-opponent\"", "id=\"missing\"")).Eras[0],
+            false, twoOffers: true), "shop recipe references a missing opponent");
+    }
+
+    private static CampaignRules Rules(CampaignEra era, bool later, int startingGold = 1000, bool twoOffers = false)
     {
         using var cardsData = Xml($$"""
             {"schemaVersion":1,"meta":"{{era.Content.CardPoolId}}","coin":"fixture_trail_coin","cards":[
@@ -199,12 +259,18 @@ internal static class CampaignProgressProof
             <Card id="fixture_trail_amber" count="2"/><Card id="fixture_trail_birch" count="2"/>
             <Card id="fixture_trail_clay" count="1"/>
             """;
+        string packs = twoOffers
+            ? """
+              <Pack id="first" name="First" gold="50" size="1"><Card id="fixture_trail_amber"/></Pack>
+              <Pack id="second" name="Second" gold="100" size="1"><Card id="fixture_trail_birch"/></Pack>
+              """
+            : $"""<Pack gold="100" size="{(later ? 3 : 5)}"><Card id="{(later ? "fixture_trail_birch" : "fixture_trail_amber")}"/></Pack>""";
         using var rulesData = Xml($"""
             <CampaignRules schemaVersion="1" id="{era.Content.RulesId}" deckSize="5">
               <Heroes id="heroes"><Hero id="{Hero}"/></Heroes>
               <Collection id="starter">{deck}</Collection>
               <Economy id="economy" startingGold="{startingGold}" startingDust="100" winGold="10">
-                <Pack gold="100" size="{(later ? 3 : 5)}"><Card id="{(later ? "fixture_trail_birch" : "fixture_trail_amber")}"/></Pack>
+                {packs}
                 <Craft id="fixture_trail_amber" dust="40" refund="5"/>
               </Economy>
               <Opponents id="opponents"><Opponent id="fixture-opponent" name="Scout" hero="{Hero}">{deck}</Opponent></Opponents>

@@ -38,10 +38,10 @@ namespace SabberStoneCore.Campaigns
 
         internal CampaignRoadmap Add(int scrolls) => new CampaignRoadmap(checked(Scrolls + scrolls), Claimed);
 
-        internal CampaignRoadmapReward[] Rewards(string era)
+        internal CampaignRoadmapReward[] Rewards(CampaignEraContent content)
         {
             var thresholds = Thresholds.Select(threshold => threshold * ScrollScale)
-                .Append(ClassicMissions.ScrollLimit(era)).ToArray();
+                .Append(ClassicMissions.ScrollLimit(content)).ToArray();
             var rewards = new CampaignRoadmapReward[thresholds.Length];
             for (int i = 0; i < thresholds.Length; i++)
                 rewards[i] = new CampaignRoadmapReward(thresholds[i], Packs[i], Scrolls >= thresholds[i], (Claimed & (1 << i)) != 0);
@@ -50,11 +50,11 @@ namespace SabberStoneCore.Campaigns
 
         internal CampaignRoadmap Claim(int level) => new CampaignRoadmap(Scrolls, Claimed | (1 << level));
 
-        internal static CampaignRoadmap FromPackMissions(string era, int scrolls)
+        internal static CampaignRoadmap FromPackMissions(CampaignEraContent content, int scrolls)
         {
             // Earlier saves already received packs for these completed missions.
             var track = new CampaignRoadmap(scrolls);
-            var rewards = track.Rewards(era);
+            var rewards = track.Rewards(content);
             for (int i = 0; i < rewards.Length && rewards[i].Unlocked; i++) track = track.Claim(i);
             return track;
         }
@@ -63,12 +63,12 @@ namespace SabberStoneCore.Campaigns
         internal XElement Write(string era) => new XElement("Era", new XAttribute("id", era),
             new XAttribute("scrolls", Scrolls / ScrollScale), new XAttribute("claimed", Claimed));
 
-        internal static CampaignRoadmap Read(string era, XElement row)
+        internal static CampaignRoadmap Read(CampaignEraContent content, XElement row)
         {
-            int storedScrolls = CampaignRules.Number(row, "scrolls", 1, ClassicMissions.ScrollLimit(era) / ScrollScale);
+            int storedScrolls = CampaignRules.Number(row, "scrolls", 1, ClassicMissions.ScrollLimit(content) / ScrollScale);
             var track = new CampaignRoadmap(storedScrolls * ScrollScale,
                 CampaignRules.Number(row, "claimed", 0, (1 << Packs.Length) - 1));
-            if (track.Rewards(era).Any(reward => reward.Claimed && !reward.Unlocked))
+            if (track.Rewards(content).Any(reward => reward.Claimed && !reward.Unlocked))
                 throw new InvalidDataException("A locked campaign reward was claimed.");
             return track;
         }

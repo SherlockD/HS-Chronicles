@@ -1,1 +1,6 @@
-<Content cards="goblins-vs-gnomes" rules="goblins-vs-gnomes-local" heroes="goblins-vs-gnomes-local-heroes" collection="goblins-vs-gnomes-local-starter" economy="goblins-vs-gnomes-local-economy" opponents="goblins-vs-gnomes-local-opponents" />
+<Content cards="goblins-vs-gnomes" rules="goblins-vs-gnomes-local" heroes="goblins-vs-gnomes-local-heroes" collection="goblins-vs-gnomes-local-starter" economy="goblins-vs-gnomes-local-economy" opponents="goblins-vs-gnomes-local-opponents" classicMissions="true">
+  <Pack offer="classic" clientBooster="CLASSIC" />
+  <Pack offer="gvg" clientBooster="GOBLINS_VS_GNOMES" reward="true" />
+  <MetaDeck id="gvg-mech-mage" />
+  <MetaDeck id="gvg-recruit-paladin" />
+</Content>

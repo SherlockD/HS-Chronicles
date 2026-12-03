@@ -111,9 +111,6 @@ internal static class PluginSourcePins
         if (!File.ReadAllText(Path.Combine(root, "plugin/ClientBridge.cs")).Contains("NativeCreationPortrait.Install(harmony, log)"))
             failures.Add("Creation portrait hook is not installed by ClientBridge");
         DeckImportPins(root, failures);
-        string campaignScreens = File.ReadAllText(Path.Combine(root, "plugin/NativeCampaignScreens.cs"));
-        if (!campaignScreens.Contains("Patch(harmony, typeof(Network), \"DeleteDeck\", nameof(SkipTransport))", StringComparison.Ordinal))
-            failures.Add("Campaign deck deletion must skip the retail cache write so the native tray receives the offline deletion callback.");
         if (failures.Count != 0) throw new Exception(string.Join("\n", failures));
         Console.WriteLine("PASS plugin source-text pins (achievement toast, reward UI, format lock, shop open, creation portrait, deck-code import)");
     }

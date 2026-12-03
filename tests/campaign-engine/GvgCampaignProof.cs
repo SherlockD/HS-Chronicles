@@ -10,9 +10,9 @@ internal static class GvgCampaignProof
 {
     internal static void Run()
     {
+        CampaignCardContextProof.VerifyInstalledClientTables();
         var eras = CampaignEraCatalog.Installed;
         var gvgEra = eras.Find("goblins-vs-gnomes");
-        if (!CampaignRules.IsInstalled(gvgEra)) return;
 
         var assetIds = new Dictionary<string, int>(StringComparer.Ordinal);
         int Resolve(string id, CardType _)

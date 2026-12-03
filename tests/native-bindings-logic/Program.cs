@@ -1,5 +1,5 @@
-// Plugin logic checks that need no Hearthstone client: the hook classes extracted from plugin sources (extract_*.py), the
-// home/strings/status helpers, and the plugin source-text pins. The metadata checks against client libraries stay in native-bindings.
+// Client-free plugin logic checks compile the crafting hooks, the home/strings/status helpers and selected
+// Arena, matchmaking and gameplay rank hooks. The metadata checks against client libraries stay in native-bindings.
 bool craftingOnly = args.Contains("--crafting-only");
 bool gameplayRankOnly = args.Contains("--gameplay-rank-only");
 foreach (string arg in args)

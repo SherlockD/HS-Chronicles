@@ -44,24 +44,14 @@
     <DefineConstants />
     <NoWarn>1701;1702;0008;0049;</NoWarn>
   </PropertyGroup>
+  <Import Project="..\..\data\campaign\CampaignPackages.props" />
   <ItemGroup>
     <Compile Include="..\..\plugin\LadderRules.cs" Link="src\Campaigns\LadderRules.cs" />
     <EmbeddedResource Include="resources\Data\CampaignEras.xml" LogicalName="SabberStoneCore.Resources.CampaignEras.xml" />
-    <EmbeddedResource Include="..\..\data\campaign\classic-2014-ladder.xml" LogicalName="SabberStoneCore.Resources.CampaignLadder.classic-2014.xml" />
-    <EmbeddedResource Condition="'$(CampaignPreview)' == 'true'" Include="..\..\data\campaign\classic-2014-content.xml" LogicalName="SabberStoneCore.Resources.CampaignPreviewContent.classic-2014.xml" />
-    <EmbeddedResource Condition="'$(CampaignPreview)' == 'true'" Include="..\..\data\campaign\curse-of-naxxramas-content.xml" LogicalName="SabberStoneCore.Resources.CampaignPreviewContent.curse-of-naxxramas.xml" />
-    <EmbeddedResource Condition="'$(CampaignPreview)' == 'true'" Include="..\..\data\campaign\goblins-vs-gnomes-content.xml" LogicalName="SabberStoneCore.Resources.CampaignPreviewContent.goblins-vs-gnomes.xml" />
-    <EmbeddedResource Condition="'$(CampaignPreview)' == 'true'" Include="..\..\data\campaign\classic-2014-rules.xml" LogicalName="SabberStoneCore.Resources.CampaignRules.classic-2014-local.xml" />
-    <EmbeddedResource Condition="'$(CampaignPreview)' == 'true'" Include="..\..\data\campaign\curse-of-naxxramas-rules.xml" LogicalName="SabberStoneCore.Resources.CampaignRules.curse-of-naxxramas-local.xml" />
-    <EmbeddedResource Condition="'$(CampaignPreview)' == 'true'" Include="..\..\data\campaign\goblins-vs-gnomes-rules.xml" LogicalName="SabberStoneCore.Resources.CampaignRules.goblins-vs-gnomes-local.xml" />
-    <EmbeddedResource Include="..\..\data\campaign\*-stats.xml" Exclude="..\..\data\campaign\curse-of-naxxramas-stats.xml;..\..\data\campaign\goblins-vs-gnomes-stats.xml" LogicalName="SabberStoneCore.Resources.CampaignStats.%(Filename)%(Extension)" />
-    <EmbeddedResource Condition="'$(CampaignPreview)' == 'true'" Include="..\..\data\campaign\curse-of-naxxramas-stats.xml;..\..\data\campaign\goblins-vs-gnomes-stats.xml" LogicalName="SabberStoneCore.Resources.CampaignStats.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="@(CampaignResource)" />
     <EmbeddedResource Include="resources\Data\OfflinePoolCatalog.xml" LogicalName="SabberStoneCore.Resources.OfflinePoolCatalog.xml" Condition="Exists('resources\Data\OfflinePoolCatalog.xml')" />
     <EmbeddedResource Include="resources\Data\LegacyGenerationV1.xml" LogicalName="SabberStoneCore.Resources.LegacyGenerationV1.xml" Condition="Exists('resources\Data\LegacyGenerationV1.xml')" />
     <!-- CardDefs.xml and ClientOverlay.xml stay private inputs of tools/gen_card_facts.py; never embed them. -->
-    <EngineFacts Include="..\..\facts\*.json" Exclude="..\..\facts\*.*.json;..\..\facts\classic-2014.json;..\..\facts\curse-of-naxxramas.json;..\..\facts\goblins-vs-gnomes.json" />
-    <EngineFacts Condition="'$(CampaignPreview)' == 'true'" Include="..\..\facts\classic-2014.json;..\..\facts\curse-of-naxxramas.json;..\..\facts\goblins-vs-gnomes.json" />
-    <EngineFacts Condition="'$(CampaignPreview)' == 'true'" Include="..\..\facts\curse-of-naxxramas.encounters.json" />
     <EmbeddedResource Include="@(EngineFacts)" LogicalName="SabberStoneCore.Resources.Facts.%(Filename)%(Extension)" />
     <InternalsVisibleTo Include="EngineProof" />
     <InternalsVisibleTo Include="CampaignEngineTests" />
@@ -198,6 +188,7 @@
   <Target Name="GenerateEngineSourceStamp" BeforeTargets="CoreCompile">
     <!-- Hashes what the build compiles and embeds: the card file counts, the private XMLs do not, so an export without them gets the same stamp. -->
     <ItemGroup>
+      <EngineSharedSource Include="@(CampaignResource)" StampPath="../../data/campaign/%(Filename)%(Extension)" />
       <EngineSharedSource Include="..\..\plugin\LadderRules.cs" StampPath="../../plugin/LadderRules.cs" />
     </ItemGroup>
     <EngineSourceStamp ProjectDirectory="$(MSBuildProjectDirectory)" FactsFiles="@(EngineFacts)" SharedSourceFiles="@(EngineSharedSource)" OutputFile="$(IntermediateOutputPath)EngineSourceStamp.g.cs" />

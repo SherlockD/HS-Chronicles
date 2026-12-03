@@ -877,12 +877,15 @@ internal static partial class ClientBridge
     {
         if (profile == null || profile.CurrentEraId == ProfileCatalog.MetaId) return null;
         var era = SabberStoneCore.Campaigns.CampaignEraCatalog.Installed.Find(profile.CurrentEraId);
-        if (era?.Content == null)
+        var content = SabberStoneCore.Campaigns.CampaignRules.ActiveContent(era);
+        if (content == null)
             throw new InvalidOperationException("No playable card catalog for campaign era " + profile.CurrentEraId);
-        return SabberStoneCore.Campaigns.CampaignCardCatalog.Load(era.Content.CardPoolId, ResolveCampaignAssetId);
+        return SabberStoneCore.Campaigns.CampaignCardCatalog.Load(content.CardPoolId, ResolveCampaignAssetId);
     }
 
-    internal static int ResolveCampaignAssetId(string cardId, SabberStoneCore.Enums.CardType expectedType)
+    internal static readonly Func<string, SabberStoneCore.Enums.CardType, int> ResolveCampaignAssetId = FindCampaignAssetId;
+
+    private static int FindCampaignAssetId(string cardId, SabberStoneCore.Enums.CardType expectedType)
     {
         var loader = DefLoader.Get();
         if (loader == null || !loader.HasLoadedEntityDefs())

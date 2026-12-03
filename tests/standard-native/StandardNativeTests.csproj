@@ -53,6 +53,7 @@
     <Compile Remove="LocationChecks.cs" />
   </ItemGroup>
   <ItemGroup Condition="'$(ClientTransport)' == 'true'">
+    <Compile Include="../../plugin/NativeBurnTransitions.cs" />
     <Compile Include="../../plugin/NativeMatch.cs" Link="NativeMatch.cs" />
     <Compile Include="../../plugin/NativePetReactions.cs" Link="NativePetReactions.cs" />
     <Compile Include="../../plugin/NativePetLikes.cs" Link="NativePetLikes.cs" />
@@ -82,6 +83,7 @@
   <ItemGroup>
     <EmbeddedResource Include="../../data/progression/card-mastery.json" LogicalName="SoloStone.Progression.card-mastery.json" />
     <Compile Include="../../plugin/LocalCardMastery.cs" Link="LocalCardMastery.cs" />
+    <Compile Include="../../plugin/CraftPlan.cs" />
     <Compile Include="../../plugin/LocalCrafting.cs" Link="LocalCrafting.cs" />
   </ItemGroup>
 <ItemGroup><Compile Include="../../plugin/GrindTiers.cs" Link="GrindTiers.cs" /><Compile Include="../../plugin/NpcDifficultyIds.cs" Link="NpcDifficultyIds.cs" /></ItemGroup>

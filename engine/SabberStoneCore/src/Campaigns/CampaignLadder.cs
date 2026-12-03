@@ -68,7 +68,6 @@ namespace SabberStoneCore.Campaigns
 
     public sealed class CampaignLadder
     {
-        private const string Resource = "SabberStoneCore.Resources.CampaignLadder.classic-2014.xml";
         private const int GroupCount = 4;
         private static readonly int[] Stars = { 0, 15, 30, 45, 59, 60, 75, 87, 90, 105, 120, 135, 150 };
         private static readonly int[,] Weights =
@@ -86,18 +85,19 @@ namespace SabberStoneCore.Campaigns
 
         internal static CampaignLadder Load(CampaignRules rules, Func<XElement, Dictionary<string, int>> readDeck)
         {
-            if (rules.Cards.Id != "classic-2014") return null;
-            using var stream = typeof(CampaignLadder).Assembly.GetManifestResourceStream(Resource);
-            if (stream == null) throw new InvalidDataException("Missing Classic ladder catalog.");
+            if (rules.Content.LadderId == null) return null;
+            string resource = "SabberStoneCore.Resources.CampaignLadder." + rules.Content.LadderId + ".xml";
+            using var stream = typeof(CampaignLadder).Assembly.GetManifestResourceStream(resource);
+            if (stream == null) throw new InvalidDataException("Missing ladder catalog " + rules.Content.LadderId);
             using var reader = XmlReader.Create(stream, new XmlReaderSettings
             {
                 DtdProcessing = DtdProcessing.Prohibit,
                 MaxCharactersInDocument = 128 * 1024
             });
             var root = XDocument.Load(reader).Root;
-            if (root?.Name != "ClassicLadder" || (string)root.Attribute("schemaVersion") != "1" ||
+            if (root?.Name != "CampaignLadder" || (string)root.Attribute("schemaVersion") != "1" ||
                 root.Elements().Any(row => row.Name != "Deck"))
-                throw new InvalidDataException("Invalid Classic ladder catalog.");
+                throw new InvalidDataException("Invalid campaign ladder catalog.");
 
             var ids = new HashSet<string>(StringComparer.Ordinal);
             var decks = new List<CampaignLadderDeck>();
@@ -112,11 +112,11 @@ namespace SabberStoneCore.Campaigns
                     !Enum.IsDefined(typeof(CampaignDeckPlan), plan) ||
                     !double.TryParse(CampaignRules.Required(row, "strength"), NumberStyles.AllowDecimalPoint,
                         CultureInfo.InvariantCulture, out double strength) || strength < 0 || strength > 1)
-                    throw new InvalidDataException("Invalid Classic ladder deck " + id);
+                    throw new InvalidDataException("Invalid campaign ladder deck " + id);
                 string weightValue = (string)row.Attribute("weight") ?? "1";
                 if (!double.TryParse(weightValue, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out double weight) ||
                     weight <= 0 || weight > 1)
-                    throw new InvalidDataException("Invalid Classic ladder deck weight " + id);
+                    throw new InvalidDataException("Invalid campaign ladder deck weight " + id);
                 try
                 {
                     var cards = rules.ResolveDeck(hero, readDeck(row));
@@ -125,7 +125,7 @@ namespace SabberStoneCore.Campaigns
                 }
                 catch (InvalidOperationException error)
                 {
-                    throw new InvalidDataException("Invalid Classic ladder deck " + id, error);
+                    throw new InvalidDataException("Invalid campaign ladder deck " + id, error);
                 }
             }
             for (int group = 0; group < GroupCount - 1; group++)
@@ -133,7 +133,7 @@ namespace SabberStoneCore.Campaigns
                 int first = Enumerable.Range(0, Stars.Length).First(index => Weights[index, group] > 0);
                 if (decks.Where(deck => deck.Group == group && deck.FirstStar <= Stars[first])
                     .Select(deck => deck.Plan).Distinct().Count() < (group == 2 ? 5 : 1))
-                    throw new InvalidDataException("Classic ladder group has no deck at its first eligible rank: " + group);
+                    throw new InvalidDataException("Campaign ladder group has no deck at its first eligible rank: " + group);
             }
             return new CampaignLadder(decks.ToArray());
         }

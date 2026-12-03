@@ -2,6 +2,9 @@
   <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><LangVersion>latest</LangVersion><DefineConstants>$(DefineConstants);SOLOSTONE_TEST_HOOKS</DefineConstants></PropertyGroup>
   <PropertyGroup Condition="'$(Installer)' != 'false'"><DefineConstants>$(DefineConstants);SOLOSTONE_INSTALLER</DefineConstants></PropertyGroup>
   <Import Project="../BuildInputs.targets" />
+  <PropertyGroup><EmbedCampaignLocales>true</EmbedCampaignLocales></PropertyGroup>
+  <ItemGroup><CampaignLocale Include="fixtures/orchard-spring.ruRU.json" /></ItemGroup>
+  <Import Project="../../data/campaign/CampaignPackages.props" />
   <ItemGroup>
     <PackageReference Include="BouncyCastle.Cryptography" Version="[2.6.2]" />
     <ProjectReference Include="../../engine/SabberStoneCore/SabberStoneCore.csproj" />

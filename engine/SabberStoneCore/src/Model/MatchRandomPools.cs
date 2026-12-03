@@ -178,10 +178,10 @@ namespace SabberStoneCore.Model.RandomPools
             return _secrets.GetOrAdd(cardClass, c => ClassAndNeutral(c).Where(card => card.IsSecret).ToArray());
         }
 
-        /// <summary>Modern pools exclude the source and its reprints. Legacy and GvG keep the historical pool.</summary>
+        /// <summary>Exclude the source and its reprints unless the pinned generation rules include them.</summary>
         public IReadOnlyList<Card> WithoutSource(IReadOnlyList<Card> cards, IEntity source)
         {
-            if (Legacy || source?.Card == null || source.Game?.CampaignCards?.Id == Campaigns.CampaignGvgEffects.EraId) return cards;
+            if (Legacy || source?.Card == null || source.Game?.CampaignCards?.MatchRules.RandomPoolIncludesSource == true) return cards;
             // The source's reprints are the source too (#225).
             Card self = source.Card;
             for (int i = 0; i < cards.Count; i++)

@@ -1,6 +1,10 @@
 # Card facts by campaign catalog
 
-Put card definitions in one JSON file per catalog under `facts/`. The resource stem must match the epoch's `cards` reference in `CampaignEras.xml`. Adding a chronology entry alone leaves the era unavailable.
+Put card definitions in one JSON file per catalog under `facts/`. The resource stem must match the era's `Content.cards` reference. Register the files for the intended build in `data/campaign/CampaignPackages.props`.
+
+The era's `Content` binds each economy offer to a `Pack` with its `offer` ID and `clientBooster` enum name. Omit `offer` for a single unnamed pack. Set `reward="true"` on the pack awarded by the roadmap. The `ladder` attribute selects a deck catalog, `metaDeckGroup` adds its specified group to the shop, and individual `MetaDeck` entries select opponent decks by ID. The `classicMissions` and `arena` flags enable those activities. An adventure with a native client screen names its `clientAdventure` and optional `clientSaveKey` on its declaration.
+
+An era with rule revisions can wrap its base `Content` and dated `Update` entries in `EraContent` in the same packaged descriptor. Include the rules files for the revisions available in each build. The engine selects the latest installed revision and keeps earlier rules available for saved packs.
 
 The engine reads version 1. The root has `schemaVersion`, `meta`, `cards` and `coin`, the ID of the starting coin spell. Each card row has an ID, a numeric ID and integer tag pairs. Optional fields include the name, text, requirements, referenced tags, generated-card IDs and an effect recipe. Keep exact card references and stable collection IDs. The campaign engine tests show a complete original fixture.
 
@@ -42,7 +46,22 @@ A catalog with `"identity":"client"` uses numeric IDs resolved from the installe
 
 The bundled `data/campaign/<catalog>-stats.xml` supplies authoritative numeric properties for client-identity catalogs with an era snapshot. The engine applies it before constructing the game definitions and includes its bytes in the save fingerprint. An ID or type missing from that snapshot blocks loading. The snapshot describes base stats; effect amounts and dependencies remain in the catalog.
 
+Run `python tools/compare_card.py EX1_095` from the repository root to print a card's definition, historical stats and changes from the preceding snapshot. The command includes encounter-only files when present and exits with status 1 if the ID is absent everywhere.
+
+The optional catalog-level `matchRules` array selects versioned rules for the match. `ogre-redirection/1` enables the historical Ogre and Mogor attack rolls. `random-pool-includes-source/1` lets the generating card appear in its own pool. An empty array disables both. Older snapshots that omit the array use both rules when they include the `gvg-legacy` recipe. Catalogs loaded with the same client identity resolver instance share definitions. Use a separate resolver for each ID table and pass the corresponding catalog in `GameConfig` when restoring a campaign snapshot.
+
 To test client identity mode in `HsSim campaign`, pass a local `client-ids.json` as the last argument. It is a JSON object mapping each `clientId` or unaliased campaign string ID to a numeric ID. The simulator displays string IDs for these cards. This lookup file supplies numeric IDs for headless tests.
+
+Campaign profiles store their rules revision and a fingerprint of the rules that affect persisted progress.
+Pack prices, crafting costs and refunds, starting balances and opponent decks can change within a revision.
+An existing profile keeps its balances and every card drawn for an unopened pack. Changing the contents of a
+pack pool or the card catalog requires a separate migration. A saved match still checks its full catalog fingerprint.
+The three original previews declare their published Windows and Linux rules hashes in `legacyHashes`.
+The loader accepts those hashes only when the rules match the corresponding `legacyShape`.
+
+For a named update, declare a chronological `Update` with its own `Content` and unique rules ID.
+Keep earlier resources available to validate packs that players already own. The installed game selects
+the latest available revision and resolves older purchases against the revision recorded on each pack.
 
 Build the campaign preview with `dotnet build plugin/OfflineProbe.csproj -c Release -p:CampaignPreview=true`. It packages Classic 2014, Curse of Naxxramas and Goblins vs Gnomes with their content and rules from `data/campaign/`. The preview uses its own campaign profiles and the installed client's card definitions. Reaching Legend unlocks the next era in the same profile. Naxxramas uses snapshot `1.2.0.6485`, with the Classic pack pool and 29 craftable Naxxramas cards. Every first victory over a Normal boss grants two copies of its original reward card. Completing a wing also grants its original legendary reward, with two legendary cards for the Construct Quarter. The five wings award 36 copies of 21 distinct cards in total. Version 2 campaign profiles receive the newly added rewards for recorded victories when opened, preserving the original scenario 273 grant.
 
@@ -52,7 +71,7 @@ The fifteen normal Naxxramas encounters in `CampaignEras.xml` use the published 
 
 Run the packaged preview checks with `dotnet run --project tests/campaign-engine/CampaignEngineTests.csproj -c Release -p:CampaignPreview=true`. These checks exercise the historical card rules, all fifteen encounter starts and hero powers, locked encounters, rewards, profile transition and reuse of the saved hero, deck and unopened packs.
 
-For translated catalogs with their own text, add `<catalog>.<locale>.json`. A translation is keyed to the English text of the same version. The plugin uses English when a translation is missing or stale.
+For translated catalogs with their own text, add `<catalog>.<locale>.json` and register it as a `CampaignLocale` in `data/campaign/CampaignPackages.props`. That manifest selects the resources embedded by release and preview builds. A translation is keyed to the English text of the same version. The plugin uses English when a translation is missing or stale.
 
 Record the data source, its version, the rules that were checked and any unresolved differences in the audit.
 

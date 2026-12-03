@@ -3,6 +3,9 @@
     <OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../plugin/NativeCrafting.cs" />
+    <Compile Include="../../plugin/CraftPlan.cs" />
+    <Compile Include="../../plugin/ICraftingLedger.cs" />
     <Compile Include="../shared/RepoRoot.cs" Link="RepoRoot.cs" />
     <Compile Include="../../plugin/arena/ArenaContract.cs" />
     <Compile Include="../../plugin/arena/ArenaStubService.cs" />
@@ -14,14 +17,12 @@
     <Compile Include="../../plugin/ProfileStartupStatus.cs" Link="ProfileStartupStatus.cs" />
     <Compile Include="../../plugin/TurnBannerHoldRules.cs" Link="TurnBannerHoldRules.cs" />
   </ItemGroup>
-  <Target Name="ExtractCraftingBatch" BeforeTargets="CoreCompile">
+  <Target Name="ExtractNativeBindings" BeforeTargets="CoreCompile">
     <Exec Command="&quot;$(SoloStonePython)&quot; -X utf8 &quot;$(MSBuildProjectDirectory)/extract_arena.py&quot; &quot;$(IntermediateOutputPath)Arena.g.cs&quot;" />
-    <Exec Command="&quot;$(SoloStonePython)&quot; -X utf8 &quot;$(MSBuildProjectDirectory)/extract_crafting.py&quot; &quot;$(IntermediateOutputPath)CraftingBatch.g.cs&quot;" />
     <Exec Command="&quot;$(SoloStonePython)&quot; -X utf8 &quot;$(MSBuildProjectDirectory)/extract_matchmaking.py&quot; &quot;$(IntermediateOutputPath)Matchmaking.g.cs&quot;" />
     <Exec Command="&quot;$(SoloStonePython)&quot; -X utf8 &quot;$(MSBuildProjectDirectory)/extract_gameplay_rank.py&quot; &quot;$(IntermediateOutputPath)GameplayRank.g.cs&quot;" />
     <ItemGroup>
       <Compile Include="$(IntermediateOutputPath)Arena.g.cs" />
-      <Compile Include="$(IntermediateOutputPath)CraftingBatch.g.cs" />
       <Compile Include="$(IntermediateOutputPath)Matchmaking.g.cs" />
       <Compile Include="$(IntermediateOutputPath)GameplayRank.g.cs" />
     </ItemGroup>

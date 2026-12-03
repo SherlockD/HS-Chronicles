@@ -13,7 +13,6 @@ internal static class NaxxCampaignCardsProof
 
     internal static void Run()
     {
-        if (!CampaignCardCatalog.IsInstalled(EraId)) return;
         var lookup = new Dictionary<string, int>(StringComparer.Ordinal);
         _cards = CampaignCardCatalog.Load(EraId, (id, _) =>
         {

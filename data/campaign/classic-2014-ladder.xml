@@ -1,4 +1,4 @@
-<ClassicLadder schemaVersion="1">
+<CampaignLadder schemaVersion="1">
   <!-- Strength is the original pilot's match score over 576 HsSim games per list. -->
   <Deck id="classic-basic-1" name="Воин с оружием" hero="HERO_01" plan="Warrior" group="0" firstStar="0" strength="0.3958" keepCards="CS2_106 CS2_189 CS2_172" sequence="CS2_106 CS2_105" window="Weapon">
     <Card id="CS2_106" count="2" />
@@ -701,4 +701,4 @@
     <Card id="EX1_067" count="2" />
     <Card id="EX1_110" count="1" />
   </Deck>
-</ClassicLadder>
+</CampaignLadder>

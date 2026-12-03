@@ -1,4 +1,4 @@
-<CampaignRules schemaVersion="1" id="classic-2014-local" deckSize="30">
+<CampaignRules schemaVersion="1" id="classic-2014-local" deckSize="30" legacyShape="B2/nPwLoCY+WjIfphR4jXlYNDLEY3jzqaDWZoSvNBTc=" legacyHashes="J6WNQF9mHr++6YuiovYPNe41DcnBDulEVCPlSgdhn+0= chOuXRhRyMHkDZxKIXXE/WmrzdIT5fBMLT5J2CExU58=">
   <Heroes id="classic-2014-local-heroes">
     <Hero id="HERO_08" />
     <Hero id="HERO_01" />

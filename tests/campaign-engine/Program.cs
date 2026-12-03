@@ -13,8 +13,26 @@ const string baseCard = "fixture_sentinel";
 const string copy = "fixture_copy";
 const string transform = "fixture_transform";
 
+#if CAMPAIGN_PREVIEW
+const bool builtForPreview = true;
+#else
+const bool builtForPreview = false;
+#endif
+bool preview = args switch
+{
+    [] => builtForPreview,
+    ["--preview"] => true,
+    ["--release"] => false,
+    _ => throw new ArgumentException("Expected --preview or --release.")
+};
+CampaignPackageProof.Run(preview);
 CampaignProgressProof.Run();
-CampaignProfileFileProof.Run();
+CampaignCardContextProof.Run();
+if (preview)
+{
+    CampaignProfileFileProof.Run();
+    CampaignRevisionProof.Run();
+}
 
 Check(Cards.Count == 0 && !Cards.All.Any() && !Cards.AllStandard.Any(), "engine initializes without embedded current cards");
 Check(!CampaignCardCatalog.IsInstalled("fixture-not-installed"), "catalog availability checks do not load missing resources");
@@ -85,9 +103,13 @@ VerifyClassicBattlecries();
 VerifyClassicCombo();
 VerifyClassicTargetingAndForms();
 ClassicRulesProof.Run();
-NaxxCampaignCardsProof.Run();
-GvgCampaignProof.Run();
-NaxxAdventureProof.Run();
+if (preview)
+{
+    NaxxCampaignCardsProof.Run();
+    GvgCampaignProof.Run();
+    NaxxAdventureProof.Run();
+    Console.WriteLine("Completed preview groups: Classic profile and progression, rules revisions, Naxxramas cards and encounters, GvG cards and packs.");
+}
 Console.WriteLine("Campaign engine checks passed.");
 
 static void VerifyAdditionalEffects()

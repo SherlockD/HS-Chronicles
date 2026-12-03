@@ -34,6 +34,7 @@ Create two folders and fill them. These files are not in the repository. Do not 
 ```text
 Assembly-CSharp.dll              blizzard.bgsclient.dll           blizzard.bgssdk.dll
 Blizzard.T5.Core.dll             Blizzard.T5.JobQueue.dll         Blizzard.T5.MiniJSON.dll
+Blizzard.T5.Logging.dll          Microsoft.Extensions.Logging.Abstractions.dll
 Blizzard.T5.ServiceLocator.dll   UnityEngine.dll                  UnityEngine.CoreModule.dll
 UnityEngine.IMGUIModule.dll      UnityEngine.InputLegacyModule.dll
 UnityEngine.PhysicsModule.dll    UnityEngine.ScreenCaptureModule.dll

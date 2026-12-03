@@ -4,10 +4,12 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <DefineConstants>$(DefineConstants);ENGINE_SOURCE</DefineConstants>
+    <DefineConstants Condition="'$(CampaignPreview)' == 'true'">$(DefineConstants);CAMPAIGN_PREVIEW</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../engine/SabberStoneCore/SabberStoneCore.csproj" />
     <Compile Include="../../plugin/NativeCampaignProfile.cs" Link="NativeCampaignProfile.cs" />
+    <Compile Include="../../plugin/NativeCampaignKey.cs" Link="NativeCampaignKey.cs" />
     <Compile Include="../../plugin/arena/ArenaContract.cs;../../plugin/arena/ArenaRun.cs;../../plugin/arena/DraftRules.cs" />
     <Compile Include="../../plugin/arena/CampaignArenaState.cs;../../plugin/arena/CampaignArenaService.cs" />
     <Compile Include="../../plugin/StableSeed.cs;../../plugin/GrindTiers.cs;../../plugin/LadderRules.cs" />

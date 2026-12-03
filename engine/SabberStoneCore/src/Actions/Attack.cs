@@ -12,7 +12,6 @@
 // GNU Affero General Public License for more details.
 #endregion
 using System;
-using SabberStoneCore.Campaigns;
 using SabberStoneCore.Model.Events;
 using SabberStoneCore.Enums;
 using SabberStoneCore.Kettle;
@@ -62,7 +61,7 @@ namespace SabberStoneCore.Actions
 				{
 					if (!historyAttack.IsForced && g.CurrentEventData != null)
 					{
-						var defender = CampaignGvgEffects.RedirectAttack(g, source, target);
+						var defender = g.CampaignCards?.MatchRules.RedirectAttack(g, source, target) ?? target;
 						if (defender != target)
 						{
 							g.CurrentEventData.DeclaredAttackTarget = target;

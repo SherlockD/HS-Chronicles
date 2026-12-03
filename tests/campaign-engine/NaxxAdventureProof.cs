@@ -14,7 +14,6 @@ internal static class NaxxAdventureProof
     {
         var catalog = CampaignEraCatalog.Installed;
         var era = catalog.Find("curse-of-naxxramas");
-        if (!CampaignRules.IsInstalled(era)) return;
         int nextAsset = 0;
         var rules = CampaignRules.Load(era, (_, _) => ++nextAsset);
         var run = new CampaignRun(rules, 34);

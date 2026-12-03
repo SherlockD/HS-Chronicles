@@ -1,1 +1,3 @@
-<Content cards="classic-2014" rules="classic-2014-local" heroes="classic-2014-local-heroes" collection="classic-2014-local-starter" economy="classic-2014-local-economy" opponents="classic-2014-local-opponents" />
+<Content cards="classic-2014" rules="classic-2014-local" heroes="classic-2014-local-heroes" collection="classic-2014-local-starter" economy="classic-2014-local-economy" opponents="classic-2014-local-opponents" ladder="classic-2014" metaDeckGroup="2" classicMissions="true" arena="true">
+  <Pack clientBooster="CLASSIC" reward="true" />
+</Content>

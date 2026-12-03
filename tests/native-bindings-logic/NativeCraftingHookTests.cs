@@ -1,6 +1,7 @@
 using System.Reflection;
+using PegasusShared;
 
-// Run extracted production hooks; substitute only the ledger and native UI boundary.
+// Run production hooks; substitute only the ledger and native UI boundary.
 internal static partial class NativeCrafting
 {
     private static readonly TestLog log = new();
@@ -28,9 +29,7 @@ internal static partial class NativeCrafting
     }
     internal static void NotifyMassListeners(CollectionManager manager)
     {
-        // Invoke new response prefix when present, otherwise simulate the native dispatcher.
-        var prefix = typeof(NativeCrafting).GetMethod("MassCompleted", BindingFlags.NonPublic | BindingFlags.Static);
-        if (prefix != null && !(bool)prefix.Invoke(null, new object[] { manager })) return;
+        if (!MassCompleted(manager)) return;
         int amount = ReadMassResponse().Amount;
         foreach (var listener in manager.m_massDisenchantListeners.ToArray()) listener(amount);
     }
@@ -392,9 +391,6 @@ internal static partial class NativeCrafting
                 "animation button requires valid ledger extras: " + sample);
         }
 
-        // Reflection keeps this regression executable against the pre-fix source too.
-        var totals = typeof(NativeCrafting).GetMethod("TryMassTotals", BindingFlags.NonPublic | BindingFlags.Static);
-        Assert(totals != null, "mass totals guard exists before native preview math");
         foreach (var sample in new[] {
             (new[] { new KeyValuePair<int, int>(3, 20), new KeyValuePair<int, int>(2, 800) }, 17L, true, 1660L),
             (new[] { new KeyValuePair<int, int>(int.MaxValue, 20) }, 0L, false, 0L),
@@ -405,40 +401,37 @@ internal static partial class NativeCrafting
             (Enumerable.Repeat(new KeyValuePair<int, int>(int.MaxValue, int.MaxValue), 3).ToArray(), 0L, false, 0L),
             (new[] { new KeyValuePair<int, int>(1, 20) }, (long)int.MaxValue - 20, true, 20L) })
         {
-            object[] values = { sample.Item1, sample.Item2, 0L };
-            bool ok = (bool)totals.Invoke(null, values);
-            Assert(ok == sample.Item3 && (!ok || (long)values[2] == sample.Item4), "checked mass total boundary");
+            bool ok = TryMassTotals(sample.Item1, sample.Item2, out long amount);
+            Assert(ok == sample.Item3 && (!ok || amount == sample.Item4), "checked mass total boundary");
         }
-        var preview = typeof(NativeCrafting).GetMethod("PreviewMass", BindingFlags.NonPublic | BindingFlags.Static);
-        Assert(preview != null, "preview validation hook exists");
         ledger = ResetHooks();
         // Native counts every version (OwnedCount here holds 100 premium-inflated copies); the preview lists ledger extras only.
         var cards = new List<CollectibleCard> { new() { CardId = "TEST_CARD", PremiumType = TAG_PREMIUM.NORMAL, OwnedCount = 100 } };
-        object[] previewArgs = { MassDisenchant.Get(), cards };
-        preview.Invoke(null, previewArgs);
-        Assert(((List<CollectibleCard>)previewArgs[1]).Count == 0 && cards.Count == 1 && cards[0].OwnedCount == 100
+        var preview = cards;
+        PreviewMass(MassDisenchant.Get(), ref preview);
+        Assert(preview.Count == 0 && cards.Count == 1 && cards[0].OwnedCount == 100
             && !MassDisenchant.Get().m_disenchantButton.Enabled,
             "premium-inflated native count with no Normal extras previews nothing to sell");
-        ledger.Counts["TEST_CARD"] = 5; cards[0].OwnedCount = 2; previewArgs[1] = cards;
+        ledger.Counts["TEST_CARD"] = 5; cards[0].OwnedCount = 2; preview = cards;
         MassDisenchant.Get().m_disenchantButton.SetEnabled(true);
-        preview.Invoke(null, previewArgs);
-        var shownCards = (List<CollectibleCard>)previewArgs[1];
+        PreviewMass(MassDisenchant.Get(), ref preview);
+        var shownCards = preview;
         Assert(shownCards.Count == 1 && shownCards[0].IsCraftableDisenchantCount == 3
             && shownCards.Sum(card => card.IsCraftableDisenchantCount * 20) == 60 && cards[0].OwnedCount == 2
             && MassDisenchant.Get().m_disenchantButton.Enabled,
             "preview lists the ledger's three Normal extras (60 dust) on a copy, even when native reports none");
-        ledger.Counts["TEST_CARD"] = int.MaxValue; cards[0].OwnedCount = 0; previewArgs[1] = cards;
-        preview.Invoke(null, previewArgs);
-        Assert(((List<CollectibleCard>)previewArgs[1]).Count == 0 && cards.Count == 1
+        ledger.Counts["TEST_CARD"] = int.MaxValue; cards[0].OwnedCount = 0; preview = cards;
+        PreviewMass(MassDisenchant.Get(), ref preview);
+        Assert(preview.Count == 0 && cards.Count == 1
             && !MassDisenchant.Get().m_disenchantButton.Enabled,
             "overflow preview clears only native input before unchecked math");
         CommitMass();
         Assert(ledger.Commits == 0 && Popups.Count > 0 && ledger.OwnedCount("TEST_CARD") == int.MaxValue,
             "overflow refused before durable mass commit");
         CraftingLedgerRegistry.Current = null;
-        previewArgs[1] = cards;
-        preview.Invoke(null, previewArgs);
-        Assert(ReferenceEquals(previewArgs[1], cards), "disabled preview preserves exact input");
+        preview = cards;
+        PreviewMass(MassDisenchant.Get(), ref preview);
+        Assert(ReferenceEquals(preview, cards), "disabled preview preserves exact input");
     }
 
     private static void RunUpgradeHooks()
@@ -643,18 +636,7 @@ internal static partial class NativeCrafting
         Assert(ui.m_craftValue.Text == "-0", "disabled hook leaves native text");
     }
 
-    private static Exception InvokeCloseFailed(Exception original)
-    {
-        var method = typeof(NativeCrafting).GetMethod("CloseFailed", BindingFlags.NonPublic | BindingFlags.Static);
-        var result = method.Invoke(null, new object[] { CraftingManager.Get(), original });
-        return method.ReturnType == typeof(void) ? original : result as Exception;
-    }
-}
-
-// This harness substitutes the save boundary; progression checks the real registry's Arena save binding.
-internal static class CraftingLedgerRegistry
-{
-    internal static ICraftingLedger Current;
+    private static Exception InvokeCloseFailed(Exception original) => CloseFailed(CraftingManager.Get(), original);
 }
 
 internal sealed class FakeCraftingLedger : ICraftingLedger
@@ -731,7 +713,7 @@ internal static class NativeUIProbe
 }
 internal sealed class LocalCardCount { internal string Id; internal int Premium, Acquired; }
 internal static class ProfileCatalog { internal const long UnlimitedDust = 999999; }
-internal static partial class LocalCrafting
+public static partial class LocalCrafting
 {
     private static CraftPlan Refuse(string error) => new() { Error = error };
     private static int Owned(IReadOnlyDictionary<string, int> counts, string id) => counts.GetValueOrDefault(id);
@@ -779,11 +761,14 @@ internal sealed class TestLog
     internal void LogError(object error) => Errors.Add(error.ToString());
     internal void LogWarning(object error) { }
 }
-internal static class AccessTools
+namespace HarmonyLib
 {
-    private const BindingFlags Flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-    internal static FieldInfo Field(Type type, string name) => type.GetField(name, Flags);
-    internal static PropertyInfo Property(Type type, string name) => type.GetProperty(name, Flags);
+    internal static class AccessTools
+    {
+        private const BindingFlags Flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        internal static FieldInfo Field(Type type, string name) => type.GetField(name, Flags);
+        internal static PropertyInfo Property(Type type, string name) => type.GetProperty(name, Flags);
+    }
 }
 internal sealed class CraftingManager
 {
@@ -936,7 +921,7 @@ internal sealed class DialogManager
     internal void ShowPopup(AlertPopup.PopupInfo info) => NativeCrafting.Popups.Add(info.m_text);
 }
 internal sealed class CardValueDbfRecord { }
-internal enum EventTimingType { SPECIAL_EVENT_NEVER }
+namespace PegasusShared { internal enum EventTimingType { SPECIAL_EVENT_NEVER } }
 internal static class NetCache
 {
     internal sealed class NetCacheArcaneDustBalance { internal long Balance; }

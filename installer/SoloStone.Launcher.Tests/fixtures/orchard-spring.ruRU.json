@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 2,
+  "meta": "orchard-spring",
+  "locale": "ruRU",
+  "text": {
+    "Test_OrchardLantern": ["086e4465", "[x]Зажгите фонарь у ворот."]
+  }
+}

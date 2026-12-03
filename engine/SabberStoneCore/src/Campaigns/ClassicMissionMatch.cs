@@ -22,9 +22,9 @@ namespace SabberStoneCore.Campaigns
         // Only the original campaign match is observed. Bot simulations and history packets are independent.
         private static readonly ConditionalWeakTable<Game, Evidence> Tracked = new ConditionalWeakTable<Game, Evidence>();
 
-        internal static Game Track(Game game, Card hero)
+        internal static Game Track(Game game, Card hero, bool hasMissions)
         {
-            if (ClassicMissions.SupportedEra(game.CampaignCards.Id))
+            if (hasMissions)
                 Tracked.Add(game, new Evidence { HeroClass = hero.Class });
             return game;
         }

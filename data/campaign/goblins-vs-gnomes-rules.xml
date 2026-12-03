@@ -1,4 +1,4 @@
-<CampaignRules schemaVersion="1" id="goblins-vs-gnomes-local" deckSize="30">
+<CampaignRules schemaVersion="1" id="goblins-vs-gnomes-local" deckSize="30" legacyShape="YlyvGHfjVVUKH2l0R7f8oKfilvNi8ZqSCsrzADCODA8=" legacyHashes="TSAI6VAE2ig380hAbfWveDo5UmL5OTneivFGyrqs5L0= g8dJdkZxCPg3LlZOUMtEDhW6tSirpuLa99MsXbvJGcY=">
   <Heroes id="goblins-vs-gnomes-local-heroes">
     <Hero id="HERO_08" />
     <Hero id="HERO_01" />

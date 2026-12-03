@@ -173,7 +173,7 @@ internal static class NativeCampaignRewardTrack
         var booster = new RewardItemDataModel
         {
             ItemType = RewardItemType.BOOSTER,
-            ItemId = NativeCampaignScreens.BoosterId(era, "gvg"),
+            ItemId = NativeCampaignScreens.BoosterId(owner.RewardPack(era).ClientBooster),
             Quantity = reward.Packs
         };
         if (!RewardUtils.InitializeRewardItemDataModel(booster, TAG_RARITY.INVALID, TAG_PREMIUM.NORMAL, out string reason))

@@ -1,9 +1,9 @@
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -27,8 +27,9 @@ namespace SabberStoneCore.Campaigns
     public sealed class CampaignCardCatalog
     {
         private static readonly Regex IdPattern = new Regex(@"\A[a-z0-9]+(?:-[a-z0-9]+)*\z");
-        private static readonly ConcurrentDictionary<string, CampaignCardCatalog> Installed =
-            new ConcurrentDictionary<string, CampaignCardCatalog>(StringComparer.Ordinal);
+        private static readonly Dictionary<string, CampaignCardCatalog> WithoutClient = new Dictionary<string, CampaignCardCatalog>();
+        private static readonly ConditionalWeakTable<Func<string, CardType, int>, Dictionary<string, CampaignCardCatalog>>
+            ByClient = new ConditionalWeakTable<Func<string, CardType, int>, Dictionary<string, CampaignCardCatalog>>();
         private static readonly HashSet<GameTag> SupportedTags = new HashSet<GameTag>
         {
             GameTag.CARDTYPE, GameTag.CLASS, GameTag.CARD_SET, GameTag.COLLECTIBLE, GameTag.RARITY,
@@ -60,6 +61,7 @@ namespace SabberStoneCore.Campaigns
         public bool UsesClientIdentity { get; }
         public IReadOnlyList<Card> All { get; }
         internal OfflinePoolManifest Pools { get; }
+        internal CampaignMatchRules MatchRules { get; }
         internal string ProfileCatalogHash { get; }
         internal ContinuationRegistry Continuations => _continuations.Value;
 
@@ -92,8 +94,9 @@ namespace SabberStoneCore.Campaigns
             if (cards.Count == 0) throw new InvalidDataException("Campaign card catalog is empty: " + Id);
             if (Coin?.Type != CardType.SPELL)
                 throw new InvalidDataException("Campaign card catalog has no starting coin spell: " + Id);
-            var gvgDefinitions = facts.Cards.Any(row => row.EffectId == CampaignGvgEffects.Recipe)
-                ? CampaignGvgEffects.Definitions(FromId) : null;
+            bool usesLegacyGvg = facts.Cards.Any(row => row.EffectId == CampaignGvgEffects.Recipe);
+            MatchRules = new CampaignMatchRules(facts.MatchRules, usesLegacyGvg);
+            var gvgDefinitions = usesLegacyGvg ? CampaignGvgEffects.Definitions(FromId) : null;
             // Bind enchantments first and choice cards after their options' effects.
             foreach (var row in facts.Cards.OrderBy(row => _byId[row.Id].Type == CardType.ENCHANTMENT ? 0 :
                 _byId[row.Id].ChooseOne ? 2 : 1))
@@ -247,30 +250,7 @@ namespace SabberStoneCore.Campaigns
                 card.Implemented = true;
                 return;
             }
-            if (card.Deathrattle)
-            {
-                if (card.Type != CardType.MINION || battlecry || combo)
-                    throw new InvalidDataException("Invalid campaign deathrattle card: " + card.Id);
-                ISimpleTask deathrattle = effectId switch
-                {
-                    "deathrattle-draw" when amount > 0 => new DrawTask(amount),
-                    "deathrattle-damage-enemy-hero" when amount > 0 => new DamageTask(amount, EntityType.OP_HERO),
-                    "deathrattle-damage-all" when amount > 0 => new DamageTask(amount, EntityType.ALL),
-                    "deathrattle-summon" when card.Entourage.Length == 1 && FromId(card.Entourage[0]).Type == CardType.MINION =>
-                        new SummonTask(SummonSide.DEATHRATTLE, card: FromId(card.Entourage[0]), amount: Math.Max(1, amount)),
-                    "deathrattle-summon-opponent" when card.Entourage.Length == 1 && FromId(card.Entourage[0]).Type == CardType.MINION =>
-                        new SummonOpTask(FromId(card.Entourage[0])),
-                    "deathrattle-equip-weapon" when card.Entourage.Length == 1 && FromId(card.Entourage[0]).Type == CardType.WEAPON =>
-                        new WeaponTask(FromId(card.Entourage[0])),
-                    "deathrattle-control-random-enemy-minion" => ComplexTask.Create(
-                        new ConditionTask(EntityType.SOURCE, SelfCondition.IsBoardFull),
-                        ComplexTask.False(ComplexTask.Create(new RandomTask(1, EntityType.OP_MINIONS), new ControlTask(EntityType.STACK)))),
-                    _ => throw new InvalidDataException("Unknown or incomplete campaign deathrattle: " + effectId + " (" + card.Id + ")")
-                };
-                card.Power = new Power { DeathrattleTask = deathrattle };
-                card.Implemented = true;
-                return;
-            }
+            if (CampaignDeathrattles.Bind(card, effectId, FromId)) return;
             if (CampaignTriggers.Bind(card, effectId, FromId)) return;
             bool battlecryType = card.Type == CardType.MINION || card.Type == CardType.WEAPON;
             if (battlecry && !battlecryType)
@@ -815,12 +795,17 @@ namespace SabberStoneCore.Campaigns
         public static CampaignCardCatalog Load(string catalogId, Func<string, CardType, int> resolveClientId)
         {
             ValidateId(catalogId);
-            if (Installed.TryGetValue(catalogId, out var cached)) return cached;
-            using (var stream = typeof(CampaignCardCatalog).Assembly.GetManifestResourceStream(ResourceName(catalogId)))
+            var catalogs = resolveClientId == null ? WithoutClient : ByClient.GetOrCreateValue(resolveClientId);
+            // A resolver may allocate IDs on demand. Serialize all loads against its table,
+            // and publish a catalog only after every identity and effect has been validated.
+            lock (catalogs)
             {
+                if (catalogs.TryGetValue(catalogId, out var cached)) return cached;
+                using var stream = typeof(CampaignCardCatalog).Assembly.GetManifestResourceStream(ResourceName(catalogId));
                 if (stream == null) throw new InvalidDataException("Missing campaign card catalog: " + catalogId);
                 var catalog = Read(catalogId, stream, resolveClientId);
-                return Installed.GetOrAdd(catalogId, catalog);
+                catalogs.Add(catalogId, catalog);
+                return catalog;
             }
         }
 
@@ -841,8 +826,8 @@ namespace SabberStoneCore.Campaigns
                         throw new InvalidDataException("Campaign catalog requires a client identity resolver: " + catalogId);
                     BindClientIdentities(facts.Cards, resolveClientId);
                     byte[] historicalStats = CampaignCardStats.ApplyEmbedded(facts);
-                    if (historicalStats.Length == 0 && catalogId == CampaignGvgEffects.EraId)
-                        throw new InvalidDataException("Goblins vs Gnomes stats require a CampaignPreview build.");
+                    if (historicalStats.Length == 0 && facts.Cards.Any(row => row.EffectId == CampaignGvgEffects.Recipe))
+                        throw new InvalidDataException("Missing historical stats for campaign catalog: " + catalogId);
                     buffer.Write(historicalStats, 0, historicalStats.Length);
                     // Pin every resolved identity, including uncollectible dependencies, in saved matches.
                     AppendClientIds(buffer, facts.Cards);
@@ -860,7 +845,7 @@ namespace SabberStoneCore.Campaigns
                 using var encounterBytes = new MemoryStream();
                 encounters.CopyTo(encounterBytes);
                 var additions = CardFacts.Read(encounterBytes.ToArray(), catalogId, campaign: true);
-                if (!facts.UsesClientIdentity || !additions.UsesClientIdentity || additions.CoinId != null ||
+                if (!facts.UsesClientIdentity || !additions.UsesClientIdentity || additions.CoinId != null || additions.MatchRules != null ||
                     additions.Cards.Any(row => row.Tags.Any(tag => tag.GameTag == GameTag.COLLECTIBLE && (int)tag.TagValue != 0)))
                     throw new InvalidDataException("Invalid encounter-only card catalog: " + catalogId);
                 BindClientIdentities(additions.Cards, resolveClientId);

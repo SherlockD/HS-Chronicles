@@ -36,6 +36,7 @@ namespace SabberStoneCore.Loader
 			public ClientOverlay.Document Overlay;
 			public string CoinId;
 			public bool UsesClientIdentity;
+			public string[] MatchRules;
 		}
 
 		private static readonly Lazy<Document> Legacy = new Lazy<Document>(() =>
@@ -87,6 +88,11 @@ namespace SabberStoneCore.Loader
 							break;
 						case "overlay" when !_campaign: result.Overlay = ReadOverlay(); break;
 						case "coin" when _campaign: result.CoinId = Str(); break;
+						case "matchRules" when _campaign && result.MatchRules == null:
+							var rules = new List<string>();
+							ReadArray(() => rules.Add(Str()));
+							result.MatchRules = rules.ToArray();
+							break;
 						case "identity" when _campaign:
 							if (Str() != "client") throw Bad("unknown campaign identity source");
 							result.UsesClientIdentity = true;

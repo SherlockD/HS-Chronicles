@@ -1,7 +1,6 @@
 using System;
 
-// Only the native pending DTO is substituted; TryReadBatch is extracted from production.
-internal enum CraftDirection { Craft, Disenchant, Upgrade }
+// Native pending DTO used by the production transaction hooks.
 internal enum TAG_PREMIUM { NORMAL = 0, GOLDEN = 1, DIAMOND = 2, SIGNATURE = 3 }
 internal sealed class CraftingPendingTransaction
 {

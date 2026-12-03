@@ -133,13 +133,9 @@ namespace SabberStoneCore.Campaigns
             _lastRankedClass = original._lastRankedClass;
         }
 
-        internal static bool SupportedEra(string era) =>
-            era is CampaignEraCatalog.FirstEraId or "curse-of-naxxramas" or "goblins-vs-gnomes";
-        internal static bool Available(CampaignRules rules) => rules.EraId == rules.Cards.Id && SupportedEra(rules.EraId);
-        internal static bool HasArena(string era) => era == CampaignEraCatalog.FirstEraId;
-        private static bool InEra(CampaignMission mission, string era) =>
-            mission.Group != CampaignMissionGroup.Arena || HasArena(era);
-        internal static int ScrollLimit(string era) => Missions.Where(mission => InEra(mission, era)).Sum(mission => mission.Scrolls);
+        private static bool InEra(CampaignMission mission, CampaignEraContent content) =>
+            content?.HasMissions == true && (mission.Group != CampaignMissionGroup.Arena || content.HasArena);
+        internal static int ScrollLimit(CampaignEraContent content) => Missions.Where(mission => InEra(mission, content)).Sum(mission => mission.Scrolls);
         internal bool Acquired(string cardId) => _acquired.Contains(cardId);
         internal void RecordAcquisition(IEnumerable<string> cards)
         {
@@ -148,7 +144,7 @@ namespace SabberStoneCore.Campaigns
 
         private int Value(ClassicMissionId id) => _counts.TryGetValue(id, out int count) ? count : 0;
         private bool IsComplete(ClassicMissionId id) => Value(id) == ById[id].Target;
-        internal CampaignMissionProgress[] View(string era) => Missions.Where(m => InEra(m, era))
+        internal CampaignMissionProgress[] View(CampaignEraContent content) => Missions.Where(m => InEra(m, content))
             .Select(m => new CampaignMissionProgress(m, Value(m.Id))).ToArray();
 
         private static int UnlockAt(CampaignMission mission) => CampaignRoadmap.ScrollScale * (mission.Id switch
@@ -168,34 +164,34 @@ namespace SabberStoneCore.Campaigns
             }
         });
 
-        private IEnumerable<CampaignMission> Active(string era, int scrolls, CardClass hero)
+        private IEnumerable<CampaignMission> Active(CampaignEraContent content, int scrolls, CardClass hero)
         {
             int playSlots = scrolls == 0 ? 3 : 2;
-            return Missions.Where(mission => InEra(mission, era) && !IsComplete(mission.Id) && UnlockAt(mission) <= scrolls &&
+            return Missions.Where(mission => InEra(mission, content) && !IsComplete(mission.Id) && UnlockAt(mission) <= scrolls &&
                     (mission.Group != CampaignMissionGroup.Class || mission.HeroClass == hero))
                 .OrderBy(UnlockAt).GroupBy(mission => mission.Group)
                 .SelectMany(group => group.Take(group.Key == CampaignMissionGroup.Play ? playSlots : 1));
         }
 
-        internal CampaignMissionProgress[] ActiveView(string era, int scrolls, CardClass defaultHero, CardClass? arenaHero)
+        internal CampaignMissionProgress[] ActiveView(CampaignEraContent content, int scrolls, CardClass defaultHero, CardClass? arenaHero)
         {
             var hero = _lastRankedClass ?? defaultHero;
-            var missions = Active(era, scrolls, hero);
+            var missions = Active(content, scrolls, hero);
             if (arenaHero is CardClass draft && draft != hero)
-                missions = missions.Concat(Active(era, scrolls, draft).Where(mission => mission.Group == CampaignMissionGroup.Class));
+                missions = missions.Concat(Active(content, scrolls, draft).Where(mission => mission.Group == CampaignMissionGroup.Class));
             return missions.Select(m => new CampaignMissionProgress(m, Value(m.Id))).ToArray();
         }
 
-        internal int? NextUnlock(string era, int scrolls) => Missions
-            .Where(mission => InEra(mission, era) && !IsComplete(mission.Id) && UnlockAt(mission) > scrolls)
+        internal int? NextUnlock(CampaignEraContent content, int scrolls) => Missions
+            .Where(mission => InEra(mission, content) && !IsComplete(mission.Id) && UnlockAt(mission) > scrolls)
             .Select(mission => (int?)UnlockAt(mission)).Min();
 
-        internal ClassicMissions WithMatch(string era, int scrolls, Game game, bool qualified, LadderOutcome outcome, LadderPosition before,
+        internal ClassicMissions WithMatch(CampaignEraContent content, int scrolls, Game game, bool qualified, LadderOutcome outcome, LadderPosition before,
             LadderPosition after, int? arenaWins, bool arenaEnded, out CampaignMissionProgress[] changes)
         {
             // A milestone reached in this match only opens quests for a later match.
             var hero = ClassicMissionMatch.HeroClass(game);
-            var active = Active(era, scrolls, hero).Select(mission => mission.Id).ToHashSet();
+            var active = Active(content, scrolls, hero).Select(mission => mission.Id).ToHashSet();
             var next = new ClassicMissions(this, active);
             if (before != null && HasClassMission(hero)) next._lastRankedClass = hero;
             bool won = outcome == LadderOutcome.Win;
@@ -236,7 +232,7 @@ namespace SabberStoneCore.Campaigns
                 }
             }
             if (next.IsComplete(ClassicMissionId.Upgrade)) next._acquired.Clear();
-            changes = next.View(era).Where(progress => progress.Value != Value(progress.Mission.Id)).ToArray();
+            changes = next.View(content).Where(progress => progress.Value != Value(progress.Mission.Id)).ToArray();
             return next;
         }
 
@@ -254,7 +250,7 @@ namespace SabberStoneCore.Campaigns
             _acquired.OrderBy(id => id, StringComparer.Ordinal).Select(id => new XElement("Acquired", new XAttribute("id", id))),
             _arenaClasses.OrderBy(heroClass => heroClass).Select(heroClass => new XElement("ArenaClass", new XAttribute("id", heroClass))));
 
-        internal static ClassicMissions Read(XElement root, CampaignRules rules, string era)
+        internal static ClassicMissions Read(XElement root, CampaignRules rules, CampaignEraContent content)
         {
             var state = new ClassicMissions { _rankedWins = CampaignRules.Number(root, "rankedWins", 0, 3) };
             if ((string)root.Attribute("lastRankedClass") is string rankedClass)
@@ -269,10 +265,10 @@ namespace SabberStoneCore.Campaigns
                 bool accepted = row.Name.LocalName switch
                 {
                     "Progress" => Enum.TryParse<ClassicMissionId>(id, out var key) && ById.TryGetValue(key, out var mission) &&
-                        id == mission.Key && InEra(mission, era) &&
+                        id == mission.Key && InEra(mission, content) &&
                         state._counts.TryAdd(key, CampaignRules.Number(row, "value", 1, mission.Target)),
                     "Acquired" => rules.CanOwn(id) && state._acquired.Add(id),
-                    "ArenaClass" => HasArena(era) && TryReadClass(id, out var heroClass) && state._arenaClasses.Add(heroClass),
+                    "ArenaClass" => content?.HasArena == true && TryReadClass(id, out var heroClass) && state._arenaClasses.Add(heroClass),
                     _ => false
                 };
                 if (!accepted) throw InvalidProgress();

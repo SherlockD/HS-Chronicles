@@ -59,7 +59,7 @@ internal static class NativeCampaignScreens
         Patch(harmony, typeof(DeckTrayDeckListContent), "DeleteDeck", nameof(DeleteDeck));
         Patch(harmony, typeof(CollectionDeckTray), "DeleteEditingDeck", nameof(DeleteEditingDeck), args: new[] { typeof(bool) });
         // The campaign saves the deletion before the client queues it. Leave the native tray's offline acknowledgement intact.
-        Patch(harmony, typeof(Network), "DeleteDeck", nameof(SkipTransport));
+        InstallDeckDeletionTransport(harmony);
         Patch(harmony, typeof(Network), "AckCardSeenBefore", nameof(AckCardSeen));
         Patch(harmony, typeof(CollectionManager), "AddTrialCardCounts", nameof(SkipRetailCollection));
         Patch(harmony, typeof(GameUtils), "GetCardSetFormat", nameof(EraSetFormat), args: new[] { typeof(TAG_CARD_SET) });
@@ -95,6 +95,9 @@ internal static class NativeCampaignScreens
         Patch(harmony, typeof(PackOpening), "NavigateToBoxAfterDisconnect", nameof(KeepPackScene));
         Patch(harmony, typeof(PackOpening), "IsMassPackOpenable", nameof(SinglePackOnly), postfix: true);
     }
+
+    internal static void InstallDeckDeletionTransport(Harmony harmony) =>
+        Patch(harmony, typeof(Network), "DeleteDeck", nameof(SkipTransport));
 
     private static void Patch(Harmony harmony, Type type, string method, string hook, bool postfix = false, Type[] args = null) =>
         NativeCampaignHub.Patch(harmony, type, method, hook, postfix, args, typeof(NativeCampaignScreens));
@@ -481,12 +484,11 @@ internal static class NativeCampaignScreens
         }
     }
 
-    internal static int BoosterId(string era, string offer) => era == "goblins-vs-gnomes" && offer == "gvg"
-        ? (int)BoosterDbId.GOBLINS_VS_GNOMES : (int)BoosterDbId.CLASSIC;
+    internal static int BoosterId(string key) => (int)NativeCampaignKey.Resolve<BoosterDbId>(key);
 
     internal static void PublishBoosters()
     {
-        var stacks = Profile.SealedPacks.GroupBy(pack => BoosterId(pack.EraId, pack.OfferId))
+        var stacks = Profile.SealedBoosters.GroupBy(BoosterId)
             .Select(group => (boosterId: group.Key, count: group.Count())).ToArray();
         boosters = stacks.ToDictionary(stack => stack.boosterId, stack => stack.count);
         var value = new NetCache.NetCacheBoosters();
@@ -520,7 +522,7 @@ internal static class NativeCampaignScreens
             int id = __0.GetBoosterId();
             if (!(fakeBoosterCards.GetValue(__instance) is System.Collections.IList list))
                 throw new InvalidOperationException("The native pack reveal is unavailable.");
-            var cards = Profile.OpenPack((era, offer) => BoosterId(era, offer) == id);
+            var cards = Profile.OpenBooster(Profile.SealedBoosters.First(key => BoosterId(key) == id));
             saved = true;
             list.Clear();
             foreach (string card in cards) __instance.AddFakeBoosterCard(CampaignCardId(card), TAG_PREMIUM.NORMAL);

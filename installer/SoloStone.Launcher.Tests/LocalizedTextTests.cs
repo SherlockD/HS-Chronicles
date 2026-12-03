@@ -151,9 +151,8 @@ static partial class Program
             LocalizedCardText.Reset();
         }
 
-        string project = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "launcher-source", "OfflineProbe.csproj"));
-        Check(project.Contains("../facts/*.*.json") && project.Contains("SoloStone.Facts.%(Filename)%(Extension)"),
-            "bundled locale names follow the catalog file naming convention");
+        Check(LocalizedCardText.Lookup(spring, "ruRU", card, englishSpring, out var packaged) ==
+            LocalizedCardText.Status.Localized && packaged == russianSpring, "the package manifest embeds a readable locale");
 
         string pluginDirectory = Path.Combine(AppContext.BaseDirectory, "plugin-source");
         string bridge = File.ReadAllText(Path.Combine(pluginDirectory, "ClientBridge.cs"));

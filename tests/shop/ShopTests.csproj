@@ -6,7 +6,9 @@
   <ItemGroup>
     <Compile Include="../../plugin/NativeStrings.cs" Link="NativeStrings.cs" />
     <Compile Include="../../plugin/NativeShopOpenText.cs" Link="NativeShopOpenText.cs" />
+    <Compile Include="../../plugin/CraftPlan.cs" />
     <Compile Include="../../plugin/LocalCrafting.cs" />
+    <Compile Include="../../plugin/ICraftingLedger.cs" />
     <Compile Include="../../plugin/LocalCraftingLedger.cs" />
     <Compile Include="../shared/MiniJSON.cs" Link="MiniJSON.cs" />
     <Compile Include="../shared/UnityStandIns.cs" Link="UnityStandIns.cs" />

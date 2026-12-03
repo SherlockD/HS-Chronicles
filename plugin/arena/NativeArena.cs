@@ -519,8 +519,15 @@ internal static partial class NativeArena
             : view.Phase == ArenaPhase.RewardPending ? ArenaSessionState.REWARDS : ArenaSessionState.DRAFTING, Info = Season(view) };
     private static DraftSlotType SlotType(ArenaView view) => view.Phase == ArenaPhase.ChoosingHero ? DraftSlotType.DRAFT_SLOT_HERO : DraftSlotType.DRAFT_SLOT_CARD;
     private static List<DraftSlotType> SlotTypes() => new List<DraftSlotType> { DraftSlotType.DRAFT_SLOT_HERO, DraftSlotType.DRAFT_SLOT_CARD };
-    private static int RewardBoosterId(string packType) => packType == ArenaReward.ClassicPack
-        ? (int)BoosterDbId.CLASSIC : FairPackRules.NativeBoosterId(packType);
+    private static int RewardBoosterId(string packType)
+    {
+#if ENGINE_SOURCE
+        // Existing Arena receipts use CLASSIC for the campaign's reward pack.
+        if (CampaignOffline && packType == ArenaReward.ClassicPack)
+            return NativeCampaignScreens.BoosterId(NativeCampaignHub.Profile.Rules.RewardPack.ClientBooster);
+#endif
+        return packType == ArenaReward.ClassicPack ? (int)BoosterDbId.CLASSIC : FairPackRules.NativeBoosterId(packType);
+    }
 
     private static string DraftCardId(string id)
     {

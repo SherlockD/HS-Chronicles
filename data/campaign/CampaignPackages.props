@@ -1,0 +1,26 @@
+<Project>
+  <!-- Each item is an explicit package input. Shared data can ship before an era is playable. -->
+  <ItemGroup>
+    <CampaignResource Include="$(MSBuildThisFileDirectory)classic-2014-ladder.xml" LogicalName="SabberStoneCore.Resources.CampaignLadder.classic-2014.xml" />
+    <CampaignResource Include="$(MSBuildThisFileDirectory)classic-2014-stats.xml" LogicalName="SabberStoneCore.Resources.CampaignStats.classic-2014-stats.xml" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(CampaignPreview)' == 'true'">
+    <CampaignResource Include="$(MSBuildThisFileDirectory)classic-2014-content.xml" LogicalName="SabberStoneCore.Resources.CampaignContent.classic-2014.xml" />
+    <CampaignResource Include="$(MSBuildThisFileDirectory)classic-2014-rules.xml" LogicalName="SabberStoneCore.Resources.CampaignRules.classic-2014-local.xml" />
+    <EngineFacts Include="$(MSBuildThisFileDirectory)../../facts/classic-2014.json" />
+
+    <CampaignResource Include="$(MSBuildThisFileDirectory)curse-of-naxxramas-content.xml" LogicalName="SabberStoneCore.Resources.CampaignContent.curse-of-naxxramas.xml" />
+    <CampaignResource Include="$(MSBuildThisFileDirectory)curse-of-naxxramas-rules.xml" LogicalName="SabberStoneCore.Resources.CampaignRules.curse-of-naxxramas-local.xml" />
+    <CampaignResource Include="$(MSBuildThisFileDirectory)curse-of-naxxramas-stats.xml" LogicalName="SabberStoneCore.Resources.CampaignStats.curse-of-naxxramas-stats.xml" />
+    <EngineFacts Include="$(MSBuildThisFileDirectory)../../facts/curse-of-naxxramas.json" />
+    <EngineFacts Include="$(MSBuildThisFileDirectory)../../facts/curse-of-naxxramas.encounters.json" />
+
+    <CampaignResource Include="$(MSBuildThisFileDirectory)goblins-vs-gnomes-content.xml" LogicalName="SabberStoneCore.Resources.CampaignContent.goblins-vs-gnomes.xml" />
+    <CampaignResource Include="$(MSBuildThisFileDirectory)goblins-vs-gnomes-rules.xml" LogicalName="SabberStoneCore.Resources.CampaignRules.goblins-vs-gnomes-local.xml" />
+    <CampaignResource Include="$(MSBuildThisFileDirectory)goblins-vs-gnomes-stats.xml" LogicalName="SabberStoneCore.Resources.CampaignStats.goblins-vs-gnomes-stats.xml" />
+    <EngineFacts Include="$(MSBuildThisFileDirectory)../../facts/goblins-vs-gnomes.json" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(EmbedCampaignLocales)' == 'true'">
+    <EmbeddedResource Include="@(CampaignLocale)" LogicalName="SoloStone.Facts.%(Filename)%(Extension)" WithCulture="false" />
+  </ItemGroup>
+</Project>

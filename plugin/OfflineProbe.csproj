@@ -93,13 +93,13 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="CampaignPacketTests" />
     <EmbeddedResource Include="client-bindings.txt" LogicalName="client-bindings.txt" />
     <EmbeddedResource Include="../data/shop/catalog-v1.json" LogicalName="SoloStone.Shop.catalog-v1.json" />
   </ItemGroup>
-  <!-- SoloStone's frozen card text per client language (facts/README.md): one file per non-English locale, read lazily by LocalizedCardText. -->
-  <ItemGroup>
-    <EmbeddedResource Include="../facts/*.*.json" LogicalName="SoloStone.Facts.%(Filename)%(Extension)" />
-  </ItemGroup>
+  <!-- Locale files use the same release/preview manifest as the engine catalogs. -->
+  <PropertyGroup><EmbedCampaignLocales>true</EmbedCampaignLocales></PropertyGroup>
+  <Import Project="../data/campaign/CampaignPackages.props" />
   <!-- NPC World v1 data (docs/superpowers/specs/2026-10-25-npc-world-v1-design.md); read by NpcWorldBoot only. -->
   <ItemGroup>
     <EmbeddedResource Include="../data/npc/skills-v1.json" LogicalName="SoloStone.Npc.skills-v1.json" />

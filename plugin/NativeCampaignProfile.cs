@@ -46,6 +46,7 @@ internal sealed partial class NativeCampaignProfile : IDisposable
     internal IReadOnlyList<string> NewCards => run.NewCards;
     internal IReadOnlyList<SavedDeck> SavedDecks => savedDecks;
     internal IReadOnlyList<(string EraId, string OfferId)> SealedPacks => run.SealedPacks;
+    internal IReadOnlyList<string> SealedBoosters => run.SealedBoosters;
     internal bool HasMissions => run.HasMissions;
     internal IReadOnlyList<CampaignMissionProgress> Missions => run.Missions;
     internal IReadOnlyList<CampaignMissionProgress> ActiveMissions =>
@@ -227,7 +228,7 @@ internal sealed partial class NativeCampaignProfile : IDisposable
                 cards.Any(row => !starter.TryGetValue(row.Key, out int count) || count != row.Value))
                 savedDecks = Array.AsReadOnly(new[] { new SavedDeck(nextDeckId++, Name, hero, cards) });
         }
-        if (next.MigratedAdventureRewardCopies > 0) Commit(next, hero, cards);
+        if (next.MigratedAdventureRewardCopies > 0 || rules.RulesId != savedRun.GetAttribute("rules")) Commit(next, hero, cards);
         else Adopt(next, hero, Freeze(cards));
         activeMatch = null;
     }
@@ -306,7 +307,10 @@ internal sealed partial class NativeCampaignProfile : IDisposable
     internal bool OwnsCosmetic(CampaignCosmeticKind kind, int id) => run.OwnsCosmetic(kind, id);
     internal void BuyCosmetic(CampaignCosmeticKind kind, int id) => Mutate(next => { next.BuyCosmetic(kind, id); return true; });
     internal IReadOnlyList<string> OpenPack(Func<string, string, bool> select = null) => Mutate(next => next.OpenPack(select));
+    internal IReadOnlyList<string> OpenBooster(string key) => Mutate(next => next.OpenBooster(key));
     internal (int Scrolls, IReadOnlyList<CampaignRoadmapReward> Rewards) Roadmap(string era) => run.Roadmap(era);
+    internal CampaignRules.PackOffer RewardPack(string era) => (era == Rules.EraId ? Rules : ResolveRules(era))?.RewardPack
+        ?? throw new InvalidOperationException("Reward pack unavailable for era " + era);
     internal void ClaimRoadmapReward(string era, int level) => Mutate(next =>
     {
         next.ClaimRoadmapReward(era == Rules.EraId ? Rules : ResolveRules(era), level);

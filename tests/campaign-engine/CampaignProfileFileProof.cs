@@ -10,7 +10,6 @@ internal static class CampaignProfileFileProof
         var catalog = CampaignEraCatalog.Installed;
         var first = catalog.Find(CampaignEraCatalog.FirstEraId);
         var second = catalog.Next(first.Id);
-        if (!CampaignRules.IsInstalled(first) || !CampaignRules.IsInstalled(second)) return;
 
         var assetIds = new Dictionary<string, int>();
         int ResolveAsset(string id, SabberStoneCore.Enums.CardType _)

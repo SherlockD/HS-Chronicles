@@ -4,8 +4,6 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Security.Cryptography;
-using System.Text;
 using System.Xml;
 using System.Xml.Linq;
 using SabberStoneCore.Actions;
@@ -22,14 +20,18 @@ namespace SabberStoneCore.Campaigns
         private readonly Dictionary<string, CraftPrice> _craft;
         internal int StartingGold { get; }
         internal int StartingDust { get; }
-        internal string Hash { get; }
+        internal CampaignRuleRevision Revision { get; }
+        internal string Hash => Revision.ProfileHash;
+        private readonly Func<string, CampaignRules> previousRevision;
 
         public CampaignCardCatalog Cards { get; }
         public string EraId { get; }
+        public CampaignEraContent Content { get; }
         public string RulesId { get; }
         public int DeckSize { get; }
         public int PackPrice => PackOffers[0].Gold;
         public IReadOnlyList<PackOffer> PackOffers { get; }
+        public PackOffer RewardPack { get; }
         public IReadOnlyDictionary<string, int> Starter { get; }
         public IReadOnlyList<string> HeroIds { get; }
         public IReadOnlyList<string> OpponentIds { get; }
@@ -39,19 +41,20 @@ namespace SabberStoneCore.Campaigns
         private readonly Dictionary<CampaignEncounter, CampaignEncounter> _previousEncounters =
             new Dictionary<CampaignEncounter, CampaignEncounter>();
 
-        private CampaignRules(CampaignEra era, CampaignCardCatalog cards, XElement root)
+        private CampaignRules(CampaignEra era, CampaignEraContent content, CampaignCardCatalog cards, XElement root,
+            Func<string, CampaignRules> previousRevision)
         {
             Cards = cards;
             EraId = era.Id;
-            RulesId = era.Content.RulesId;
+            Content = content;
+            RulesId = content.RulesId;
+            this.previousRevision = previousRevision;
             if (root == null || root.Name != "CampaignRules" || (string)root.Attribute("schemaVersion") != "1" ||
                 (string)root.Attribute("id") != RulesId || root.Elements().Count() != 4)
                 throw Invalid("Invalid rules for " + EraId);
 
-            using (var sha = SHA256.Create())
-                Hash = Convert.ToBase64String(sha.ComputeHash(Encoding.UTF8.GetBytes(root.ToString(SaveOptions.DisableFormatting))));
             DeckSize = Number(root, "deckSize", 5, 30);
-            var heroes = Section(root, "Heroes", era.Content.HeroesId);
+            var heroes = Section(root, "Heroes", content.HeroesId);
             _heroes = new Dictionary<string, Card>(StringComparer.Ordinal);
             foreach (var row in Children(heroes, "Hero"))
             {
@@ -64,11 +67,12 @@ namespace SabberStoneCore.Campaigns
             if (_heroes.Count == 0) throw Invalid("The rules require at least one hero.");
             HeroIds = Array.AsReadOnly(_heroes.Keys.ToArray());
 
-            var starter = ReadCardCounts(Section(root, "Collection", era.Content.CollectionId));
+            var starter = ReadCardCounts(Section(root, "Collection", content.CollectionId));
             Starter = new ReadOnlyDictionary<string, int>(starter);
             if (FindDeck(Starter).HeroId == null) throw Invalid("The starter collection cannot build a legal deck.");
 
-            var economy = Section(root, "Economy", era.Content.EconomyId);
+            var economy = Section(root, "Economy", content.EconomyId);
+            Revision = new CampaignRuleRevision(root);
             if (economy.Elements().Any(row => row.Name != "Pack" && row.Name != "Craft"))
                 throw Invalid("Unknown economy entry.");
             StartingGold = Number(economy, "startingGold", 0);
@@ -87,8 +91,15 @@ namespace SabberStoneCore.Campaigns
                 var pool = Children(row, "Card").Select(card => Required(card, "id")).ToArray();
                 if (pool.Length == 0 || pool.Distinct(StringComparer.Ordinal).Count() != pool.Length || pool.Any(card => !CanOwn(card)))
                     throw Invalid("The pack pool contains missing, uncollectible or repeated cards.");
-                packs.Add(new PackOffer(id, name, gold, size, pool.Select(Cards.FromId).ToArray()));
+                var binding = content.Packs.SingleOrDefault(pack => pack.OfferId == id);
+                if (content.Packs.Count > 0 && binding == null) throw Invalid("Missing pack binding for " + id);
+                var offer = new PackOffer(id, name, gold, size, pool.Select(Cards.FromId).ToArray(), binding?.ClientBooster);
+                packs.Add(offer);
+                if (binding?.Reward == true) RewardPack = offer;
             }
+            if (content.Packs.Count > 0 && content.Packs.Count != packs.Count)
+                throw Invalid("A pack binding references an unavailable offer in " + RulesId);
+            if (content.Packs.Count == 0 && packs.Count == 1) RewardPack = packs[0];
             PackOffers = packs.AsReadOnly();
 
             _craft = new Dictionary<string, CraftPrice>(StringComparer.Ordinal);
@@ -106,7 +117,7 @@ namespace SabberStoneCore.Campaigns
                 throw Invalid("The rules give the player no way to afford a craft.");
 
             _opponents = new Dictionary<string, Opponent>(StringComparer.Ordinal);
-            foreach (var row in Children(Section(root, "Opponents", era.Content.OpponentsId), "Opponent"))
+            foreach (var row in Children(Section(root, "Opponents", content.OpponentsId), "Opponent"))
             {
                 string id = Required(row, "id");
                 var deck = ReadCardCounts(row);
@@ -120,25 +131,22 @@ namespace SabberStoneCore.Campaigns
             if (_opponents.Count == 0) throw Invalid("The rules require at least one opponent.");
             OpponentIds = Array.AsReadOnly(_opponents.Keys.ToArray());
             LadderOpponents = CampaignLadder.Load(this, ReadCardCounts);
-            var meta = LadderOpponents?.Decks.Where(deck => deck.Group == 2)
-                .Select(deck => new CampaignMetaDeck(deck.Id, deck.Name, deck.Hero.Id, deck.Cards));
-            if (meta == null)
+            var meta = new List<CampaignMetaDeck>();
+            if (content.MetaDeckGroup is int group)
             {
-                string[] ids = EraId switch
-                {
-                    "curse-of-naxxramas" => new[] { "deathrattle-hunter", "secret-mage" },
-                    "goblins-vs-gnomes" => new[] { "gvg-mech-mage", "gvg-recruit-paladin" },
-                    _ => Array.Empty<string>()
-                };
-                meta = ids.Where(_opponents.ContainsKey).Select(id =>
-                {
-                    var opponent = _opponents[id];
-                    return new CampaignMetaDeck(id, opponent.Name, opponent.Hero.Id, opponent.Deck);
-                });
+                meta.AddRange(LadderOpponents.Decks.Where(deck => deck.Group == group)
+                    .Select(deck => new CampaignMetaDeck(deck.Id, deck.Name, deck.Hero.Id, deck.Cards)));
+                if (meta.Count == 0) throw Invalid("No ladder decks in shop group " + group);
             }
-            MetaDecks = Array.AsReadOnly(meta.ToArray());
+            foreach (string id in content.MetaDeckIds)
+            {
+                if (!_opponents.TryGetValue(id, out var opponent) || meta.Any(deck => deck.Id == id))
+                    throw Invalid("Unknown or duplicate deck recipe " + id);
+                meta.Add(new CampaignMetaDeck(id, opponent.Name, opponent.Hero.Id, opponent.Deck));
+            }
+            MetaDecks = meta.AsReadOnly();
 
-            Encounters = Array.AsReadOnly(era.Adventures.Where(adventure => era.Content.AdventureIds.Contains(adventure.Id))
+            Encounters = Array.AsReadOnly(era.Adventures.Where(adventure => content.AdventureIds.Contains(adventure.Id))
                 .SelectMany(adventure => adventure.Encounters).ToArray());
             if (Encounters.Select(encounter => encounter.ScenarioId).Distinct().Count() != Encounters.Count)
                 throw Invalid("Duplicate encounter scenario in " + EraId);
@@ -192,17 +200,44 @@ namespace SabberStoneCore.Campaigns
             return (hero, deck.AsReadOnly());
         }
 
-        private static string ResourceName(CampaignEra era) => "SabberStoneCore.Resources.CampaignRules." + era.Content.RulesId + ".xml";
+        private static string ResourceName(CampaignEraContent content) => "SabberStoneCore.Resources.CampaignRules." + content.RulesId + ".xml";
 
-        public static bool IsInstalled(CampaignEra era) => era?.Content != null &&
-            CampaignCardCatalog.IsInstalled(era.Content.CardPoolId) &&
-            typeof(CampaignRules).Assembly.GetManifestResourceInfo(ResourceName(era)) != null;
+        private static bool HasResources(CampaignEraContent content) => content != null &&
+            CampaignCardCatalog.IsInstalled(content.CardPoolId) &&
+            typeof(CampaignRules).Assembly.GetManifestResourceInfo(ResourceName(content)) != null;
+
+        public static CampaignEraContent ActiveContent(CampaignEra era) =>
+            era?.Revisions.LastOrDefault(HasResources) ?? era?.Content;
+
+        public static bool IsInstalled(CampaignEra era) => HasResources(ActiveContent(era));
 
         public static CampaignRules Load(CampaignEra era, Func<string, CardType, int> resolveClientId)
         {
             if (!IsInstalled(era)) throw Invalid("Campaign rules are unavailable for " + era?.Id);
-            using var stream = typeof(CampaignRules).Assembly.GetManifestResourceStream(ResourceName(era));
-            return Read(era, CampaignCardCatalog.Load(era.Content.CardPoolId, resolveClientId), stream);
+            var active = ActiveContent(era);
+            var revisions = era.Revisions.TakeWhile(content => content != active).Where(HasResources)
+                .ToDictionary(content => content.RulesId, content => new Lazy<CampaignRules>(() => LoadContent(content, null)));
+            return LoadContent(active, id => revisions.TryGetValue(id, out var previous) ? previous.Value : null);
+
+            CampaignRules LoadContent(CampaignEraContent content, Func<string, CampaignRules> previous)
+            {
+                using var stream = typeof(CampaignRules).Assembly.GetManifestResourceStream(ResourceName(content));
+                return Read(era, CampaignCardCatalog.Load(content.CardPoolId, resolveClientId), stream, previous);
+            }
+        }
+
+        internal CampaignRules FindRevision(string id)
+        {
+            if (id == RulesId) return this;
+            if (id == null) return null;
+            var revision = previousRevision?.Invoke(id);
+            return revision?.EraId == EraId && revision.RulesId == id ? revision : null;
+        }
+
+        internal CampaignRules SavedRevision(string id, string hash)
+        {
+            var revision = FindRevision(id);
+            return revision?.Revision.Recognizes(hash) == true ? revision : null;
         }
 
         public bool TryGetCraftCost(string id, out int cost)
@@ -222,16 +257,25 @@ namespace SabberStoneCore.Campaigns
             return refund > 0;
         }
 
-        public static CampaignRules Read(CampaignEra era, CampaignCardCatalog cards, Stream stream)
+        public static CampaignRules Read(CampaignEra era, CampaignCardCatalog cards, Stream stream) =>
+            Read(era, cards, stream, null);
+
+        public static CampaignRules Read(CampaignEra era, CampaignCardCatalog cards, Stream stream,
+            Func<string, CampaignRules> previousRevision)
         {
             if (era == null) throw new ArgumentNullException(nameof(era));
             if (cards == null) throw new ArgumentNullException(nameof(cards));
             if (stream == null) throw new ArgumentNullException(nameof(stream));
-            if (era.Content == null || era.Content.CardPoolId != cards.Id)
-                throw Invalid("The era has no matching card catalog.");
             using (var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit,
                 MaxCharactersInDocument = 2 * 1024 * 1024 }))
-                return new CampaignRules(era, cards, XDocument.Load(reader).Root);
+            {
+                var root = XDocument.Load(reader).Root;
+                var content = era.Revisions.FirstOrDefault(entry => entry.RulesId == (string)root?.Attribute("id") && entry.CardPoolId == cards.Id);
+                if (content == null) throw Invalid("The era has no matching rules revision and card catalog.");
+                var earlier = era.Revisions.TakeWhile(entry => entry != content).Select(entry => entry.RulesId).ToArray();
+                return new CampaignRules(era, content, cards, root,
+                    id => earlier.Contains(id, StringComparer.Ordinal) ? previousRevision?.Invoke(id) : null);
+            }
         }
 
         internal (string HeroId, IReadOnlyDictionary<string, int> Cards) FindDeck(IReadOnlyDictionary<string, int> collection, string heroId = null)
@@ -345,6 +389,7 @@ namespace SabberStoneCore.Campaigns
         {
             public string Id { get; }
             public string Name { get; }
+            public string ClientBooster { get; }
             public int Gold { get; }
             internal int Size { get; }
             internal IReadOnlyList<string> Pool { get; }
@@ -352,10 +397,11 @@ namespace SabberStoneCore.Campaigns
             internal bool HasNormalRarities => Size > 1 && ByRarity.ContainsKey(Rarity.COMMON)
                 && ByRarity.ContainsKey(Rarity.RARE) && ByRarity.ContainsKey(Rarity.EPIC) && ByRarity.ContainsKey(Rarity.LEGENDARY);
 
-            internal PackOffer(string id, string name, int gold, int size, Card[] pool)
+            internal PackOffer(string id, string name, int gold, int size, Card[] pool, string clientBooster)
             {
                 Id = id;
                 Name = name;
+                ClientBooster = clientBooster;
                 Gold = gold;
                 Size = size;
                 Pool = Array.AsReadOnly(pool.Select(card => card.Id).ToArray());
