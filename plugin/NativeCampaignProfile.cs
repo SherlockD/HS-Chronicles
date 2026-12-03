@@ -307,7 +307,15 @@ internal sealed partial class NativeCampaignProfile : IDisposable
     internal bool OwnsCosmetic(CampaignCosmeticKind kind, int id) => run.OwnsCosmetic(kind, id);
     internal void BuyCosmetic(CampaignCosmeticKind kind, int id) => Mutate(next => { next.BuyCosmetic(kind, id); return true; });
     internal IReadOnlyList<string> OpenPack(Func<string, string, bool> select = null) => Mutate(next => next.OpenPack(select));
-    internal IReadOnlyList<string> OpenBooster(string key) => Mutate(next => next.OpenBooster(key));
+    internal IReadOnlyList<string> OpenBoosters(string key, int count) => Mutate(next =>
+    {
+        if (count < 1) throw new ArgumentOutOfRangeException(nameof(count));
+        if (next.SealedBoosters.Count(booster => booster == key) < count)
+            throw new InvalidOperationException("Not enough unopened packs of the chosen type.");
+        var cards = new List<string>();
+        for (int i = 0; i < count; i++) cards.AddRange(next.OpenBooster(key));
+        return cards.AsReadOnly();
+    });
     internal (int Scrolls, IReadOnlyList<CampaignRoadmapReward> Rewards) Roadmap(string era) => run.Roadmap(era);
     internal CampaignRules.PackOffer RewardPack(string era) => (era == Rules.EraId ? Rules : ResolveRules(era))?.RewardPack
         ?? throw new InvalidOperationException("Reward pack unavailable for era " + era);

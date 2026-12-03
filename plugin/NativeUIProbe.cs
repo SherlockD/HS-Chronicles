@@ -531,8 +531,6 @@ internal static partial class NativeUIProbe
         // Retail mass pack opening (owner 2026-10-29): drag a pack off a stack of 5+ and hold it there to pick packs up in
         // chunks of 5, up to 40 (retail values); one batch commit per opening (BeforeOpen). Hold-Space continuous opening
         // stays off: keyboard-only, and it re-opens packs behind the armed-pack guard.
-        features.MassPackOpeningEnabled = true; features.MassPackOpeningPackLimit = LocalProfile.MassPackLimit;
-        features.MassPackOpeningGoldenPackLimit = LocalProfile.MassPackLimit; features.MassPackOpeningHooverChunkSize = LocalProfile.MassPackChunk;
         features.MassCatchupPackOpeningEnabled = false; features.ContinuousQuickOpenEnabled = false;
         Publish(features);
         Publish(new NetCache.NetCacheClientOptions()); Publish(new NetCache.NetCacheProfileNotices());

@@ -1,5 +1,6 @@
 #if ENGINE_SOURCE
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
@@ -19,8 +20,8 @@ internal static class NativeCampaignScreens
     private static readonly Dictionary<Type, object> cache = new Dictionary<Type, object>();
     private static readonly HashSet<Type> missingCache = new HashSet<Type>();
     private static ManualLogSource log;
-    private static MethodInfo achievementsLoaded, deckCreated;
-    private static FieldInfo unopenedPacks, fakeBoosterCards, packLockRibbon;
+    private static MethodInfo achievementsLoaded, deckCreated, revertBoosterOpening;
+    private static FieldInfo unopenedPacks, packLockRibbon, packDirector, massHighlights, massSummary;
     private static NativeCampaignProfile projectedProfile;
     private static CampaignRules projectedRules;
     private static string[] collectible = Array.Empty<string>();
@@ -28,6 +29,7 @@ internal static class NativeCampaignScreens
     private static Dictionary<string, string> campaignByNative = new Dictionary<string, string>(StringComparer.Ordinal);
     private static HashSet<TAG_CARD_SET> eraSets = new HashSet<TAG_CARD_SET>();
     private static Dictionary<int, int> boosters = new Dictionary<int, int>();
+    private static (List<NetCache.BoosterCard> Cards, int Count, bool Delivered) boosterResponse;
     private static bool publishing, openingPack, tournamentInitialized;
     internal static bool OpeningPack => PackScene && openingPack;
 
@@ -46,10 +48,16 @@ internal static class NativeCampaignScreens
             ?? throw new MissingMethodException(nameof(CollectionManager), "OnDeckCreated");
         unopenedPacks = AccessTools.Field(typeof(PackOpening), "m_unopenedPacks")
             ?? throw new MissingFieldException(nameof(PackOpening), "m_unopenedPacks");
-        fakeBoosterCards = AccessTools.Field(typeof(PackOpening), "m_fakeBoosterCards")
-            ?? throw new MissingFieldException(nameof(PackOpening), "m_fakeBoosterCards");
         packLockRibbon = AccessTools.Field(typeof(UnopenedPack), "m_LockRibbon")
             ?? throw new MissingFieldException(nameof(UnopenedPack), "m_LockRibbon");
+        packDirector = AccessTools.Field(typeof(PackOpening), "m_director")
+            ?? throw new MissingFieldException(nameof(PackOpening), "m_director");
+        massHighlights = AccessTools.Field(typeof(PackOpeningDirector), "m_massPackOpeningHighlights")
+            ?? throw new MissingFieldException(nameof(PackOpeningDirector), "m_massPackOpeningHighlights");
+        massSummary = AccessTools.Field(typeof(PackOpeningDirector), "m_massPackOpeningSummary")
+            ?? throw new MissingFieldException(nameof(PackOpeningDirector), "m_massPackOpeningSummary");
+        revertBoosterOpening = AccessTools.Method(typeof(PackOpening), "RevertBoosterOpeningAfterFailure", Type.EmptyTypes)
+            ?? throw new MissingMethodException(nameof(PackOpening), "RevertBoosterOpeningAfterFailure");
         Patch(harmony, typeof(Options), "GetBoolImpl", nameof(CollectionSeen), args: new[] { typeof(Option), typeof(bool).MakeByRefType() });
         NativeCrafting.InitializeCampaign(harmony, logger);
         Patch(harmony, typeof(DeckPickerTrayDisplay), "OnPlayGameButtonReleased", nameof(Play), args: new[] { typeof(UIEvent) });
@@ -80,20 +88,18 @@ internal static class NativeCampaignScreens
         Patch(harmony, typeof(Network), "RequestNetCacheObject", nameof(SkipTransport));
         Patch(harmony, typeof(GameSaveDataManager), "Request", nameof(Preferences),
             args: new[] { typeof(List<GameSaveKeyId>), typeof(GameSaveDataManager.OnRequestDataResponseDelegate) });
-        Patch(harmony, typeof(GameUtils), "IsFakePackOpeningEnabled", nameof(FakePack));
-        Patch(harmony, typeof(GameUtils), "GetFakePackCount", nameof(FakeCount));
-        Patch(harmony, typeof(NetCache), "GetTestData", nameof(UsePublishedBoosters), args: new[] { typeof(Type) });
+        Patch(harmony, typeof(GameSaveDataManager), "SaveSubkeys", nameof(SavePackTooltip));
         Patch(harmony, typeof(UnopenedPack), "CanOpenPack", nameof(CanOpenPack),
             args: new[] { typeof(string).MakeByRefType() });
         Patch(harmony, typeof(UnopenedPack), "UpdateState", nameof(HidePackLock), postfix: true, args: Type.EmptyTypes);
         Patch(harmony, typeof(PackOpening), "HoldPack", nameof(HoldPack), args: new[] { typeof(UnopenedPack) });
-        Patch(harmony, typeof(PackOpening), "OpenBooster", nameof(OpenBooster),
-            args: new[] { typeof(UnopenedPack), typeof(int) });
-        Patch(harmony, typeof(PackOpening), "OpenBooster", nameof(OpenedBooster), postfix: true,
-            args: new[] { typeof(UnopenedPack), typeof(int) });
+        Patch(harmony, typeof(Network), "OpenBooster", nameof(RequestBooster), args: new[] { typeof(int), typeof(int) });
+        Patch(harmony, typeof(Network), "OpenedBooster", nameof(ReadBoosterCards));
+        Patch(harmony, typeof(Network), "GetNumPacksOpened", nameof(ReadBoosterCount));
+        Patch(harmony, typeof(Network), "GetMassPackOpeningEnabledFromResponsePacket", nameof(KeepMassPackOpeningFeature));
+        Patch(harmony, typeof(PackOpening), "OnBoosterOpened", nameof(BoosterDelivered), postfix: true);
         Patch(harmony, typeof(PackOpening), "OnDirectorFinished", nameof(PackFinished), postfix: true);
         Patch(harmony, typeof(PackOpening), "NavigateToBoxAfterDisconnect", nameof(KeepPackScene));
-        Patch(harmony, typeof(PackOpening), "IsMassPackOpenable", nameof(SinglePackOnly), postfix: true);
     }
 
     internal static void InstallDeckDeletionTransport(Harmony harmony) =>
@@ -512,48 +518,102 @@ internal static class NativeCampaignScreens
         Publish(value);
     }
 
-    private static bool OpenBooster(PackOpening __instance, UnopenedPack __0, int __1, out int __state)
+    private static bool RequestBooster(int __0, int __1)
     {
-        __state = 0;
-        if (!PackScene || openingPack || __0 == null || __1 != 1 || !boosters.ContainsKey(__0.GetBoosterId())) return false;
+        if (!PackScene) return true;
+        var screen = PackOpening.Get();
+        if (screen != null && !openingPack)
+        {
+            openingPack = true;
+            screen.StartCoroutine(DeliverBooster(screen, __0, __1));
+        }
+        return false;
+    }
+
+    private static IEnumerator DeliverBooster(PackOpening screen, int id, int count)
+    {
+        // The native drop finishes setting up the animation before the response arrives.
+        yield return null;
+        if (!PackScene || screen == null || screen != PackOpening.Get()) yield break;
+        var director = packDirector.GetValue(screen) as PackOpeningDirector;
+        float deadline = Time.realtimeSinceStartup + 15f;
+        while (PackScene && screen != null && screen == PackOpening.Get() && director != null)
+        {
+            if (count < 2 || (massHighlights.GetValue(director) as UnityEngine.Object != null &&
+                massSummary.GetValue(director) as UnityEngine.Object != null)) break;
+            if (Time.realtimeSinceStartup >= deadline) break;
+            yield return null;
+        }
+        if (!PackScene || screen == null || screen != PackOpening.Get()) yield break;
+
         bool saved = false;
         try
         {
-            int id = __0.GetBoosterId();
-            if (!(fakeBoosterCards.GetValue(__instance) is System.Collections.IList list))
+            if (director == null || Time.realtimeSinceStartup >= deadline)
                 throw new InvalidOperationException("The native pack reveal is unavailable.");
-            var cards = Profile.OpenBooster(Profile.SealedBoosters.First(key => BoosterId(key) == id));
+            if (count < 1 || count > screen.MassPackOpeningPackLimit(id) || !boosters.TryGetValue(id, out int stock) || count > stock)
+                throw new InvalidOperationException("Invalid campaign booster request.");
+
+            string key = Profile.SealedBoosters.First(booster => BoosterId(booster) == id);
+            var opened = Profile.OpenBoosters(key, count);
             saved = true;
-            list.Clear();
-            foreach (string card in cards) __instance.AddFakeBoosterCard(CampaignCardId(card), TAG_PREMIUM.NORMAL);
-            openingPack = true;
-            __state = id;
-            log.LogInfo("CAMPAIGN_NATIVE pack started booster=" + id + " cards=" + cards.Count);
-            return true;
+            long openedAt = DateTime.UtcNow.ToFileTimeUtc();
+            var cards = opened.Select(card => new NetCache.BoosterCard
+            {
+                Def = new NetCache.CardDefinition { Name = CampaignCardId(card), Premium = TAG_PREMIUM.NORMAL },
+                Date = openedAt
+            }).ToList();
+            boosterResponse = (cards, count, false);
+            Network.Get().FakeHandleType((int)PegasusUtil.BoosterContent.PacketID.ID);
+            if (!boosterResponse.Delivered) throw new InvalidOperationException("The native pack handler did not finish loading the campaign response.");
+            log.LogInfo("CAMPAIGN_NATIVE pack started booster=" + id + " packs=" + count + " cards=" + cards.Count);
         }
         catch (Exception error)
         {
             log.LogError("CAMPAIGN_NATIVE pack refused " + error);
-            if (saved)
+            try
             {
-                try { PublishBoosters(); }
-                catch (Exception refreshError) { log.LogError("CAMPAIGN_NATIVE pack count refresh failed " + refreshError); }
+                revertBoosterOpening.Invoke(screen, null);
+                // This exit also releases the client's input and popup locks before any cards are shown.
+                if (director != null) director.FinishMassPackOpen();
             }
-            if (saved)
+            catch (Exception recoveryError) { log.LogError("CAMPAIGN_NATIVE pack recovery failed " + recoveryError); }
+            finally
             {
-                try { SyncCollection(); }
-                catch (Exception refreshError) { log.LogError("CAMPAIGN_NATIVE pack collection refresh failed " + refreshError); }
+                PackFinished();
             }
-            else NativeCampaignText.Show("PACK_OPEN", NativeCampaignText.Packs, NativeCampaignText.PackFailed, NativeCampaignText.Back);
-            return false;
+            NativeCampaignText.Show("PACK_OPEN", NativeCampaignText.Packs,
+                saved ? NativeCampaignText.PackRevealFailed : NativeCampaignText.PackFailed, NativeCampaignText.Back);
         }
+        finally { boosterResponse = default; }
     }
 
-    private static void OpenedBooster(int __state, ref int ___m_lastOpenedBoosterId, ref int ___m_packOpeningId)
+    private static bool ReadBoosterCards(ref bool __0, ref List<NetCache.BoosterCard> __result)
     {
-        // The fake path defaults its animation to the Classic booster even when the dragged pack is from another set.
-        if (__state == 0) return;
-        ___m_lastOpenedBoosterId = ___m_packOpeningId = __state;
+        if (boosterResponse.Cards == null) return true;
+        __0 = false;
+        __result = boosterResponse.Cards;
+        return false;
+    }
+
+    private static void BoosterDelivered(PackOpening __instance)
+    {
+        if (boosterResponse.Cards != null && __instance == PackOpening.Get()) boosterResponse.Delivered = true;
+    }
+
+    private static bool ReadBoosterCount(ref int __0, ref bool __result)
+    {
+        if (boosterResponse.Cards == null) return true;
+        __0 = boosterResponse.Count;
+        __result = true;
+        return false;
+    }
+
+    private static bool KeepMassPackOpeningFeature(ref bool __result)
+    {
+        if (boosterResponse.Cards == null) return true;
+        __result = false;
+        return false;
     }
 
     private static void PackFinished()
@@ -596,15 +656,6 @@ internal static class NativeCampaignScreens
             ribbon.SetActive(false);
     }
 
-    private static bool FakePack(ref bool __result) { __result = PackScene; return false; }
-    private static bool FakeCount(ref int __result) { __result = Profile?.UnopenedPacks ?? 0; return false; }
-    private static bool UsePublishedBoosters(Type __0, ref object __result)
-    {
-        if (__0 != typeof(NetCache.NetCacheBoosters)) return true;
-        __result = null;
-        return false;
-    }
-    private static void SinglePackOnly(ref bool __result) => __result = false;
     private static bool KeepPackScene() => !PackScene;
     internal static string CollectionCardId(string id)
     {
@@ -657,6 +708,19 @@ internal static class NativeCampaignScreens
             foreach (var key in __0)
                 if ((int)key != 0 && !manager.IsDataReady(key))
                     manager.ApplyGameSaveDataUpdate(new GameSaveDataUpdate { Tuple = new List<GameSaveKey> { new GameSaveKey { Id = (long)key } } });
+        __1?.Invoke(true);
+        return false;
+    }
+
+    private static bool SavePackTooltip(List<GameSaveDataManager.SubkeySaveRequest> __0,
+        GameSaveDataManager.OnSaveDataResponseDelegate __1, ref bool __result)
+    {
+        if (!PackScene || __0?.Count != 1) return true;
+        var request = __0[0];
+        if (request?.Key != GameSaveKeyId.PLAYER_FLAGS ||
+            request.Subkey != GameSaveKeySubkeyId.PLAYER_FLAGS_HAS_SEEN_MASS_PACK_OPENING_TOOLTIP) return true;
+        NativeCampaignHub.SaveLocalPreference(request);
+        __result = true;
         __1?.Invoke(true);
         return false;
     }

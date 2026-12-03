@@ -233,6 +233,35 @@ internal static class CampaignProgressProof
             next.RewardPack.ClientBooster == "FIRST", "pack skins come from the originating offer after advance and restart");
         Check(run.OpenBooster("SECOND").Single() == "fixture_trail_birch" &&
             run.SealedPacks.Single().OfferId == "first", "the tray opens the chosen reward stack");
+
+        string folder = Path.Combine(Path.GetTempPath(), "campaign-mass-packs-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            string id;
+            int owned;
+            using (var profile = NativeCampaignProfile.Create(folder, rules, "Mass pack fixture", 140))
+            {
+                id = profile.Id;
+                profile.BuyPack("second", 2);
+                profile.BuyPack("first");
+                profile.BuyPack("second", 3);
+                owned = profile.Collection["fixture_trail_birch"];
+                Reject<InvalidOperationException>(() => profile.OpenBoosters("SECOND", 6), "a batch cannot spend packs from another stack");
+                Check(profile.UnopenedPacks == 6 && profile.Collection["fixture_trail_birch"] == owned,
+                    "a rejected batch spends no packs and grants no cards");
+                Check(profile.OpenBoosters("SECOND", 5).SequenceEqual(Enumerable.Repeat("fixture_trail_birch", 5)) &&
+                    profile.SealedBoosters.SequenceEqual(new[] { "FIRST" }), "the batch grants every card from the selected stack");
+            }
+            using var reopened = NativeCampaignProfile.Open(folder, rules, id);
+            Check(reopened.Collection["fixture_trail_birch"] == owned + 5 && reopened.SealedBoosters.SequenceEqual(new[] { "FIRST" }),
+                "the whole batch and the untouched stack survive profile reload");
+            Check(reopened.OpenBoosters("FIRST", 1).Single() == "fixture_trail_amber", "a single pack can still be opened after a batch");
+        }
+        finally
+        {
+            if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+        }
+
         Reject<InvalidOperationException>(() => NativeCampaignKey.Resolve<ClientBooster>("missing"), "unknown booster skin");
         Reject<InvalidDataException>(() => Rules(Catalog(content.Replace("offer=\"second\"", "offer=\"missing\"")).Eras[0],
             false, twoOffers: true), "reward references a missing offer");

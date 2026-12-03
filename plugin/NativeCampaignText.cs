@@ -21,6 +21,8 @@ internal static class NativeCampaignText
         "Reopen the shop to see the result of your purchase.");
     internal static string PackFailed => Local("Комплект не открылся. Вернитесь к комплектам и попробуйте снова.",
         "The pack could not open. Return to your packs and try again.");
+    internal static string PackRevealFailed => Local("Карты добавлены в коллекцию, но показ не загрузился.",
+        "The cards were added to your collection, but the reveal failed to load.");
     internal static string DeckChangeFailed => Local("Не удалось изменить колоду. Откройте коллекцию и проверьте колоду.",
         "The deck could not be changed. Open your collection and check the deck.");
     internal static string ChooseCompleteDeck => Local("Выберите полную колоду и попробуйте снова.",

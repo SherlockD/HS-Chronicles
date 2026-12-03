@@ -229,6 +229,9 @@ internal static class NativeCampaignHub
 
     internal static void Publish(object value) => publisher.MakeGenericMethod(value.GetType()).Invoke(NetCache.Get(), new[] { value });
 
+    internal static void SaveLocalPreference(GameSaveDataManager.SubkeySaveRequest request) =>
+        savePreference.Invoke(GameSaveDataManager.Get(), new object[] { request });
+
     private static void ConfirmOpened()
     {
         var callback = opened;

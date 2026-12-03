@@ -42,6 +42,17 @@ internal static class PackHookIlChecks
         check(calls.Count(call => call == "PackOpening.OnFakeBoosterOpened") == 1
             && factory >= 0 && calls[factory + 1] == "MonoBehaviour.StartCoroutine",
             "pinned OpenBooster has exactly one fake factory call immediately consumed by StartCoroutine");
+        int request = calls.IndexOf("BoosterPackUtils.OpenBooster");
+        int setCount = calls.IndexOf("PackOpeningDirector.SetNumPacksOpened");
+        check(setCount >= 0 && setCount < request && request < factory,
+            "campaign pack requests use the native path that sets the count before sending");
+        var responseCalls = IlCalls.Calls(Il(Method(Type("PackOpening"), "OnBoosterOpened")), metadata);
+        int readCards = responseCalls.IndexOf("Network.OpenedBooster");
+        int readCount = responseCalls.IndexOf("Network.GetNumPacksOpened");
+        int feedDirector = responseCalls.IndexOf("PackOpeningDirector.OnBoosterOpened");
+        check(readCards >= 0 && readCards < readCount && readCount < feedDirector
+            && feedDirector < responseCalls.IndexOf("PackOpeningDirector.Play"),
+            "the native pack response supplies the full batch to the director before animation");
         var pageCalls = IlCalls.Calls(Il(moveNext), metadata);
         check(pageCalls.Count(call => call == "MassPackOpeningHiddenCards.AttachMassPackOpeningHighlightCards") == 1
             && pageCalls.Count(call => call == "HiddenCards.EnableReveal") == 1

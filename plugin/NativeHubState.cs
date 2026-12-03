@@ -27,7 +27,11 @@ internal static class NativeHubState
         PetSkinsHSEnabled = true,
         EnableArenaPhaseMessages = true,
         EnableArenaPhaseMessageFTUXTracking = true,
-        MaxPetTreatsAllowedPerGame = NativeMatch.MaxPetTreatsPerGame
+        MaxPetTreatsAllowedPerGame = NativeMatch.MaxPetTreatsPerGame,
+        MassPackOpeningEnabled = true,
+        MassPackOpeningPackLimit = LocalProfile.MassPackLimit,
+        MassPackOpeningGoldenPackLimit = LocalProfile.MassPackLimit,
+        MassPackOpeningHooverChunkSize = LocalProfile.MassPackChunk
     };
 
     internal static void InstallMenuHighlightGuard(Harmony harmony)

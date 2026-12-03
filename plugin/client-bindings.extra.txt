@@ -204,6 +204,23 @@ site NativeCampaignScreens.UsePublishedBatch | Property | (unknown type) # reads
 # NativeCampaignShop.Initialize
 site NativeCampaignShop.<Initialize>g__Patch|13_0 | Method | (unknown type) # shared patch forwarding for native shop initialization and transaction hooks
 
+# Native campaign journal and roadmap patch forwarders
+row M Hearthstone.Progression.JournalPopup UpdateJournalMeta # the campaign uses its local journal metadata
+row M Hearthstone.Progression.QuestLog UpdateDailyWeeklyQuestLists # project campaign missions into the native journal
+row M Hearthstone.Progression.QuestManager CreateQuestDataModelById # native card for a campaign mission
+row M Hearthstone.Progression.QuestManager GetPlayerQuestStateById # campaign mission progress
+row M Hearthstone.Progression.QuestManager CreateRewardScrollDataModelByQuestId # campaign mission reward
+row M Hearthstone.Progression.QuestManager RerollQuest # campaign missions have a fixed order
+row M Hearthstone.Progression.QuestManager AbandonQuest # campaign missions remain in the journal
+row M Hearthstone.Progression.QuestManager AckQuest # campaign missions are acknowledged locally
+site NativeCampaignQuests.<Initialize>g__Patch|27_0 | Method | (unknown type) # local patch forwarder for campaign journal and quest targets above
+row M Hearthstone.Progression.RewardTrackDisplay InitializePages # campaign roadmap pages
+row M Hearthstone.Progression.RewardTrackDisplay Update # bind the current roadmap page
+row M Hearthstone.Progression.RewardTrackDisplay SetPageData # publish visible roadmap data
+row M Hearthstone.Progression.RewardTrack SetRewardTrackNodePage # provide campaign reward nodes
+row M RewardTrackItemClaimListener ClaimReward # claim campaign rewards locally
+site NativeCampaignRewardTrack.<Initialize>g__Patch|13_0 | Method | (unknown type) # local patch forwarder for campaign reward track targets above
+
 # NativeCosmeticCheck+<Asset>d__28`1.MoveNext
 
 # NativeCosmeticCheck+<CheckPet>d__33.MoveNext
@@ -536,10 +553,10 @@ site NativeTurnTimerOption.Initialize | Patch | (target not known from the IL) #
 row F DeckTemplatePicker m_currentSelectedDeck # recipe guide: which template is selected
 site NativeUIProbe+<>c__DisplayClass274_0.<CurrentRecipeGuide>b__0 | Field | (unknown type) # FindCurrentRecipeGuide reads the picker's selected template; recipe guide only
 
-# NativeUIProbe+<MassBoosterOpened>d__486.MoveNext
+# NativeUIProbe+<MassBoosterOpened>d__488.MoveNext
 row F PackOpeningDirector m_massPackOpeningHighlights # mass pack opening: the widgets must have loaded before the receipt is fed
 row F PackOpeningDirector m_massPackOpeningSummary # mass pack opening: the widgets must have loaded before the receipt is fed
-site NativeUIProbe+<MassBoosterOpened>d__486.MoveNext | Field | (unknown type) # director is a local typed PackOpeningDirector; rows above. A miss fails the pack opening closed
+site NativeUIProbe+<MassBoosterOpened>d__488.MoveNext | Field | (unknown type) # director is a local typed PackOpeningDirector; rows above. A miss fails the pack opening closed
 
 # NativeUIProbe.Batch
 row F NetCache+NetCacheBatchRequest m_requests # cache batch requests are made non-reloading while the probe is active
