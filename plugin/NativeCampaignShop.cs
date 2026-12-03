@@ -18,6 +18,8 @@ internal static class NativeCampaignShop
     private static System.Reflection.FieldInfo productStatusesReady;
     private static readonly Dictionary<long, CampaignRules.PackOffer> offers = new Dictionary<long, CampaignRules.PackOffer>();
     private static readonly Dictionary<long, CampaignMetaDeck> deckOffers = new Dictionary<long, CampaignMetaDeck>();
+    private static readonly Dictionary<long, (CampaignCosmeticKind Kind, int Id)> cosmeticOffers =
+        new Dictionary<long, (CampaignCosmeticKind, int)>();
     private static BuyProductEventArgs lastPurchase;
     internal static bool Opening { get; private set; }
     private static NativeCampaignProfile Profile => NativeCampaignHub.Profile;
@@ -55,7 +57,7 @@ internal static class NativeCampaignShop
             NativeShop.SetCampaignShopReady(store);
             Opening = true;
             store.StartGeneralTransaction(NativeShopTabs.Cards);
-            log.LogInfo($"CAMPAIGN_NATIVE shop packs={offers.Count} recipes={deckOffers.Count}");
+            log.LogInfo($"CAMPAIGN_NATIVE shop packs={offers.Count} recipes={deckOffers.Count} cosmetics={cosmeticOffers.Count}");
         }
         catch (Exception error)
         {
@@ -79,6 +81,7 @@ internal static class NativeCampaignShop
         var rules = Profile.Rules;
         offers.Clear();
         deckOffers.Clear();
+        cosmeticOffers.Clear();
         var bundles = new List<Network.Bundle>();
         foreach (var offer in rules.PackOffers)
         {
@@ -125,6 +128,7 @@ internal static class NativeCampaignShop
             }
         };
         AddDecks(rules, bundles, sections);
+        AddCosmetics(bundles, sections);
         NativeShop.LoadCampaignCatalog(data, bundles, sections);
         catalog = rules;
     }
@@ -203,6 +207,82 @@ internal static class NativeCampaignShop
         }
     }
 
+    private static void AddCosmetics(List<Network.Bundle> bundles, List<Network.ShopSection> sections)
+    {
+        foreach (var product in LocalShop.ReadCampaignCosmetics())
+        {
+            CampaignCosmeticKind kind;
+            int id;
+            string name, description;
+            if (product.CardBack is int cardBack && product.Kind == "CardBack")
+            {
+                var record = GameDbf.CardBack.GetRecord(cardBack);
+                if (record == null || !record.Enabled || record.IsRandomCardBack) continue;
+                kind = CampaignCosmeticKind.CardBack;
+                id = cardBack;
+                name = record.Name?.GetString();
+                description = record.Description?.GetString();
+            }
+            else if (product.Coin is int coin && product.Kind == "Coin")
+            {
+                var record = GameDbf.CosmeticCoin.GetRecord(coin);
+                if (record?.CardRecord == null || !record.Enabled) continue;
+                kind = CampaignCosmeticKind.Coin;
+                id = coin;
+                name = record.Name?.GetString();
+                description = (record.GetVar("DESCRIPTION") as DbfLocValue)?.GetString();
+            }
+            else continue;
+
+            var bundle = NativeShop.BuildBundle(product, CampaignRun.CosmeticPrice(kind));
+            if (!string.IsNullOrEmpty(name)) bundle.DisplayName = NativeShop.CampaignStoreText(name);
+            bundle.DisplayDescription = NativeShop.CampaignStoreText(description ?? string.Empty);
+            if (kind == CampaignCosmeticKind.CardBack)
+                bundle.Attributes = NativeShop.CampaignStoreAttributes("tags", "card_back,show_price");
+            cosmeticOffers.Add(bundle.PMTProductID.Value, (kind, id));
+            bundles.Add(bundle);
+        }
+        if (cosmeticOffers.Count == 0) return;
+
+        string tab = NativeShopTabs.Skins;
+        sections.Add(new Network.ShopSection
+        {
+            InternalName = tab, Label = NativeShop.CampaignStoreText(NativeCampaignText.Local("Косметика", "Cosmetics")),
+            SortOrder = (uint)sections.Count, ProductOrder = new List<Tuple<long, uint>>(),
+            Attributes = NativeShop.CampaignStoreAttributes("tab_id", tab, "tab_order", deckOffers.Count == 0 ? "1" : "2",
+                "tab_enabled", "true", "tab_icon", NativeShopTabs.Icon(tab))
+        });
+        AddCosmeticSubTab(sections, CampaignCosmeticKind.CardBack, NativeShopTabs.CardBacks,
+            NativeCampaignText.Local("Рубашки", "Card Backs"), 0);
+        AddCosmeticSubTab(sections, CampaignCosmeticKind.Coin, NativeShopTabs.Coins,
+            NativeCampaignText.Local("Монетки", "Coins"), 1);
+    }
+
+    private static void AddCosmeticSubTab(List<Network.ShopSection> sections, CampaignCosmeticKind kind, string tab,
+        string label, int order)
+    {
+        var products = cosmeticOffers.Where(row => row.Value.Kind == kind).Select(row => row.Key).ToArray();
+        if (products.Length == 0) return;
+        var title = NativeShop.CampaignStoreText(label);
+        sections.Add(new Network.ShopSection
+        {
+            InternalName = tab, Label = title, SortOrder = (uint)sections.Count, ProductOrder = new List<Tuple<long, uint>>(),
+            Attributes = NativeShop.CampaignStoreAttributes("subtab_id", tab, "tab_order", order.ToString(), "tab_enabled", "true")
+        });
+        const string style = "standardsingle";
+        int offset = 0;
+        foreach (int size in NativeShopLayout.Chunks(products.Length, style))
+        {
+            sections.Add(new Network.ShopSection
+            {
+                InternalName = "local-campaign-" + tab + "-" + offset, Label = title, SortOrder = (uint)sections.Count,
+                Attributes = NativeShop.CampaignStoreAttributes("style", style, "tags", "show_if_all_owned"),
+                ProductOrder = products.Skip(offset).Take(size).Select((id, index) => Tuple.Create(id, (uint)index)).ToList()
+            });
+            offset += size;
+        }
+    }
+
     private static bool StoreAvailable(ref bool __result) { __result = Profile != null; return false; }
     private static bool LoadStore(StoreManager __instance, ShopType __0) => NativeShop.LoadCampaignStore(__instance, __0);
     private static bool BlockRetail() => false;
@@ -212,15 +292,17 @@ internal static class NativeCampaignShop
     private static bool UpdateOffers(ProductCatalog __instance)
     {
         productStatusesReady.SetValue(__instance, true);
-        bool visibilityChanged = false;
+        bool availabilityChanged = false;
         foreach (var product in __instance.Products)
         {
             var previous = product.Availability;
             product.Availability = offers.ContainsKey(product.PmtId) ? ProductAvailability.CAN_PURCHASE
-                : deckOffers.TryGetValue(product.PmtId, out var deck) ? DeckAvailability(deck) : ProductAvailability.RESTRICTED;
-            visibilityChanged |= (previous == ProductAvailability.RESTRICTED) != (product.Availability == ProductAvailability.RESTRICTED);
+                : deckOffers.TryGetValue(product.PmtId, out var deck) ? DeckAvailability(deck)
+                : cosmeticOffers.TryGetValue(product.PmtId, out var cosmetic) ? CosmeticAvailability(cosmetic)
+                : ProductAvailability.RESTRICTED;
+            availabilityChanged |= previous != product.Availability;
         }
-        if (visibilityChanged) __instance.MarkProductDataAsDirty();
+        if (availabilityChanged) __instance.MarkProductDataAsDirty();
         return false;
     }
 
@@ -228,6 +310,10 @@ internal static class NativeCampaignShop
         ? ProductAvailability.RESTRICTED
         : Profile.OwnsRecipe(deck.Id) ? ProductAvailability.ALREADY_OWNED
         : Profile.SavedDecks.Count >= NativeCampaignProfile.MaximumDecks ? ProductAvailability.LOCKED : ProductAvailability.CAN_PURCHASE;
+
+    private static ProductAvailability CosmeticAvailability((CampaignCosmeticKind Kind, int Id) cosmetic) => Profile == null
+        ? ProductAvailability.RESTRICTED
+        : Profile.OwnsCosmetic(cosmetic.Kind, cosmetic.Id) ? ProductAvailability.ALREADY_OWNED : ProductAvailability.CAN_PURCHASE;
 
     private static void PackQuantitySelect(ProductDataModel __0, ref bool __result)
     {
@@ -242,17 +328,21 @@ internal static class NativeCampaignShop
 
     private static bool Buy(StoreManager __instance, BuyProductEventArgs __0)
     {
-        if (__0 == null || ReferenceEquals(lastPurchase, __0) || Shop.Get()?.IsOpen() != true || Profile?.Rules != catalog ||
+        var profile = Profile;
+        if (__0 == null || ReferenceEquals(lastPurchase, __0) || Shop.Get()?.IsOpen() != true || profile == null || profile.Rules != catalog ||
             __0.PaymentCurrency != CurrencyType.GOLD || __0.Quantity < 1)
             return false;
         offers.TryGetValue(__0.PmtProductId, out var offer);
         deckOffers.TryGetValue(__0.PmtProductId, out var deck);
-        if (offer == null && (deck == null || __0.Quantity != 1 || DeckAvailability(deck) != ProductAvailability.CAN_PURCHASE) ||
-            offer != null && __0.Quantity > CampaignRun.MaxPackPurchase) return false;
-        lastPurchase = __0;
-        var profile = Profile;
+        bool isCosmetic = cosmeticOffers.TryGetValue(__0.PmtProductId, out var cosmetic);
         int quantity = __0.Quantity;
-        if (quantity > profile.Gold / (offer?.Gold ?? CampaignRun.MetaDeckPrice))
+        if (offer == null && (quantity != 1 || deck == null && !isCosmetic) ||
+            offer != null && quantity > CampaignRun.MaxPackPurchase ||
+            deck != null && DeckAvailability(deck) != ProductAvailability.CAN_PURCHASE ||
+            isCosmetic && CosmeticAvailability(cosmetic) != ProductAvailability.CAN_PURCHASE) return false;
+        lastPurchase = __0;
+        int price = offer?.Gold ?? (isCosmetic ? CampaignRun.CosmeticPrice(cosmetic.Kind) : CampaignRun.MetaDeckPrice);
+        if (quantity > profile.Gold / price)
         {
             NativeCampaignText.Show("SHOP_GOLD", NativeCampaignText.Shop, NativeCampaignText.NotEnoughGold, NativeCampaignText.Back);
             return false;
@@ -268,6 +358,11 @@ internal static class NativeCampaignShop
                     profile.BuyPack(offer.Id, quantity);
                     log.LogInfo("CAMPAIGN_NATIVE packs bought quantity=" + quantity);
                 }
+                else if (isCosmetic)
+                {
+                    profile.BuyCosmetic(cosmetic.Kind, cosmetic.Id);
+                    log.LogInfo($"CAMPAIGN_NATIVE cosmetic purchased {cosmetic.Kind}={cosmetic.Id} gold={profile.Gold}");
+                }
                 else
                 {
                     var draft = profile.BuyMetaDeck(deck.Id);
@@ -278,7 +373,8 @@ internal static class NativeCampaignShop
                 if (offer != null) NativeCampaignScreens.PublishBoosters();
                 else
                 {
-                    NativeCampaignScreens.PublishDecks();
+                    if (isCosmetic) NativeCampaignScreens.PublishCosmetics();
+                    else NativeCampaignScreens.PublishDecks();
                     ServiceManager.Get<IProductDataService>()?.UpdateProductStatus();
                 }
             });

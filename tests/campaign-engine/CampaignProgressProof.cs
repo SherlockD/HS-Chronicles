@@ -38,6 +38,7 @@ internal static class CampaignProgressProof
         var classic = Rules(catalog.Eras[0], later: false);
         var naxx = Rules(catalog.Eras[1], later: true);
         var future = Rules(catalog.Eras[2], later: true);
+        CheckCosmeticPurchases(Rules(catalog.Eras[0], later: false, startingGold: 2500));
         var encounter = naxx.Encounters.Single();
         var run = new CampaignRun(classic, 569, catalog);
         var deck = run.DefaultDeck(Hero).Cards;
@@ -82,6 +83,7 @@ internal static class CampaignProgressProof
         Check(!run.CanAdvanceTo(naxx), "a running ranked match pins the current rules");
         Finish(match, won: false);
         Check(run.SettleMatch() == 0 && run.RankLabel == "Legend", "Legend survives a loss");
+        run.BuyCosmetic(CampaignCosmeticKind.CardBack, 2);
 
         var beforeAdvance = Save(run);
         run = Reload(classic, catalog, beforeAdvance);
@@ -95,6 +97,7 @@ internal static class CampaignProgressProof
         Reject<InvalidDataException>(() => Reload(naxx, catalog, persisted), "missing historical pack rules");
         run = Reload(naxx, catalog, persisted, classic);
         Check(run.RankLabel == "Bronze 10" && run.Rules == naxx && !run.CanAdvanceTo(future), "reload opens the new era with a fresh ladder");
+        Check(run.OwnsCosmetic(CampaignCosmeticKind.CardBack, 2), "purchased cosmetics survive era advancement and reload");
         Check(persisted.Element("LegendEras")!.Elements().Single().Attribute("id")!.Value == classic.EraId,
             "the previous Legend milestone survives activation");
         foreach (string attribute in new[] { "seed", "gold", "dust", "packSequence" })
@@ -145,7 +148,39 @@ internal static class CampaignProgressProof
         Check(reward.CardId == null && reward.Copies == 0 && XNode.DeepEquals(persisted, Save(run)), "replaying a victory gives no duplicate reward");
     }
 
-    private static CampaignRules Rules(CampaignEra era, bool later)
+    private static void CheckCosmeticPurchases(CampaignRules rules)
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "hs-campaign-cosmetics-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            string id;
+            using (var profile = NativeCampaignProfile.Create(folder, rules, "Cosmetics fixture", 569))
+            {
+                id = profile.Id;
+                profile.BuyCosmetic(CampaignCosmeticKind.CardBack, 2);
+                Check(profile.Gold == 2000 && profile.OwnsCosmetic(CampaignCosmeticKind.CardBack, 2) &&
+                    !profile.OwnsCosmetic(CampaignCosmeticKind.Coin, 2), "a card back costs 500 gold and leaves the coin with that ID locked");
+                profile.BuyCosmetic(CampaignCosmeticKind.Coin, 2);
+                Check(profile.Gold == 1000 && profile.OwnsCosmetic(CampaignCosmeticKind.Coin, 2), "a coin costs 1000 gold");
+                Reject<InvalidOperationException>(() => profile.BuyCosmetic(CampaignCosmeticKind.Coin, 2), "duplicate coin with enough gold");
+                Check(profile.Gold == 1000, "a repeat purchase leaves the balance intact");
+                profile.BuyCosmetic(CampaignCosmeticKind.CardBack, 3);
+                Reject<InvalidOperationException>(() => profile.BuyCosmetic(CampaignCosmeticKind.Coin, 3), "unaffordable coin");
+            }
+            using var reopened = NativeCampaignProfile.Open(folder, rules, id);
+            Check(reopened.Gold == 500 &&
+                reopened.OwnedCosmetics(CampaignCosmeticKind.CardBack).OrderBy(back => back).SequenceEqual(new[] { 2, 3 }) &&
+                reopened.OwnedCosmetics(CampaignCosmeticKind.Coin).SequenceEqual(new[] { 2 }),
+                "reloading the profile preserves paid ownership and the balance after refused purchases");
+            Console.WriteLine("PASS campaign cosmetic purchases and profile reload");
+        }
+        finally
+        {
+            if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    private static CampaignRules Rules(CampaignEra era, bool later, int startingGold = 1000)
     {
         using var cardsData = Xml($$"""
             {"schemaVersion":1,"meta":"{{era.Content.CardPoolId}}","coin":"fixture_trail_coin","cards":[
@@ -168,7 +203,7 @@ internal static class CampaignProgressProof
             <CampaignRules schemaVersion="1" id="{era.Content.RulesId}" deckSize="5">
               <Heroes id="heroes"><Hero id="{Hero}"/></Heroes>
               <Collection id="starter">{deck}</Collection>
-              <Economy id="economy" startingGold="1000" startingDust="100" winGold="10">
+              <Economy id="economy" startingGold="{startingGold}" startingDust="100" winGold="10">
                 <Pack gold="100" size="{(later ? 3 : 5)}"><Card id="{(later ? "fixture_trail_birch" : "fixture_trail_amber")}"/></Pack>
                 <Craft id="fixture_trail_amber" dust="40" refund="5"/>
               </Economy>

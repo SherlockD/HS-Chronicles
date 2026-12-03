@@ -500,7 +500,9 @@ internal static class NativeShopLayout
 internal static class NativeShopTabs
 {
     internal const string Cards = "cards", Decks1 = "decks_1", Decks2 = "decks_2", Skins = "skins", Themes = "themes";
+    internal const string CardBacks = "card_backs", Coins = "coin_list";
     internal static readonly string[] Ids = { Cards, Decks1, Decks2, Skins, Themes };
+    internal static readonly string[] CampaignIds = { Cards, Decks1, Skins };
     internal static readonly (string Tab, string Id, string Hero, string Label)[] DeckClasses = {
         (Decks1, "deck_deathknight", "HERO_11", "Death Knight"),
         (Decks1, "deck_demonhunter", "HERO_10", "Demon Hunter"),
@@ -515,7 +517,7 @@ internal static class NativeShopTabs
         (Decks2, "deck_warrior", "HERO_01", "Warrior")
     };
     internal static readonly string[] SubTabs = new[] { "packs" }.Concat(DeckClasses.Select(c => c.Id))
-        .Concat(new[] { "hero_skins", "card_backs", "coin_list", "pet_list", "board_list", "theme_list" }).ToArray();
+        .Concat(new[] { "hero_skins", CardBacks, Coins, "pet_list", "board_list", "theme_list" }).ToArray();
     internal static readonly HashSet<string> KitBadgeTabs = new HashSet<string> { Decks1, Decks2 }; // #57: category badges only
     // Five distinct framed atlas glyphs (live 2026-10-29: loaded non-atlas icons lose the frame). Cards: Hearthstone
     // swirl. Decks I: Battlegrounds glyph. Decks II: Runestones glyph. Skins: star (Featured). Themes: crossed weapons (Modes).
@@ -1954,9 +1956,9 @@ internal static class NativeShop
         begin("hero_skins", "Hero Skins");
         foreach (var hero in NativeShopTabs.DeckClasses)
             section("local-skins-" + hero.Hero.ToLowerInvariant(), NativeStrings.ClassName(hero.Label), "standardsingle", offered.Where(p => p.Kind == "HeroSkin" && p.Class == hero.Hero));
-        begin("card_backs", NativeStrings.Get("GLUE_COLLECTION_MANAGER_CARD_BACKS_TITLE", "Card Backs"));
+        begin(NativeShopTabs.CardBacks, NativeStrings.Get("GLUE_COLLECTION_MANAGER_CARD_BACKS_TITLE", "Card Backs"));
         section("local-card-backs", NativeStrings.Get("GLUE_COLLECTION_MANAGER_CARD_BACKS_TITLE", "Card Backs"), "standardsingle", offered.Where(p => p.Kind == "CardBack"));
-        begin("coin_list", NativeStrings.Get("GLUE_COLLECTION_MANAGER_COINS_TITLE", "Coins"));
+        begin(NativeShopTabs.Coins, NativeStrings.Get("GLUE_COLLECTION_MANAGER_COINS_TITLE", "Coins"));
         section("local-coins", NativeStrings.Get("GLUE_COLLECTION_MANAGER_COINS_TITLE", "Coins"), "standardsingle", offered.Where(p => p.Kind == "Coin"));
         var pets = offered.Where(p => p.Kind == "Pet").ToArray();
         begin("pet_list", NativeStrings.Get("GLUE_COLLECTION_MANAGER_PET_TITLE", "Pets"));
@@ -2202,8 +2204,7 @@ internal static class NativeShop
         try
         {
             // BuildTabData can append the client's currency tab to the campaign catalog.
-            if (CampaignLayout()) __result.RemoveAll(tab => tab.ParentTabData?.Id != NativeShopTabs.Cards &&
-                tab.ParentTabData?.Id != NativeShopTabs.Decks1);
+            if (CampaignLayout()) __result.RemoveAll(tab => !NativeShopTabs.CampaignIds.Contains(tab.ParentTabData?.Id));
             else if (Isolated) __result.RemoveAll(tab => !NativeShopTabs.Ids.Contains(tab.ParentTabData?.Id));
         }
         catch (Exception error) { Fail("local tabs", error); }

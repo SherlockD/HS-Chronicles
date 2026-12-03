@@ -996,6 +996,9 @@ M	Assembly-CSharp	Card	ShowCard	System.Void()
 M	Assembly-CSharp	Card	ShowSecretTrigger	()
 M	Assembly-CSharp	Card	get_HasCardDef	System.Boolean()
 M	Assembly-CSharp	CardBackDbfRecord	get_Description	DbfLocValue()
+M	Assembly-CSharp	CardBackDbfRecord	get_Enabled	System.Boolean()
+M	Assembly-CSharp	CardBackDbfRecord	get_IsRandomCardBack	System.Boolean()
+M	Assembly-CSharp	CardBackDbfRecord	get_Name	DbfLocValue()
 M	Assembly-CSharp	CardBackInfoManager	EnterPreview	(System.Int32,CollectionCardVisual)
 M	Assembly-CSharp	CardBackInfoManager	Get	CardBackInfoManager()
 M	Assembly-CSharp	CardBackInfoManager	OnFailedPurchaseAck	(Hearthstone.Store.ProductInfo,PaymentMethod)
@@ -1006,6 +1009,7 @@ M	Assembly-CSharp	CardBackManager	GetCollectionManagerCardBackPurchaseProductId	
 M	Assembly-CSharp	CardBackManager	HandleFavoriteToggle	(System.Int32)
 M	Assembly-CSharp	CardBackManager	HandleFavoriteToggle	*
 M	Assembly-CSharp	CardBackManager	SetCollectionCardBackOwned	System.Void(System.Int32)
+M	Assembly-CSharp	CardBackManager	SetShouldSort	System.Void(System.Boolean)
 M	Assembly-CSharp	CardBackManager	get_TheRandomCardBackID	System.Int32()
 M	Assembly-CSharp	CardDbfRecord	get_NoteMiniGuid	System.String()
 M	Assembly-CSharp	CardEffect	GetSpell	(System.Boolean)
@@ -1169,9 +1173,13 @@ M	Assembly-CSharp	CollectionPageManager	GetDeckTemplatePicker	DeckTemplatePicker
 M	Assembly-CSharp	CollectionPageManager	UpdateFiltersForDeck	System.Void(CollectionDeck,System.Collections.Generic.List`1<TAG_CLASS>,System.Boolean,BookPageManager+DelOnPageTransitionComplete,System.Object)
 M	Assembly-CSharp	ConnectionIndicator	SetIndicator	(System.Boolean)
 M	Assembly-CSharp	CosmeticCoinDbfRecord	get_CardRecord	CardDbfRecord()
+M	Assembly-CSharp	CosmeticCoinDbfRecord	get_Enabled	System.Boolean()
+M	Assembly-CSharp	CosmeticCoinDbfRecord	get_Name	DbfLocValue()
 M	Assembly-CSharp	CosmeticCoinManager	Get	*
+M	Assembly-CSharp	CosmeticCoinManager	Get	CosmeticCoinManager()
 M	Assembly-CSharp	CosmeticCoinManager	RequestSetFavoriteCosmeticCoin	(System.Int32,System.Boolean)
 M	Assembly-CSharp	CosmeticCoinManager	RequestSetFavoriteCosmeticCoin	*
+M	Assembly-CSharp	CosmeticCoinManager	SetShouldSort	System.Void(System.Boolean)
 M	Assembly-CSharp	CraftingButton	DisableButton	System.Void(System.String)
 M	Assembly-CSharp	CraftingManager	CanCraftCardRightNow	*
 M	Assembly-CSharp	CraftingManager	Get	CraftingManager()
@@ -1210,8 +1218,10 @@ M	Assembly-CSharp	CurrencyManager	UpdateWallet	(CurrencyType)
 M	Assembly-CSharp	CurrencyManager+CurrencyCache	IsCached	()
 M	Assembly-CSharp	CurrencyManager+CurrencyCache	TryRefresh	*
 M	Assembly-CSharp	CurrencyManager+CurrencyCache	UpdateBalance	*
+M	Assembly-CSharp	DbfLocValue	GetString	System.String()
 M	Assembly-CSharp	DbfLocValue	SetString	System.Void(System.String)
 M	Assembly-CSharp	DbfLocValue	op_Implicit	System.String(DbfLocValue)
+M	Assembly-CSharp	DbfRecord	GetVar	System.Object(System.String)
 M	Assembly-CSharp	DbfRecord	GetVarType	System.Type(System.String)
 M	Assembly-CSharp	DbfRecord	SetID	System.Void(System.Int32)
 M	Assembly-CSharp	DbfRecord	SetVar	System.Void(System.String,System.Object)

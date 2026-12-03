@@ -450,7 +450,8 @@ partial class NativeBundleHarness
         NativeCampaignHub.Active = true;
         LocalTabs(ref campaignTabs);
         NativeCampaignHub.Active = false;
-        check(campaignTabs.SequenceEqual(new[] { tabs[1] }), "campaign keeps its Cards tab and removes unsupported client tabs");
+        check(campaignTabs.Select(t => t.ParentTabData.Id).SequenceEqual(new[] { "cards", "decks_1", "skins" }),
+            "campaign keeps Cards, Decks and Cosmetics and removes unsupported client tabs");
         Isolated = true; LocalTabs(ref tabs); check(tabs.Select(t => t.ParentTabData.Id).SequenceEqual(new[] { "cards", "decks_1", "decks_2", "skins", "themes" }), "five local categories survive filtering; foreign tabs hidden");
         foreach (string kind in new[] { "CardBack", "HeroSkin" }) {
             var cosmetic = NativeShopPurchase.Products.First(p => p.Kind == kind);

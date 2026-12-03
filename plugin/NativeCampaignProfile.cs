@@ -299,6 +299,9 @@ internal sealed partial class NativeCampaignProfile : IDisposable
     }
 
     internal void BuyPack(string offerId = null, int quantity = 1) => Mutate(next => { next.BuyPack(offerId, quantity); return true; });
+    internal IReadOnlyList<int> OwnedCosmetics(CampaignCosmeticKind kind) => run.OwnedCosmetics(kind);
+    internal bool OwnsCosmetic(CampaignCosmeticKind kind, int id) => run.OwnsCosmetic(kind, id);
+    internal void BuyCosmetic(CampaignCosmeticKind kind, int id) => Mutate(next => { next.BuyCosmetic(kind, id); return true; });
     internal IReadOnlyList<string> OpenPack(Func<string, string, bool> select = null) => Mutate(next => next.OpenPack(select));
     internal (int Scrolls, IReadOnlyList<CampaignRoadmapReward> Rewards) Roadmap(string era) => run.Roadmap(era);
     internal void ClaimRoadmapReward(string era, int level) => Mutate(next =>

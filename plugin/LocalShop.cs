@@ -222,9 +222,10 @@ public sealed class LocalShop
     private readonly Dictionary<string, LocalShopProduct> recipeProducts;
     private readonly Dictionary<string, string> heroSkinClasses;
     private readonly Lazy<RecipeLibrary> library;
+    private const string CatalogResource = "SoloStone.Shop.catalog-v1.json";
     private static readonly Lazy<LocalShop> instance = new Lazy<LocalShop>(() => {
         var assembly = typeof(LocalShop).Assembly;
-        using (var products = assembly.GetManifestResourceStream("SoloStone.Shop.catalog-v1.json"))
+        using (var products = assembly.GetManifestResourceStream(CatalogResource))
             return Load(products, () => {
                 using (var recipes = assembly.GetManifestResourceStream("SoloStone.Shop.recipes-v1.json")) {
                     if (recipes == null) throw new InvalidOperationException("Missing recipe library resource.");
@@ -308,27 +309,51 @@ public sealed class LocalShop
         try { return Library.IsWithheld(product.RecipeId); }
         catch (InvalidOperationException) { return false; }
     }
-    internal static LocalShop Load(Stream catalog, Func<RecipeLibrary> loadRecipes) {
+    private static JsonNode ReadCatalog(Stream catalog)
+    {
         if (catalog == null) throw new InvalidOperationException("Missing shop catalogue resource.");
-        var root = EmbeddedJson.Object(EmbeddedJson.Read(catalog));
+        return EmbeddedJson.Object(EmbeddedJson.Read(catalog));
+    }
+
+    private static List<LocalShopProduct> ReadProducts(JsonNode root)
+    {
         root.TryGetValue("Products", out object products);
-        var parsed = new LocalShopCatalog { Version = EmbeddedJson.Integer(root, "Version") ?? 0,
-            Products = products == null ? null : EmbeddedJson.Array(products).Select(value => {
-                if (value == null) return null;
-                var row = EmbeddedJson.Object(value);
-                return new LocalShopProduct {
-                    Id = EmbeddedJson.Text(row, "Id"), Kind = EmbeddedJson.Text(row, "Kind"),
-                    Price = EmbeddedJson.Integer(row, "Price") ?? 0,
-                    NativeId = EmbeddedJson.Integer(row, "NativeId") ?? 0,
-                    MinQuantity = EmbeddedJson.Integer(row, "MinQuantity") ?? 0,
-                    MaxQuantity = EmbeddedJson.Integer(row, "MaxQuantity") ?? 0,
-                    PackType = EmbeddedJson.Text(row, "PackType"), RecipeId = EmbeddedJson.Text(row, "RecipeId"),
-                    CardBack = EmbeddedJson.Integer(row, "CardBack", true), Coin = EmbeddedJson.Integer(row, "Coin", true), HeroSkin = EmbeddedJson.Text(row, "HeroSkin"),
-                    Class = EmbeddedJson.Text(row, "Class"), Description = EmbeddedJson.Text(row, "Description"),
-                    NativeStatus = EmbeddedJson.Text(row, "NativeStatus"), Curation = EmbeddedJson.Text(row, "Curation"), verify = EmbeddedJson.Boolean(row, "verify"),
-                    HubTheme = EmbeddedJson.Text(row, "HubTheme"), Board = EmbeddedJson.Integer(row, "Board", true), Pet = EmbeddedJson.Text(row, "Pet")
-                };
-            }).ToList() };
+        return products == null ? null : EmbeddedJson.Array(products).Select(value => {
+            if (value == null) return null;
+            var row = EmbeddedJson.Object(value);
+            return new LocalShopProduct {
+                Id = EmbeddedJson.Text(row, "Id"), Kind = EmbeddedJson.Text(row, "Kind"),
+                Price = EmbeddedJson.Integer(row, "Price") ?? 0,
+                NativeId = EmbeddedJson.Integer(row, "NativeId") ?? 0,
+                MinQuantity = EmbeddedJson.Integer(row, "MinQuantity") ?? 0,
+                MaxQuantity = EmbeddedJson.Integer(row, "MaxQuantity") ?? 0,
+                PackType = EmbeddedJson.Text(row, "PackType"), RecipeId = EmbeddedJson.Text(row, "RecipeId"),
+                CardBack = EmbeddedJson.Integer(row, "CardBack", true), Coin = EmbeddedJson.Integer(row, "Coin", true), HeroSkin = EmbeddedJson.Text(row, "HeroSkin"),
+                Class = EmbeddedJson.Text(row, "Class"), Description = EmbeddedJson.Text(row, "Description"),
+                NativeStatus = EmbeddedJson.Text(row, "NativeStatus"), Curation = EmbeddedJson.Text(row, "Curation"), verify = EmbeddedJson.Boolean(row, "verify"),
+                HubTheme = EmbeddedJson.Text(row, "HubTheme"), Board = EmbeddedJson.Integer(row, "Board", true), Pet = EmbeddedJson.Text(row, "Pet")
+            };
+        }).ToList();
+    }
+
+    internal static IReadOnlyList<LocalShopProduct> ReadCampaignCosmetics()
+    {
+        // Campaign packs and recipes have their own rules. Only load the cosmetic products from the shared catalogue.
+        using var stream = typeof(LocalShop).Assembly.GetManifestResourceStream(CatalogResource);
+        var root = ReadCatalog(stream);
+        var products = ReadProducts(root);
+        if (EmbeddedJson.Integer(root, "Version") != 1 || products == null)
+            throw new InvalidOperationException("Invalid shop catalogue.");
+        var rewardBacks = new HashSet<int>(LocalAchievementCatalog.All.Select(achievement => achievement.Reward.CardBackId));
+        return products.Where(product => product != null && !product.verify &&
+            (product.Kind == "CardBack" && product.CardBack is int back && back > 0 && back < 10000000 &&
+                !LadderExclusiveCardBacks.Values.Contains(back) && !rewardBacks.Contains(back) ||
+             product.Kind == "Coin" && product.Coin is int coin && coin > 1 && coin < 10000000)).ToArray();
+    }
+
+    internal static LocalShop Load(Stream catalog, Func<RecipeLibrary> loadRecipes) {
+        var root = ReadCatalog(catalog);
+        var parsed = new LocalShopCatalog { Version = EmbeddedJson.Integer(root, "Version") ?? 0, Products = ReadProducts(root) };
         if (root.TryGetValue("CosmeticsSource", out object source)) {
             var metadata = EmbeddedJson.Object(source);
             if (metadata.TryGetValue("ClientHeroSkins", out object skins)) {

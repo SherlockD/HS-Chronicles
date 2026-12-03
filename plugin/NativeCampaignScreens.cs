@@ -8,6 +8,7 @@ using Blizzard.T5.Jobs;
 using HarmonyLib;
 using Hearthstone.Core;
 using PegasusShared;
+using SabberStoneCore.Campaigns;
 using UnityEngine;
 
 internal static class NativeCampaignScreens
@@ -18,7 +19,7 @@ internal static class NativeCampaignScreens
     private static MethodInfo achievementsLoaded, deckCreated;
     private static FieldInfo unopenedPacks, fakeBoosterCards, packLockRibbon;
     private static NativeCampaignProfile projectedProfile;
-    private static SabberStoneCore.Campaigns.CampaignRules projectedRules;
+    private static CampaignRules projectedRules;
     private static string[] collectible = Array.Empty<string>();
     private static HashSet<string> pool = new HashSet<string>(StringComparer.Ordinal);
     private static Dictionary<string, string> campaignByNative = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -119,8 +120,7 @@ internal static class NativeCampaignScreens
             favorites.FavoriteHeroes.Add(((TAG_CLASS)(int)rules.Cards.FromId(hero).Class,
                 new NetCache.CardDefinition { Name = hero, Premium = TAG_PREMIUM.NORMAL }));
         Publish(favorites);
-        Publish(new NetCache.NetCacheCoins());
-        Publish(new NetCache.NetCacheCardBacks());
+        PublishCosmetics();
         Publish(new NetCache.NetCacheArcaneDustBalance { Balance = Profile.Dust });
         if (CollectionManager.Get() == null) CollectionManager.Init();
         SyncCollection();
@@ -135,6 +135,19 @@ internal static class NativeCampaignScreens
         if (!tournamentInitialized) { Tournament.Init(); tournamentInitialized = true; }
         projectedProfile = Profile;
         projectedRules = rules;
+    }
+
+    internal static void PublishCosmetics()
+    {
+        var backs = new NetCache.NetCacheCardBacks();
+        backs.CardBacks.UnionWith(Profile.OwnedCosmetics(CampaignCosmeticKind.CardBack));
+        Publish(backs);
+        var coins = new NetCache.NetCacheCoins();
+        coins.Coins.UnionWith(Profile.OwnedCosmetics(CampaignCosmeticKind.Coin));
+        Publish(coins);
+        // The native managers cache sorted rows with ownership from the preceding snapshot.
+        CardBackManager.Get()?.SetShouldSort(true);
+        CosmeticCoinManager.Get()?.SetShouldSort(true);
     }
 
     private static void SyncCollection()

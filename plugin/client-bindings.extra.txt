@@ -202,7 +202,7 @@ site NativeCampaignScreens.UsePublishedBatch | Field | (unknown type) # fields a
 site NativeCampaignScreens.UsePublishedBatch | Property | (unknown type) # reads Key and Value from the BCL map entries
 
 # NativeCampaignShop.Initialize
-site NativeCampaignShop.<Initialize>g__Patch|11_0 | Method | (unknown type) # shared patch forwarding for native shop initialization and transaction hooks
+site NativeCampaignShop.<Initialize>g__Patch|13_0 | Method | (unknown type) # shared patch forwarding for native shop initialization and transaction hooks
 
 # NativeCosmeticCheck+<Asset>d__28`1.MoveNext
 

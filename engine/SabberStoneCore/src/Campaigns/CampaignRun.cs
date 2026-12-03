@@ -16,7 +16,7 @@ using SabberStoneCore.Tasks.PlayerTasks;
 namespace SabberStoneCore.Campaigns
 {
     /// <summary>Local profile progress and match entry points for an era with a validated rules bundle.</summary>
-    public sealed class CampaignRun
+    public sealed partial class CampaignRun
     {
         public const int MaxPackPurchase = 50;
         public const int MetaDeckPrice = 100;
@@ -656,6 +656,7 @@ namespace SabberStoneCore.Campaigns
                     _missions.Write(),
                     new XElement("Roadmaps", _roadmaps.OrderBy(row => row.Key, StringComparer.Ordinal)
                         .Select(row => row.Value.Write(row.Key))),
+                    WriteCosmetics(),
                     new XElement("NewCards", _newCards.OrderBy(id => id, StringComparer.Ordinal)
                         .Select(id => new XElement("Card", new XAttribute("id", id)))))).Save(stream);
             }
@@ -677,6 +678,7 @@ namespace SabberStoneCore.Campaigns
             if (version is "4" or "5" or "6") sections = sections.Append("PackOdds").ToArray();
             if (version is "5" or "6") sections = sections.Append("Missions").ToArray();
             if (version == "6") sections = sections.Concat(new[] { "Roadmaps", "NewCards" }).ToArray();
+            if (version == "6" && root?.Element("Cosmetics") != null) sections = sections.Append("Cosmetics").ToArray();
             if (root == null || root.Name != "CampaignRun" || version is not ("1" or "2" or "3" or "4" or "5" or "6") ||
                 (string)root.Attribute("era") != rules.EraId || (string)root.Attribute("rules") != rules.RulesId ||
                 (string)root.Attribute("rulesHash") != rules.Hash || (string)root.Attribute("catalog") != rules.Cards.ProfileCatalogHash ||
@@ -723,6 +725,7 @@ namespace SabberStoneCore.Campaigns
             else if (ClassicMissions.Available(rules))
                 run._missions.RecordAcquisition(run._owned.Where(pair => pair.Value > Count(rules.Starter, pair.Key)).Select(pair => pair.Key));
             if (version == "2") run.MigrateAdventureRewards();
+            run.ReadCosmetics(root.Element("Cosmetics"));
             return run;
         }
 
