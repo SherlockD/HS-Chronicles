@@ -30,7 +30,7 @@ namespace SabberStoneCore.Campaigns
         internal const int ScrollScale = 10;
         private const int FirstChapter = 2, SecondChapter = 3;
         private static readonly int[] Thresholds = { 2, 4, 8, 15, 25, 40, 60, 85, 110 };
-        private static readonly int[] Packs = { 1, 1, 2, 2, 3, 3, 4, 4, 5, 6 };
+        private static readonly int[] Packs = { 1, 1, 2, 2, 3, 3, 4, 4, 5, 6, 3 };
 
         internal int Scrolls { get; }
         private int Claimed { get; }
@@ -48,8 +48,10 @@ namespace SabberStoneCore.Campaigns
 
         internal CampaignRoadmapReward[] Rewards(CampaignEraContent content)
         {
-            var thresholds = Thresholds.Select(threshold => threshold * ScrollScale)
-                .Append(ClassicMissions.ScrollLimit(content)).ToArray();
+            var milestones = Thresholds.Select(threshold => threshold * ScrollScale)
+                .Append(ClassicMissions.ScrollLimit(content, includeAdventure: false));
+            if (content.HasAdventureMissions) milestones = milestones.Append(ClassicMissions.ScrollLimit(content));
+            var thresholds = milestones.ToArray();
             var rewards = new CampaignRoadmapReward[thresholds.Length];
             for (int i = 0; i < thresholds.Length; i++)
             {
@@ -85,7 +87,8 @@ namespace SabberStoneCore.Campaigns
         internal static CampaignRoadmap Read(CampaignEraContent content, XElement row)
         {
             int storedScrolls = CampaignRules.Number(row, "scrolls", 1, ClassicMissions.ScrollLimit(content) / ScrollScale);
-            int claimed = CampaignRules.Number(row, "claimed", 0, (1 << Packs.Length) - 1);
+            int levels = Thresholds.Length + (content.HasAdventureMissions ? 2 : 1);
+            int claimed = CampaignRules.Number(row, "claimed", 0, (1 << levels) - 1);
             string ReadTheme(string name, int level)
             {
                 if (row.Attribute(name) == null) return null;

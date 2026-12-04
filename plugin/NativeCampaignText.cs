@@ -21,37 +21,42 @@ internal static class NativeCampaignText
         return Local("Выберите направление", "Choose a deck theme");
     }
 
-    internal static string ThemeName(CampaignMetaDeck deck) => deck.Id switch
+    internal static string ThemeName(CampaignMetaDeck deck) => Local(deck.Name, deck.Id switch
     {
-        "deathrattle-hunter" => Local("Охотник на предсмертных хрипах", deck.Name),
-        "secret-mage" => Local("Маг на секретах", deck.Name),
-        _ => Local(deck.Name, deck.Id switch
-        {
-            "classic-zoo" => "Zoo Warlock",
-            "classic-neo-ramp" => "Neo-Ramp Druid",
-            "classic-token" => "Token Druid",
-            "classic-tempo-shaman" => "Tempo Shaman",
-            "classic-face-hunter" => "Face Hunter",
-            "classic-control-warrior" => "Control Warrior",
-            "classic-shockadin" => "Aggro Paladin",
-            "classic-miracle" => "Miracle Rogue",
-            "classic-handlock" => "Handlock",
-            "classic-freeze" => "Freeze Mage",
-            "classic-backspace" => "Backspace Rogue",
-            "classic-beast-hunter" => "Midrange Hunter",
-            "classic-control-paladin" => "Control Paladin",
-            "classic-control-priest" => "Control Priest",
-            "classic-murloc" => "Murloc Warlock",
-            "classic-freeze-group" => "Cycle Freeze Mage",
-            "classic-handlock-realz" => "Jaraxxus Handlock",
-            "classic-miracle-realz" => "Charge Miracle Rogue",
-            "classic-shaman-rdu" => "Overload Shaman",
-            "classic-token-reynad" => "Aggro Token Druid",
-            "gvg-mech-mage" => "Mech Mage",
-            "gvg-recruit-paladin" => "Silver Hand Paladin",
-            _ => deck.Name
-        })
-    };
+        "classic-zoo" => "Zoo Warlock",
+        "classic-neo-ramp" => "Neo-Ramp Druid",
+        "classic-token" => "Token Druid",
+        "classic-tempo-shaman" => "Tempo Shaman",
+        "classic-face-hunter" => "Face Hunter",
+        "classic-control-warrior" => "Control Warrior",
+        "classic-shockadin" => "Aggro Paladin",
+        "classic-miracle" => "Miracle Rogue",
+        "classic-handlock" => "Handlock",
+        "classic-freeze" => "Freeze Mage",
+        "classic-backspace" => "Backspace Rogue",
+        "classic-beast-hunter" => "Midrange Hunter",
+        "classic-control-paladin" => "Control Paladin",
+        "classic-control-priest" => "Control Priest",
+        "classic-murloc" => "Murloc Warlock",
+        "classic-freeze-group" => "Cycle Freeze Mage",
+        "classic-handlock-realz" => "Jaraxxus Handlock",
+        "classic-miracle-realz" => "Charge Miracle Rogue",
+        "classic-shaman-rdu" => "Overload Shaman",
+        "classic-token-reynad" => "Aggro Token Druid",
+        "deathrattle-hunter" => "Deathrattle Hunter",
+        "secret-mage" => "Secret Mage",
+        "naxx-zoo" => "Zoo Warlock",
+        "naxx-control-priest" => "Deathrattle Priest",
+        "naxx-tempo-shaman" => "Tempo Shaman",
+        "naxx-control-warrior" => "Control Warrior",
+        "naxx-neo-ramp" => "Ramp Druid",
+        "naxx-miracle" => "Miracle Rogue",
+        "naxx-handlock" => "Handlock",
+        "naxx-freeze" => "Freeze Mage",
+        "gvg-mech-mage" => "Mech Mage",
+        "gvg-recruit-paladin" => "Silver Hand Paladin",
+        _ => deck.Name
+    });
     internal static string Adventures => Local("Приключения", "Adventures");
     internal static string Profiles => Local("Профили кампании", "Campaign Profiles");
     internal static string Back => NativeStrings.Get("GLOBAL_BACK", Local("Назад", "Back"));

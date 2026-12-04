@@ -73,6 +73,7 @@ internal static class GvgCampaignProof
             Check(opened.SequenceEqual(sealedCards) && opened.Count == 5 && opened.All(id => (gvg.Cards.FromId(id).Set == CardSet.GVG) == gvgPack),
                 "sealed packs retain their original draws and stay in their designated pool");
         }
+        VerifyLegacyNaxxramasRewards(save, eras, naxx, gvg);
         packs[2].SetAttributeValue("offer", "classic");
         using var invalidSave = new MemoryStream();
         save.Save(invalidSave);
@@ -89,6 +90,39 @@ internal static class GvgCampaignProof
             "GvG deck and match use the installed campaign definitions");
         run.CancelMatch(match);
         Console.WriteLine("Goblins vs Gnomes catalog, transition and pack offers passed.");
+    }
+
+    private static void VerifyLegacyNaxxramasRewards(XElement saved, CampaignEraCatalog eras, CampaignRules naxx, CampaignRules gvg)
+    {
+        var legacy = new XElement(saved);
+        legacy.SetAttributeValue("schemaVersion", "6");
+        var wins = legacy.Element("AdventureWins");
+        foreach (var encounter in naxx.Encounters)
+            wins.Add(new XElement("Encounter", new XAttribute("era", naxx.EraId),
+                new XAttribute("adventure", encounter.AdventureId), new XAttribute("scenario", encounter.ScenarioId)));
+        var roadmap = legacy.Element("Roadmaps").Elements().Single(row => (string)row.Attribute("id") == naxx.EraId);
+        roadmap.SetAttributeValue("scrolls", 123);
+        roadmap.SetAttributeValue("claimed", 1 << 9);
+        int beforeDust = (int)legacy.Attribute("dust");
+        var oldPacks = new XElement(legacy.Element("Packs"));
+
+        CampaignRules Resolve(string id) => id == naxx.EraId ? naxx : null;
+        using var input = new MemoryStream();
+        legacy.Save(input);
+        input.Position = 0;
+        var migrated = CampaignRun.Read(gvg, input, eras, Resolve);
+        var track = migrated.Roadmap(naxx.EraId);
+        Check(migrated.Dust == beforeDust + 2900 && track.Scrolls == 1390 && track.Rewards[9].Claimed &&
+            !track.Rewards[10].Claimed && track.Rewards[10].Unlocked && migrated.Roadmap(gvg.EraId).Scrolls == 0,
+            "a v6 profile beyond Naxxramas keeps its claimed reward and receives the missing dust and scrolls");
+        using var output = new MemoryStream();
+        migrated.Write(output);
+        output.Position = 0;
+        Check(XNode.DeepEquals(oldPacks, XElement.Load(output).Element("Packs")), "migration preserves sealed draws from both eras");
+        output.Position = 0;
+        var reopened = CampaignRun.Read(gvg, output, eras, Resolve);
+        Check(!reopened.MigratedAdventureProgress && reopened.Dust == migrated.Dust && reopened.Roadmap(naxx.EraId).Scrolls == 1390,
+            "reopening the v7 save does not duplicate earlier-era rewards");
     }
 
     private static void VerifyPlayableCards(CampaignCardCatalog cards, IEnumerable<Card> collectible)

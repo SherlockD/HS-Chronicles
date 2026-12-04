@@ -18,7 +18,11 @@ internal static class CampaignPackageProof
             resources.Add("Facts." + era + ".json");
             if (era != "classic-2014") resources.Add("CampaignStats." + era + "-stats.xml");
         }
-        if (preview) resources.Add("Facts.curse-of-naxxramas.encounters.json");
+        if (preview)
+        {
+            resources.Add("Facts.curse-of-naxxramas.encounters.json");
+            resources.Add("CampaignLadder.curse-of-naxxramas.xml");
+        }
 
         const string prefix = "SabberStoneCore.Resources.";
         // These two independent engine inputs are optional in a public checkout.

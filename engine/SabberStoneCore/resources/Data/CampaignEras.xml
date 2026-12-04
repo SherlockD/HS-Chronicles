@@ -3,7 +3,7 @@
   <Era id="classic-2014" title="Классика 2014" month="2014-06" />
   <Era id="curse-of-naxxramas" title="Проклятие Наксрамаса" month="2014-07">
     <Adventure id="curse-of-naxxramas" title="Проклятие Наксрамаса" titleEn="Curse of Naxxramas" clientAdventure="NAXXRAMAS" clientSaveKey="ADVENTURE_DATA_CLIENT_NAXX">
-      <Wing title="Паучий квартал">
+      <Wing title="Паучий квартал" dust="500">
         <Encounter scenario="273" version="2" board="5" hero="NAX1_01" power="NAX1_04">
           <Requires id="NAX1_03" />
           <Card id="FP1_006" count="2" />
@@ -61,7 +61,7 @@
         </Encounter>
         <Reward id="FP1_010" count="1" retroactive="true" />
       </Wing>
-      <Wing title="Чумной квартал">
+      <Wing title="Чумной квартал" dust="600">
         <Encounter scenario="275" version="2" board="5" hero="NAX4_01" power="NAX4_04">
           <BossMinion id="FP1_007" />
           <Card id="NAXM_002" count="2" />
@@ -122,7 +122,7 @@
         </Encounter>
         <Reward id="FP1_030" count="1" retroactive="true" />
       </Wing>
-      <Wing title="Военный квартал">
+      <Wing title="Военный квартал" dust="500">
         <Encounter scenario="279" version="2" board="5" hero="NAX7_01" power="NAX7_03" health="36">
           <PlayerMinion id="CS2_121" />
           <BossMinion id="CS2_168" />
@@ -185,7 +185,7 @@
         </Encounter>
         <Reward id="FP1_031" count="1" retroactive="true" />
       </Wing>
-      <Wing title="Квартал Мерзости">
+      <Wing title="Квартал Мерзости" dust="600">
         <Encounter scenario="282" version="2" board="5" hero="NAX10_01" power="NAX10_03" weapon="NAX10_02" deckSize="0" skipBossDraw="true">
           <PlayerMinion id="CS2_121" />
           <Reward id="FP1_028" count="2" retroactive="true" />
@@ -247,7 +247,7 @@
         <Reward id="FP1_015" count="1" retroactive="true" />
         <Reward id="FP1_014" count="1" retroactive="true" />
       </Wing>
-      <Wing title="Логово ледяного змея">
+      <Wing title="Логово ледяного змея" dust="700">
         <Encounter scenario="287" version="2" board="5" hero="NAX14_01" power="NAX14_02" health="22" powerFirst="true">
           <PlayerMinion id="FP1_002" />
           <PlayerMinion id="FP1_007" />

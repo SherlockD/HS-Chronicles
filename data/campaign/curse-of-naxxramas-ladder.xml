@@ -1,0 +1,499 @@
+<CampaignLadder schemaVersion="1">
+  <!-- Base lists reuse Classic training decks with the Naxxramas card rules. Budget and shop lists are campaign builds. -->
+  <!-- Strength is the pilot score over 36 games per list against a shared nine-deck field. -->
+  <Deck id="naxx-basic-1" name="Воин с оружием" hero="HERO_01" plan="Warrior" group="0" firstStar="0" strength="0.4444" keepCards="CS2_106 CS2_189 CS2_172" sequence="CS2_106 CS2_105" window="Weapon">
+    <Card id="CS2_106" count="2" />
+    <Card id="CS2_105" count="2" />
+    <Card id="CS2_108" count="2" />
+    <Card id="EX1_606" count="2" />
+    <Card id="CS2_114" count="2" />
+    <Card id="NEW1_011" count="2" />
+    <Card id="CS2_112" count="2" />
+    <Card id="EX1_084" count="2" />
+    <Card id="CS2_189" count="2" />
+    <Card id="EX1_066" count="2" />
+    <Card id="CS2_172" count="2" />
+    <Card id="EX1_019" count="2" />
+    <Card id="CS2_182" count="2" />
+    <Card id="CS2_179" count="2" />
+    <Card id="CS2_200" count="2" />
+  </Deck>
+  <Deck id="naxx-basic-2" name="Шаман с тотемами" hero="HERO_02" plan="Shaman" group="0" firstStar="0" strength="0.3611" keepCards="CS2_189 CS2_172 CS2_045" sequence="CS2_189 EX1_565" window="Board">
+    <Card id="CS2_045" count="2" />
+    <Card id="EX1_565" count="2" />
+    <Card id="EX1_246" count="2" />
+    <Card id="CS2_042" count="2" />
+    <Card id="CS2_046" count="2" />
+    <Card id="CS2_037" count="2" />
+    <Card id="EX1_587" count="2" />
+    <Card id="CS2_039" count="2" />
+    <Card id="CS2_189" count="2" />
+    <Card id="EX1_066" count="2" />
+    <Card id="CS2_172" count="2" />
+    <Card id="EX1_019" count="2" />
+    <Card id="CS2_182" count="2" />
+    <Card id="CS2_179" count="2" />
+    <Card id="CS2_200" count="2" />
+  </Deck>
+  <Deck id="naxx-basic-3" name="Темпо-разбойник" hero="HERO_03" plan="Tempo" group="0" firstStar="0" strength="0.3333" keepCards="CS2_072 CS2_074 CS2_189" sequence="CS2_080 CS2_074" window="Weapon">
+    <Card id="CS2_072" count="2" />
+    <Card id="CS2_074" count="2" />
+    <Card id="CS2_075" count="2" />
+    <Card id="EX1_581" count="2" />
+    <Card id="EX1_129" count="2" />
+    <Card id="CS2_080" count="2" />
+    <Card id="CS2_076" count="2" />
+    <Card id="EX1_015" count="2" />
+    <Card id="CS2_189" count="2" />
+    <Card id="EX1_066" count="2" />
+    <Card id="CS2_172" count="2" />
+    <Card id="EX1_019" count="2" />
+    <Card id="CS2_182" count="2" />
+    <Card id="CS2_179" count="2" />
+    <Card id="CS2_200" count="2" />
+  </Deck>
+  <Deck id="naxx-basic-4" name="Паладин со стола" hero="HERO_04" plan="Tempo" group="0" firstStar="0" strength="0.5000" keepCards="CS2_189 CS2_172 CS2_087" sequence="CS2_172 CS2_087" window="Board">
+    <Card id="CS2_087" count="2" />
+    <Card id="EX1_371" count="2" />
+    <Card id="CS2_089" count="2" />
+    <Card id="CS2_093" count="2" />
+    <Card id="CS2_097" count="2" />
+    <Card id="CS2_094" count="2" />
+    <Card id="CS2_092" count="2" />
+    <Card id="CS2_088" count="2" />
+    <Card id="CS2_189" count="2" />
+    <Card id="EX1_066" count="2" />
+    <Card id="CS2_172" count="2" />
+    <Card id="EX1_019" count="2" />
+    <Card id="CS2_182" count="2" />
+    <Card id="CS2_179" count="2" />
+    <Card id="CS2_200" count="2" />
+  </Deck>
+  <Deck id="naxx-basic-5" name="Охотник на зверях" hero="HERO_05" plan="BeastHunter" group="0" firstStar="0" strength="0.5000" keepCards="DS1_185 DS1_175 NEW1_031" sequence="DS1_175 EX1_539" window="Pressure">
+    <Card id="DS1_185" count="2" />
+    <Card id="NEW1_031" count="2" />
+    <Card id="EX1_539" count="2" />
+    <Card id="DS1_070" count="2" />
+    <Card id="CS2_084" count="2" />
+    <Card id="DS1_184" count="2" />
+    <Card id="DS1_175" count="2" />
+    <Card id="CS2_237" count="2" />
+    <Card id="CS2_189" count="2" />
+    <Card id="EX1_066" count="2" />
+    <Card id="CS2_172" count="2" />
+    <Card id="EX1_019" count="2" />
+    <Card id="CS2_182" count="2" />
+    <Card id="CS2_179" count="2" />
+    <Card id="CS2_200" count="2" />
+  </Deck>
+  <Deck id="naxx-basic-6" name="Друид с ускорением" hero="HERO_06" plan="Ramp" group="0" firstStar="0" strength="0.3056" keepCards="EX1_169 CS2_013 CS2_120" sequence="EX1_169 CS2_182" window="Ramp">
+    <Card id="EX1_169" count="2" />
+    <Card id="CS2_013" count="2" />
+    <Card id="CS2_005" count="2" />
+    <Card id="CS2_012" count="2" />
+    <Card id="CS2_009" count="2" />
+    <Card id="CS2_011" count="2" />
+    <Card id="EX1_015" count="2" />
+    <Card id="CS2_120" count="2" />
+    <Card id="CS2_189" count="2" />
+    <Card id="EX1_066" count="2" />
+    <Card id="CS2_172" count="2" />
+    <Card id="EX1_019" count="2" />
+    <Card id="CS2_182" count="2" />
+    <Card id="CS2_179" count="2" />
+    <Card id="CS2_200" count="2" />
+  </Deck>
+  <Deck id="naxx-basic-7" name="Чернокнижник со стола" hero="HERO_07" plan="Zoo" group="0" firstStar="0" strength="0.3611" keepCards="CS2_065 EX1_306 CS2_189" sequence="CS2_065 EX1_019" window="Board">
+    <Card id="EX1_308" count="2" />
+    <Card id="EX1_302" count="2" />
+    <Card id="CS2_065" count="2" />
+    <Card id="EX1_306" count="2" />
+    <Card id="CS2_061" count="2" />
+    <Card id="CS2_062" count="2" />
+    <Card id="CS2_057" count="2" />
+    <Card id="CS2_063" count="2" />
+    <Card id="CS2_189" count="2" />
+    <Card id="EX1_066" count="2" />
+    <Card id="CS2_172" count="2" />
+    <Card id="EX1_019" count="2" />
+    <Card id="CS2_182" count="2" />
+    <Card id="CS2_179" count="2" />
+    <Card id="CS2_200" count="2" />
+  </Deck>
+  <Deck id="naxx-basic-8" name="Темпо-маг" hero="HERO_08" plan="Tempo" group="0" firstStar="0" strength="0.5278" keepCards="EX1_277 CS2_024 CS2_189" sequence="CS2_024 CS2_029" window="Pressure">
+    <Card id="EX1_277" count="2" />
+    <Card id="CS2_024" count="2" />
+    <Card id="CS2_023" count="2" />
+    <Card id="CS2_029" count="2" />
+    <Card id="CS2_033" count="2" />
+    <Card id="CS2_032" count="2" />
+    <Card id="CS2_027" count="2" />
+    <Card id="CS2_022" count="2" />
+    <Card id="CS2_189" count="2" />
+    <Card id="EX1_066" count="2" />
+    <Card id="CS2_172" count="2" />
+    <Card id="EX1_019" count="2" />
+    <Card id="CS2_182" count="2" />
+    <Card id="CS2_179" count="2" />
+    <Card id="CS2_200" count="2" />
+  </Deck>
+  <Deck id="naxx-basic-9" name="Жрец с лечением" hero="HERO_09" plan="Priest" group="0" firstStar="0" strength="0.6111" keepCards="CS2_235 CS2_189 CS1_130" sequence="CS2_235 CS1_112" window="Heal">
+    <Card id="CS2_235" count="2" />
+    <Card id="CS2_004" count="2" />
+    <Card id="CS1_130" count="2" />
+    <Card id="CS2_234" count="2" />
+    <Card id="EX1_622" count="2" />
+    <Card id="CS1_112" count="2" />
+    <Card id="CS2_236" count="2" />
+    <Card id="EX1_015" count="2" />
+    <Card id="CS2_189" count="2" />
+    <Card id="EX1_066" count="2" />
+    <Card id="CS2_172" count="2" />
+    <Card id="EX1_019" count="2" />
+    <Card id="CS2_182" count="2" />
+    <Card id="CS2_179" count="2" />
+    <Card id="CS2_200" count="2" />
+  </Deck>
+  <Deck id="naxx-budget-1" name="Воин на оружии и натиске" hero="HERO_01" plan="Warrior" group="1" firstStar="0" strength="0.8056" keepCards="CS2_106 EX1_603 EX1_029" sequence="EX1_604 EX1_603" window="Board">
+    <Card id="CS2_106" count="2" />
+    <Card id="CS2_105" count="2" />
+    <Card id="CS2_108" count="2" />
+    <Card id="EX1_603" count="2" />
+    <Card id="EX1_402" count="2" />
+    <Card id="EX1_604" count="2" />
+    <Card id="NEW1_011" count="2" />
+    <Card id="CS2_112" count="2" />
+    <Card id="EX1_007" count="2" />
+    <Card id="EX1_029" count="2" />
+    <Card id="NEW1_018" count="2" />
+    <Card id="EX1_393" count="2" />
+    <Card id="EX1_019" count="2" />
+    <Card id="EX1_067" count="2" />
+    <Card id="FP1_012" count="2" />
+  </Deck>
+  <Deck id="naxx-budget-2" name="Бюджетный темпо-шаман" hero="HERO_02" plan="Shaman" group="1" firstStar="0" strength="0.6111" keepCards="CS2_045 EX1_245 EX1_008" sequence="EX1_248 EX1_565" window="Board">
+    <Card id="CS2_045" count="2" />
+    <Card id="EX1_565" count="2" />
+    <Card id="EX1_246" count="2" />
+    <Card id="CS2_042" count="2" />
+    <Card id="EX1_238" count="2" />
+    <Card id="EX1_245" count="2" />
+    <Card id="EX1_259" count="2" />
+    <Card id="EX1_248" count="2" />
+    <Card id="EX1_258" count="2" />
+    <Card id="EX1_008" count="2" />
+    <Card id="EX1_096" count="2" />
+    <Card id="CS2_182" count="2" />
+    <Card id="CS2_147" count="2" />
+    <Card id="EX1_067" count="2" />
+    <Card id="FP1_002" count="2" />
+  </Deck>
+  <Deck id="naxx-budget-3" name="Разбойник с сериями приёмов" hero="HERO_03" plan="Backspace" group="1" firstStar="0" strength="0.3889" keepCards="CS2_072 CS2_074 EX1_278" sequence="CS2_072 EX1_124" window="Pressure">
+    <Card id="CS2_072" count="2" />
+    <Card id="CS2_074" count="2" />
+    <Card id="EX1_124" count="2" />
+    <Card id="EX1_581" count="2" />
+    <Card id="EX1_131" count="2" />
+    <Card id="EX1_134" count="2" />
+    <Card id="CS2_073" count="2" />
+    <Card id="EX1_278" count="2" />
+    <Card id="CS2_080" count="2" />
+    <Card id="EX1_008" count="2" />
+    <Card id="EX1_393" count="2" />
+    <Card id="NEW1_023" count="2" />
+    <Card id="EX1_046" count="2" />
+    <Card id="CS2_124" count="2" />
+    <Card id="FP1_009" count="2" />
+  </Deck>
+  <Deck id="naxx-budget-4" name="Бюджетный агро-паладин" hero="HERO_04" plan="Shockadin" group="1" firstStar="0" strength="0.5833" keepCards="EX1_008 EX1_029 CS2_087" sequence="CS2_087 CS2_092" window="Board">
+    <Card id="CS2_087" count="2" />
+    <Card id="CS2_092" count="2" />
+    <Card id="EX1_130" count="2" />
+    <Card id="CS2_093" count="2" />
+    <Card id="CS2_097" count="2" />
+    <Card id="CS2_094" count="2" />
+    <Card id="EX1_349" count="2" />
+    <Card id="EX1_008" count="2" />
+    <Card id="EX1_029" count="2" />
+    <Card id="EX1_010" count="2" />
+    <Card id="EX1_096" count="2" />
+    <Card id="NEW1_019" count="2" />
+    <Card id="EX1_019" count="2" />
+    <Card id="CS2_124" count="2" />
+    <Card id="FP1_007" count="2" />
+  </Deck>
+  <Deck id="naxx-budget-5" name="Бюджетный охотник на зверях" hero="HERO_05" plan="BeastHunter" group="1" firstStar="0" strength="0.6667" keepCards="DS1_175 CS2_171 NEW1_031" sequence="EX1_536 EX1_611" window="Pressure">
+    <Card id="DS1_185" count="2" />
+    <Card id="NEW1_031" count="2" />
+    <Card id="EX1_539" count="2" />
+    <Card id="DS1_070" count="2" />
+    <Card id="DS1_184" count="2" />
+    <Card id="EX1_536" count="2" />
+    <Card id="EX1_538" count="2" />
+    <Card id="EX1_611" count="2" />
+    <Card id="EX1_534" count="2" />
+    <Card id="CS2_171" count="2" />
+    <Card id="DS1_175" count="2" />
+    <Card id="CS2_120" count="2" />
+    <Card id="CS2_119" count="2" />
+    <Card id="CS2_203" count="2" />
+    <Card id="FP1_028" count="2" />
+  </Deck>
+  <Deck id="naxx-budget-6" name="Бюджетный друид с ускорением" hero="HERO_06" plan="Ramp" group="1" firstStar="0" strength="0.5000" keepCards="EX1_169 CS2_013 EX1_154" sequence="EX1_169 EX1_165" window="Ramp">
+    <Card id="EX1_169" count="2" />
+    <Card id="CS2_013" count="2" />
+    <Card id="CS2_005" count="2" />
+    <Card id="CS2_012" count="2" />
+    <Card id="EX1_154" count="2" />
+    <Card id="EX1_165" count="2" />
+    <Card id="CS2_011" count="2" />
+    <Card id="EX1_166" count="2" />
+    <Card id="EX1_096" count="2" />
+    <Card id="NEW1_026" count="2" />
+    <Card id="CS2_182" count="2" />
+    <Card id="CS2_179" count="2" />
+    <Card id="CS2_200" count="2" />
+    <Card id="EX1_067" count="2" />
+    <Card id="FP1_001" count="2" />
+  </Deck>
+  <Deck id="naxx-budget-7" name="Бюджетный зоо-чернокнижник" hero="HERO_07" plan="Zoo" group="1" firstStar="0" strength="0.5556" keepCards="EX1_319 CS2_065 EX1_029" sequence="EX1_162 EX1_046" window="Board">
+    <Card id="EX1_308" count="2" />
+    <Card id="EX1_302" count="2" />
+    <Card id="CS2_065" count="2" />
+    <Card id="EX1_319" count="2" />
+    <Card id="EX1_310" count="2" />
+    <Card id="CS2_188" count="2" />
+    <Card id="EX1_008" count="2" />
+    <Card id="EX1_029" count="2" />
+    <Card id="EX1_162" count="2" />
+    <Card id="EX1_393" count="2" />
+    <Card id="NEW1_019" count="2" />
+    <Card id="EX1_019" count="2" />
+    <Card id="EX1_046" count="2" />
+    <Card id="EX1_093" count="2" />
+    <Card id="FP1_002" count="2" />
+  </Deck>
+  <Deck id="naxx-budget-8" name="Темпо-маг с добором" hero="HERO_08" plan="Tempo" group="1" firstStar="0" strength="0.5556" keepCards="NEW1_012 EX1_277 CS2_024" sequence="NEW1_012 CS2_024" window="Removal">
+    <Card id="NEW1_012" count="2" />
+    <Card id="EX1_277" count="2" />
+    <Card id="CS2_024" count="2" />
+    <Card id="EX1_608" count="2" />
+    <Card id="CS2_023" count="2" />
+    <Card id="CS2_029" count="2" />
+    <Card id="CS2_033" count="2" />
+    <Card id="CS2_032" count="2" />
+    <Card id="CS2_027" count="2" />
+    <Card id="CS2_022" count="2" />
+    <Card id="EX1_096" count="2" />
+    <Card id="EX1_393" count="2" />
+    <Card id="CS2_182" count="2" />
+    <Card id="EX1_284" count="2" />
+    <Card id="FP1_007" count="2" />
+  </Deck>
+  <Deck id="naxx-budget-9" name="Жрец с пиромантом" hero="HERO_09" plan="Priest" group="1" firstStar="0" strength="0.5278" keepCards="CS2_235 CS1_130 CS2_181" sequence="EX1_591 EX1_621" window="Removal">
+    <Card id="CS2_235" count="2" />
+    <Card id="CS2_004" count="2" />
+    <Card id="CS1_130" count="2" />
+    <Card id="CS2_234" count="2" />
+    <Card id="EX1_622" count="2" />
+    <Card id="CS1_112" count="2" />
+    <Card id="EX1_621" count="2" />
+    <Card id="EX1_591" count="2" />
+    <Card id="CS2_181" count="2" />
+    <Card id="NEW1_020" count="2" />
+    <Card id="EX1_096" count="2" />
+    <Card id="CS2_117" count="2" />
+    <Card id="CS2_179" count="2" />
+    <Card id="EX1_284" count="2" />
+    <Card id="FP1_001" count="2" />
+  </Deck>
+  <Deck id="deathrattle-hunter" name="Охотник на предсмертных хрипах" hero="HERO_05" plan="BeastHunter" group="2" firstStar="60" strength="0.6944" keepCards="FP1_011 FP1_028 FP1_002" sequence="FP1_028 FP1_011" window="Pressure">
+    <Card id="FP1_011" count="2" />
+    <Card id="FP1_028" count="2" />
+    <Card id="FP1_002" count="2" />
+    <Card id="FP1_004" count="2" />
+    <Card id="FP1_007" count="2" />
+    <Card id="FP1_009" count="2" />
+    <Card id="FP1_029" count="2" />
+    <Card id="FP1_012" count="2" />
+    <Card id="EX1_536" count="2" />
+    <Card id="EX1_610" count="2" />
+    <Card id="EX1_611" count="2" />
+    <Card id="DS1_184" count="2" />
+    <Card id="DS1_185" count="2" />
+    <Card id="EX1_539" count="2" />
+    <Card id="EX1_534" count="2" />
+  </Deck>
+  <Deck id="secret-mage" name="Маг на секретах" hero="HERO_08" plan="Tempo" group="2" firstStar="60" strength="0.4167" keepCards="FP1_004 FP1_003 EX1_274" sequence="EX1_274 EX1_287" window="Pressure">
+    <Card id="FP1_003" count="2" />
+    <Card id="FP1_004" count="2" />
+    <Card id="FP1_005" count="2" />
+    <Card id="FP1_008" count="2" />
+    <Card id="FP1_018" count="2" />
+    <Card id="FP1_027" count="2" />
+    <Card id="FP1_016" count="2" />
+    <Card id="CS2_024" count="2" />
+    <Card id="CS2_029" count="2" />
+    <Card id="CS2_032" count="2" />
+    <Card id="EX1_287" count="2" />
+    <Card id="EX1_294" count="2" />
+    <Card id="EX1_289" count="2" />
+    <Card id="EX1_274" count="2" />
+    <Card id="EX1_284" count="2" />
+  </Deck>
+  <Deck id="naxx-zoo" name="Зоо-чернокнижник" hero="HERO_07" plan="Zoo" group="2" firstStar="60" strength="0.5556" keepCards="EX1_319 EX1_008 CS2_065" sequence="EX1_162 EX1_046" window="Board">
+    <Card id="EX1_308" count="2" />
+    <Card id="EX1_319" count="2" />
+    <Card id="CS2_065" count="2" />
+    <Card id="EX1_310" count="2" />
+    <Card id="CS2_188" count="2" />
+    <Card id="EX1_008" count="2" />
+    <Card id="CS2_189" count="1" />
+    <Card id="EX1_162" count="2" />
+    <Card id="NEW1_019" count="2" />
+    <Card id="EX1_590" count="2" />
+    <Card id="EX1_019" count="2" />
+    <Card id="EX1_046" count="2" />
+    <Card id="FP1_028" count="2" />
+    <Card id="FP1_012" count="1" />
+    <Card id="FP1_002" count="2" />
+    <Card id="FP1_007" count="2" />
+  </Deck>
+  <Deck id="naxx-control-priest" name="Жрец на предсмертных хрипах" hero="HERO_09" plan="Priest" group="2" firstStar="60" strength="0.7222" keepCards="CS2_235 CS1_130 CS2_004" sequence="EX1_591 EX1_621" window="Removal">
+    <Card id="EX1_621" count="2" />
+    <Card id="CS1_130" count="2" />
+    <Card id="CS2_235" count="2" />
+    <Card id="CS2_004" count="2" />
+    <Card id="CS2_234" count="1" />
+    <Card id="EX1_622" count="2" />
+    <Card id="CS1_112" count="2" />
+    <Card id="EX1_591" count="2" />
+    <Card id="EX1_624" count="2" />
+    <Card id="NEW1_020" count="2" />
+    <Card id="CS2_117" count="2" />
+    <Card id="CS2_181" count="2" />
+    <Card id="EX1_016" count="1" />
+    <Card id="FP1_001" count="2" />
+    <Card id="FP1_002" count="2" />
+    <Card id="FP1_012" count="2" />
+  </Deck>
+  <Deck id="naxx-tempo-shaman" name="Темпо-шаман" hero="HERO_02" plan="Shaman" group="2" firstStar="60" strength="0.5556" keepCards="EX1_245 EX1_238" sequence="EX1_567 CS2_045" window="Weapon">
+    <Card id="EX1_245" count="2" />
+    <Card id="EX1_238" count="2" />
+    <Card id="EX1_565" count="2" />
+    <Card id="CS2_045" count="2" />
+    <Card id="EX1_248" count="2" />
+    <Card id="EX1_246" count="2" />
+    <Card id="EX1_259" count="2" />
+    <Card id="EX1_258" count="2" />
+    <Card id="EX1_567" count="1" />
+    <Card id="CS2_042" count="2" />
+    <Card id="NEW1_010" count="1" />
+    <Card id="EX1_012" count="1" />
+    <Card id="EX1_093" count="1" />
+    <Card id="EX1_284" count="2" />
+    <Card id="FP1_025" count="2" />
+    <Card id="FP1_007" count="2" />
+    <Card id="FP1_002" count="2" />
+  </Deck>
+  <Deck id="naxx-control-warrior" name="Контроль-воин" hero="HERO_01" plan="Warrior" group="2" firstStar="60" strength="0.6667" keepCards="CS2_106 EX1_606 EX1_402" sequence="EX1_402 EX1_400" window="Removal" style="Control">
+    <Card id="CS2_108" count="2" />
+    <Card id="EX1_410" count="2" />
+    <Card id="EX1_391" count="1" />
+    <Card id="EX1_400" count="2" />
+    <Card id="EX1_402" count="2" />
+    <Card id="EX1_603" count="2" />
+    <Card id="CS2_106" count="2" />
+    <Card id="EX1_606" count="2" />
+    <Card id="EX1_604" count="2" />
+    <Card id="NEW1_011" count="2" />
+    <Card id="CS2_112" count="1" />
+    <Card id="EX1_407" count="1" />
+    <Card id="EX1_414" count="1" />
+    <Card id="NEW1_020" count="1" />
+    <Card id="EX1_284" count="2" />
+    <Card id="EX1_298" count="1" />
+    <Card id="FP1_012" count="2" />
+    <Card id="FP1_031" count="1" />
+    <Card id="FP1_014" count="1" />
+  </Deck>
+  <Deck id="naxx-neo-ramp" name="Рамп-друид" hero="HERO_06" plan="Ramp" group="2" firstStar="60" strength="0.6944" keepCards="EX1_169 CS2_013 EX1_154" sequence="EX1_571 CS2_011" window="Finish">
+    <Card id="EX1_169" count="2" />
+    <Card id="CS2_013" count="2" />
+    <Card id="EX1_154" count="2" />
+    <Card id="CS2_011" count="2" />
+    <Card id="CS2_012" count="2" />
+    <Card id="EX1_166" count="2" />
+    <Card id="EX1_571" count="1" />
+    <Card id="EX1_165" count="2" />
+    <Card id="NEW1_008" count="2" />
+    <Card id="EX1_573" count="1" />
+    <Card id="EX1_058" count="2" />
+    <Card id="EX1_556" count="2" />
+    <Card id="EX1_005" count="1" />
+    <Card id="NEW1_026" count="2" />
+    <Card id="EX1_284" count="2" />
+    <Card id="FP1_030" count="1" />
+    <Card id="FP1_012" count="2" />
+  </Deck>
+  <Deck id="naxx-miracle" name="Миракл-разбойник" hero="HERO_03" plan="Miracle" group="2" firstStar="60" strength="0.2222" keepCards="CS2_072 CS2_074 EX1_012" sequence="EX1_095 EX1_129" window="Removal">
+    <Card id="CS2_072" count="2" />
+    <Card id="EX1_145" count="2" />
+    <Card id="EX1_144" count="2" />
+    <Card id="CS2_073" count="1" />
+    <Card id="CS2_074" count="2" />
+    <Card id="CS2_233" count="1" />
+    <Card id="EX1_124" count="2" />
+    <Card id="EX1_129" count="1" />
+    <Card id="EX1_581" count="2" />
+    <Card id="EX1_278" count="2" />
+    <Card id="EX1_613" count="1" />
+    <Card id="EX1_134" count="2" />
+    <Card id="EX1_012" count="1" />
+    <Card id="CS2_117" count="2" />
+    <Card id="EX1_284" count="2" />
+    <Card id="EX1_116" count="1" />
+    <Card id="EX1_095" count="2" />
+    <Card id="FP1_012" count="1" />
+    <Card id="FP1_030" count="1" />
+  </Deck>
+  <Deck id="naxx-handlock" name="Хэндлок" hero="HERO_07" plan="Handlock" group="2" firstStar="60" strength="0.1667" keepCards="EX1_302 EX1_316" sequence="EX1_043 EX1_058" window="Guard">
+    <Card id="EX1_302" count="2" />
+    <Card id="EX1_316" count="1" />
+    <Card id="EX1_308" count="2" />
+    <Card id="EX1_303" count="2" />
+    <Card id="EX1_309" count="2" />
+    <Card id="EX1_045" count="2" />
+    <Card id="EX1_058" count="2" />
+    <Card id="CS2_117" count="2" />
+    <Card id="CS2_203" count="1" />
+    <Card id="CS2_179" count="2" />
+    <Card id="EX1_043" count="2" />
+    <Card id="EX1_564" count="2" />
+    <Card id="EX1_116" count="1" />
+    <Card id="EX1_105" count="2" />
+    <Card id="EX1_620" count="2" />
+    <Card id="FP1_012" count="2" />
+    <Card id="FP1_030" count="1" />
+  </Deck>
+  <Deck id="naxx-freeze" name="Фриз-маг" hero="HERO_08" plan="Freeze" group="2" firstStar="60" strength="0.2222" keepCards="EX1_012 EX1_096 CS2_024" sequence="CS2_026 NEW1_021" window="Removal">
+    <Card id="CS2_031" count="2" />
+    <Card id="CS2_027" count="2" />
+    <Card id="CS2_024" count="2" />
+    <Card id="CS2_023" count="2" />
+    <Card id="CS2_026" count="2" />
+    <Card id="EX1_289" count="1" />
+    <Card id="EX1_295" count="2" />
+    <Card id="EX1_594" count="1" />
+    <Card id="CS2_029" count="2" />
+    <Card id="CS2_028" count="2" />
+    <Card id="CS2_032" count="2" />
+    <Card id="EX1_012" count="1" />
+    <Card id="NEW1_021" count="2" />
+    <Card id="EX1_096" count="2" />
+    <Card id="EX1_007" count="2" />
+    <Card id="EX1_561" count="1" />
+    <Card id="FP1_018" count="1" />
+    <Card id="FP1_030" count="1" />
+  </Deck>
+</CampaignLadder>

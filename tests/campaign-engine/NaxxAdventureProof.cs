@@ -16,6 +16,7 @@ internal static class NaxxAdventureProof
         var era = catalog.Find("curse-of-naxxramas");
         int nextAsset = 0;
         var rules = CampaignRules.Load(era, (_, _) => ++nextAsset);
+        VerifyCombatMissions(rules);
         var run = new CampaignRun(rules, 34);
         var (hero, deck) = run.DefaultDeck();
         var encounters = rules.Encounters;
@@ -29,6 +30,7 @@ internal static class NaxxAdventureProof
             ["FP1_003"], ["FP1_005", "FP1_013"]
         ];
         int startingCopies = run.Collection.Values.Sum();
+        int[] dustRewards = [0, 0, 500, 0, 0, 600, 0, 0, 500, 0, 0, 0, 600, 0, 700];
         int[] costs = [2, 2, 3, 0, 1, 2, 2, 2, 5, 4, 2, 2, 0, 0, 0];
         Check(encounters.Select(encounter => encounter.ScenarioId).SequenceEqual(scenarios), "scenario order");
         var startingDecks = new List<string>();
@@ -70,14 +72,17 @@ internal static class NaxxAdventureProof
             Lethal(game, game.Player2);
             Check(game.Player1.PlayState == PlayState.WON, "lethal victory " + encounter.ScenarioId);
             var expected = rewardIds[i];
+            int dustBefore = run.Dust;
+            int scrollsBefore = run.Roadmap(rules.EraId).Scrolls;
             if (i == 0 || encounter.ScenarioId == 285)
             {
                 Reject<IOException>(() => run.SettleMatchWithReward(_ => throw new IOException()), "failed victory write");
                 Check(!run.HasWonAdventure(encounter) && !run.IsAdventureUnlocked(encounters[i + 1]) &&
-                    expected.All(id => !run.Collection.ContainsKey(id)), "victory and earned rewards roll back together");
+                    run.Dust == dustBefore && run.Roadmap(rules.EraId).Scrolls == scrollsBefore &&
+                    expected.All(id => !run.Collection.ContainsKey(id)), "victory, quests and earned rewards roll back together");
             }
             var reward = run.SettleMatchWithReward();
-            Check(reward.Gold == 0 && reward.TotalCopies == expected.Length + 1 &&
+            Check(reward.Gold == 0 && reward.Dust == dustRewards[i] && run.Dust == dustBefore + dustRewards[i] && reward.TotalCopies == expected.Length + 1 &&
                 reward.Cards.Select(card => card.CardId).SequenceEqual(expected) &&
                 reward.CardId == expected[0] && reward.Copies == 2, "reward " + encounter.ScenarioId);
             using var save = new MemoryStream();
@@ -94,13 +99,17 @@ internal static class NaxxAdventureProof
         Check(rewardIds.SelectMany(ids => ids).Distinct().Count(id => run.Collection.ContainsKey(id)) == 21 &&
             run.Collection.Values.Sum() == startingCopies + 36, "all normal victories grant 36 copies across 21 cards");
 
+        Check(run.Missions.Where(row => row.Mission.Group == CampaignMissionGroup.Adventure).All(row => row.Completed) &&
+            run.Roadmap(rules.EraId).Rewards.TakeLast(2).Select(reward => reward.Scrolls).SequenceEqual([1230, 1390]),
+            "all adventure quests are complete and the old final tier stays in place");
         var awarded = run.Collection;
         run.Disenchant("FP1_015");
         foreach (var encounter in new[] { first, encounters.Single(item => item.ScenarioId == 285) })
         {
             game = run.StartAdventure(hero, deck, encounter, 1200);
             Lethal(game, game.Player2);
-            Check(run.SettleMatchWithReward().Copies == 0, "repeat fight does not grant rewards " + encounter.ScenarioId);
+            var reward = run.SettleMatchWithReward();
+            Check(reward.Copies == 0 && reward.Dust == 0, "repeat fight does not grant rewards " + encounter.ScenarioId);
         }
         var remaining = run.Collection;
         Check(remaining.Count == awarded.Count - 1 && !remaining.ContainsKey("FP1_015") &&
@@ -111,6 +120,7 @@ internal static class NaxxAdventureProof
         run.Write(persisted);
         persisted.Position = 0;
         var tampered = XDocument.Load(persisted);
+        VerifyLegacyScrollCap(rules, run, tampered.Root);
         tampered.Root.Element("AdventureWins").Elements().Single(row => (int)row.Attribute("scenario") == 287).Remove();
         using var invalid = new MemoryStream();
         tampered.Save(invalid);
@@ -118,6 +128,45 @@ internal static class NaxxAdventureProof
         Reject<InvalidDataException>(() => CampaignRun.Read(rules, invalid), "profile skips Sapphiron");
         NaxxBossDeckCardsProof.Run(rules.Cards);
         Console.WriteLine("Naxxramas: 15/15 encounter starts and powers, five wings, loss, concede, rewards and restart passed.");
+    }
+
+    private static void VerifyLegacyScrollCap(CampaignRules rules, CampaignRun run, XElement saved)
+    {
+        var legacy = new XElement(saved);
+        legacy.SetAttributeValue("schemaVersion", "6");
+        legacy.SetAttributeValue("dust", run.Dust - 2900);
+        legacy.Element("Missions").ReplaceWith(new XElement("Missions", new XAttribute("rankedWins", 3),
+            new XAttribute("retiredRewards", 1), run.Missions.Where(row => row.Mission.Group != CampaignMissionGroup.Adventure)
+                .Select(row => new XElement("Progress", new XAttribute("id", row.Mission.Key), new XAttribute("value", row.Mission.Target)))));
+        var roadmap = legacy.Element("Roadmaps").Elements().Single();
+        roadmap.SetAttributeValue("scrolls", 123);
+        roadmap.SetAttributeValue("claimed", 1 << 9);
+        using var input = new MemoryStream();
+        legacy.Save(input);
+        input.Position = 0;
+        var migrated = CampaignRun.Read(rules, input);
+        var track = migrated.Roadmap(rules.EraId);
+        Check(migrated.Dust == run.Dust && track.Scrolls == 1390 && track.Rewards[9].Claimed && track.Rewards[10].Unlocked &&
+            migrated.Collection.SequenceEqual(run.Collection), "a capped v6 track preserves earlier payouts and adds only adventure credit");
+    }
+
+    private static void VerifyCombatMissions(CampaignRules rules)
+    {
+        var run = new CampaignRun(rules, 50);
+        var deck = run.DefaultDeck("HERO_05");
+        var first = rules.Encounters[0];
+        var game = run.StartAdventure(deck.HeroId, deck.Cards, first, 51);
+        if (game.CurrentPlayer == game.Player2)
+            Check(game.Process(EndTurnTask.Any(game.Player2)), "pass the turn to the hunter");
+        game.Player1.BaseMana = 10;
+        Check(game.Process(HeroPowerTask.Any(game.Player1)), "hero power in an adventure");
+        Check(game.Process(ConcedeTask.Any(game.Player2)), "finish the adventure win");
+        var reward = run.SettleMatchWithReward();
+        Check(reward.Missions.Any(row => row.Mission.Key == "HeroPower" && row.Value == 1) &&
+            reward.Missions.Any(row => row.Mission.Key == "AdventureFirstWin" && row.Completed) &&
+            run.Missions.Where(row => row.Mission.Key is "FirstMatch" or "FirstWin").All(row => row.Value == 0) &&
+            run.Ladder.StarIndex == 0 && reward.Gold == 0,
+            "an adventure win counts combat and boss quests without granting ranked progress");
     }
 
     private static void VerifyPatchwerk(Game game)

@@ -125,6 +125,7 @@ namespace SabberStoneCore.Campaigns
         }
 
         public int MigratedAdventureRewardCopies { get; private set; }
+        public bool MigratedAdventureProgress { get; private set; }
         public LadderPosition Ladder { get { lock (_gate) return _ladder.Copy(); } }
         public string RankLabel { get { lock (_gate) return LadderRules.RankName(_ladder.StarIndex); } }
 
@@ -588,11 +589,19 @@ namespace SabberStoneCore.Campaigns
                         if (_rules.Content.HasMissions)
                             missionChanges = ApplyMissions(completed, award.Gold > 0, outcome, previousLadder);
                     }
-                    else if (outcome == LadderOutcome.Win && !_adventureWins.Contains(AdventureKey(encounter)))
+                    else
                     {
-                        rewards = encounter.Rewards;
-                        GrantAdventureRewards(rewards);
-                        firstAdventureWin = _adventureWins.Add(AdventureKey(encounter));
+                        if (outcome == LadderOutcome.Win && _adventureWins.Add(AdventureKey(encounter)))
+                        {
+                            firstAdventureWin = true;
+                            rewards = encounter.Rewards;
+                            GrantAdventureRewards(rewards);
+                            AddDust(encounter.DustReward);
+                        }
+                        if (_rules.Content.HasMissions)
+                            missionChanges = ApplyMissions(completed, RankedCurrencies(completed, outcome).Gold > 0, outcome,
+                                null, adventure: _rules.Content.HasAdventureMissions
+                                    ? AdventureMissionProgress(_rules.EraId, _rules.Encounters) : default);
                     }
                     _rankedOpponent = null;
                     _match = null;
@@ -637,17 +646,34 @@ namespace SabberStoneCore.Campaigns
         }
 
         private CampaignMissionProgress[] ApplyMissions(Game match, bool qualified, LadderOutcome outcome,
-            LadderPosition before, int? runWins = null, bool runEnded = false)
+            LadderPosition before, int? runWins = null, bool runEnded = false,
+            (bool WonBoss, bool ClosedWing, bool ClearedAdventure) adventure = default)
+        {
+            _missions = _missions.WithMatch(_rules.Content, match, qualified, outcome, before, _ladder, runWins, runEnded,
+                adventure, out var changes);
+            UpdateRoadmap();
+            return changes;
+        }
+
+        private (bool WonBoss, bool ClosedWing, bool ClearedAdventure) AdventureMissionProgress(
+            string era, IEnumerable<CampaignEncounter> encounters)
+        {
+            bool Won(CampaignEncounter encounter) => _adventureWins.Contains((era, encounter.AdventureId, encounter.ScenarioId));
+            var adventures = encounters.GroupBy(encounter => encounter.AdventureId).ToArray();
+            var won = adventures.SelectMany(adventure => adventure).Where(Won).ToArray();
+            return (won.Length > 0, won.Any(encounter => encounter.ClosesWing), adventures.Any(adventure => adventure.All(Won)));
+        }
+
+        private void UpdateRoadmap()
         {
             string era = _rules.EraId;
             _roadmaps.TryGetValue(era, out var roadmap);
-            var next = _missions.WithMatch(_rules.Content, match, qualified, outcome, before, _ladder, runWins, runEnded, out var changes);
-            int earned = next.EarnedScrolls(_rules.Content);
+            int earned = _missions.EarnedScrolls(_rules.Content);
             if (earned > roadmap.Scrolls)
                 _roadmaps[era] = roadmap.Add(earned - roadmap.Scrolls);
-            _missions = next;
-            return changes;
         }
+
+        private void AddDust(long amount) => _dust += (int)Math.Min(amount, int.MaxValue - _dust);
 
         private static (int Gold, int Dust) RankedCurrencies(Game match, LadderOutcome outcome)
         {
@@ -697,7 +723,7 @@ namespace SabberStoneCore.Campaigns
             lock (_gate)
             {
                 if (_match != null) throw new InvalidOperationException("Settle the current match before saving progress.");
-                new XDocument(new XElement("CampaignRun", new XAttribute("schemaVersion", 6),
+                new XDocument(new XElement("CampaignRun", new XAttribute("schemaVersion", 7),
                     new XAttribute("era", Rules.EraId), new XAttribute("rules", Rules.RulesId),
                     new XAttribute("rulesHash", Rules.Hash),
                     new XAttribute("catalog", Rules.Cards.ProfileCatalogHash), new XAttribute("seed", _seed),
@@ -742,14 +768,15 @@ namespace SabberStoneCore.Campaigns
                 root = XDocument.Load(reader).Root;
             string version = (string)root?.Attribute("schemaVersion");
             bool legacy = version == "1";
+            bool hasRoadmaps = version is "6" or "7";
             string[] sections = legacy ? new[] { "Collection", "Packs" } :
                 new[] { "Collection", "Packs", "Ladder", "LegendEras", "AdventureWins" };
-            if (version is "4" or "5" or "6") sections = sections.Append("PackOdds").ToArray();
-            if (version is "5" or "6") sections = sections.Append("Missions").ToArray();
-            if (version == "6") sections = sections.Concat(new[] { "Roadmaps", "NewCards" }).ToArray();
-            if (version == "6" && root?.Element("Cosmetics") != null) sections = sections.Append("Cosmetics").ToArray();
+            if ((version is "4" or "5") || hasRoadmaps) sections = sections.Append("PackOdds").ToArray();
+            if (version == "5" || hasRoadmaps) sections = sections.Append("Missions").ToArray();
+            if (hasRoadmaps) sections = sections.Concat(new[] { "Roadmaps", "NewCards" }).ToArray();
+            if (hasRoadmaps && root?.Element("Cosmetics") != null) sections = sections.Append("Cosmetics").ToArray();
             var savedRules = rules.SavedRevision((string)root?.Attribute("rules"), (string)root?.Attribute("rulesHash"));
-            if (root == null || root.Name != "CampaignRun" || version is not ("1" or "2" or "3" or "4" or "5" or "6") ||
+            if (root == null || root.Name != "CampaignRun" || version is not ("1" or "2" or "3" or "4" or "5" or "6" or "7") ||
                 (string)root.Attribute("era") != rules.EraId || savedRules == null ||
                 savedRules.Revision.CompatibilityHash != rules.Revision.CompatibilityHash ||
                 (string)root.Attribute("catalog") != rules.Cards.ProfileCatalogHash ||
@@ -792,13 +819,14 @@ namespace SabberStoneCore.Campaigns
                 run._packs.Enqueue(new SealedPack(origin, offer, ids));
             }
             if (run._packs.Count > run._packSequence) throw new InvalidDataException("Invalid pack sequence.");
-            if (version is "4" or "5" or "6") run.ReadPackOdds(root.Element("PackOdds"));
+            if ((version is "4" or "5") || hasRoadmaps) run.ReadPackOdds(root.Element("PackOdds"));
             if (!legacy) run.ReadProgress(root);
-            if (version == "6") run.ReadRoadmaps(root);
+            if (hasRoadmaps) run.ReadRoadmaps(root);
             else if (version == "5") run.MigratePackMissions(root.Element("Missions"));
             else if (rules.Content.HasMissions)
                 run._missions.RecordAcquisition(run._owned.Where(pair => pair.Value > Count(rules.Starter, pair.Key)).Select(pair => pair.Key));
             if (version == "2") run.MigrateAdventureRewards();
+            if (version != "7") run.MigrateAdventureProgress();
             run.ReadCosmetics(root.Element("Cosmetics"));
             return run;
         }
@@ -902,6 +930,36 @@ namespace SabberStoneCore.Campaigns
                     _adventureWins.Contains((registered.EraId, adventure, encounter.ScenarioId)));
                 if (wins.SkipWhile(won => won).Any(won => won))
                     throw new InvalidDataException("Campaign adventure wins skip an encounter.");
+            }
+        }
+
+        private void MigrateAdventureProgress()
+        {
+            long dust = _adventureWins.Sum(win => (long)_eras.FindAdventure(win.AdventureId).Encounters
+                .Single(encounter => encounter.ScenarioId == win.ScenarioId).DustReward);
+            AddDust(dust);
+            MigratedAdventureProgress = dust > 0;
+            foreach (string era in _adventureWins.Select(win => win.EraId).Distinct(StringComparer.Ordinal))
+            {
+                var content = MissionContent(era);
+                if (content?.HasAdventureMissions != true) continue;
+                var encounters = content.AdventureIds.SelectMany(id => _eras.FindAdventure(id).Encounters);
+                var progress = AdventureMissionProgress(era, encounters);
+                if (!progress.WonBoss) continue;
+                if (era == _rules.EraId)
+                {
+                    _missions.RecordAdventureProgress(progress);
+                    UpdateRoadmap();
+                }
+                else
+                {
+                    // Earlier eras retain their earned scrolls and claimed levels in the roadmap.
+                    var newMissions = new ClassicMissions();
+                    newMissions.RecordAdventureProgress(progress);
+                    _roadmaps.TryGetValue(era, out var roadmap);
+                    _roadmaps[era] = roadmap.Add(newMissions.EarnedScrolls(content));
+                }
+                MigratedAdventureProgress = true;
             }
         }
 

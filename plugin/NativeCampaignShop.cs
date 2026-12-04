@@ -137,6 +137,9 @@ internal static class NativeCampaignShop
     {
         string instructions = NativeCampaignText.Local("Сохраняет колоду из ваших карт. Полный список показывает, какие карты нужно собрать.",
             "Saves a deck using your cards. The full list shows what you still need to collect.");
+        if (rules.Encounters.Count != 0)
+            instructions += " " + NativeCampaignText.Local("Карты Наксрамаса можно получить в приключении или создать за пыль.",
+                "Earn Naxxramas cards in the adventure or craft them with Dust.");
         int eraNumber = CampaignEraCatalog.Installed.Eras.TakeWhile(era => era.Id != rules.EraId).Count();
         var collection = Profile.Collection;
         for (int i = 0; i < rules.MetaDecks.Count; i++)
@@ -146,7 +149,7 @@ internal static class NativeCampaignShop
             {
                 var recipe = new DeckRecipe
                 {
-                    Name = entry.Name, Hero = entry.HeroId,
+                    Name = NativeCampaignText.ThemeName(entry), Hero = entry.HeroId,
                     Cards = entry.Cards.Select(card => new RecipeCard
                         { Id = NativeCampaignScreens.CollectionCardId(card.Key), Count = card.Value }).ToList()
                 };
@@ -365,7 +368,7 @@ internal static class NativeCampaignShop
                 }
                 else
                 {
-                    var draft = profile.BuyMetaDeck(deck.Id);
+                    var draft = profile.BuyMetaDeck(deck.Id, NativeCampaignText.ThemeName(deck));
                     log.LogInfo($"CAMPAIGN_NATIVE recipe purchased {deck.Id} copies={draft.Cards.Values.Sum()} gold={profile.Gold}");
                 }
             }, () =>

@@ -10,6 +10,12 @@ internal static class CampaignEconomyBalanceProof
         Climb(classic, 103, "classic-zoo", "classic-beast-hunter");
     }
 
+    internal static void RunNaxxramas(CampaignRules naxx)
+    {
+        Climb(naxx, 37, "deathrattle-hunter", "naxx-zoo");
+        Climb(naxx, 103, "naxx-control-priest", "naxx-tempo-shaman");
+    }
+
     private static void Climb(CampaignRules rules, int seed, string firstId, string secondId)
     {
         var run = new CampaignRun(rules, seed);
@@ -24,11 +30,25 @@ internal static class CampaignEconomyBalanceProof
             if (--second[id] == 0) second.Remove(id);
         foreach (string id in incoming) second[id] = second.GetValueOrDefault(id) + 1;
 
+        bool hasAdventure = rules.Encounters.Count != 0;
+        if (hasAdventure)
+        {
+            var earlyWings = rules.Encounters.GroupBy(boss => (boss.AdventureId, boss.WingTitle)).Take(2).SelectMany(wing => wing);
+            foreach (var boss in earlyWings)
+            {
+                var game = run.StartAdventure(starter.HeroId, starter.Cards, boss, seed);
+                Check(game.Process(ConcedeTask.Any(game.Player2)), "complete an early adventure battle");
+                run.SettleMatchWithReward();
+            }
+        }
+
         int choices = 0, games = 0;
         while (run.Ladder.StarIndex < 60)
         {
             Win(starter.HeroId, games == 0 ? starter.Cards : second);
-            OpenRewards();
+            if (hasAdventure && games == 2)
+                foreach (var target in targets) run.BuyMetaDeck(target);
+            OpenRewards(reserveRecipeGold: hasAdventure && games < 2);
         }
         Check(games == 7 && choices == 2, "two earned choices on the fast climb to Gold 10");
         foreach (var target in targets)
@@ -41,6 +61,8 @@ internal static class CampaignEconomyBalanceProof
         }
         foreach (var target in targets)
             run.CancelMatch(run.StartRankedMatch(target.HeroId, target.Cards, seed));
+
+        if (hasAdventure) return;
 
         while (!run.Ladder.LegendReached && games < 100)
         {
@@ -67,7 +89,7 @@ internal static class CampaignEconomyBalanceProof
             run.SettleMatchWithReward();
         }
 
-        void OpenRewards()
+        void OpenRewards(bool reserveRecipeGold = false)
         {
             var rewards = run.Roadmap(rules.EraId).Rewards;
             for (int level = 0; level < rewards.Count; level++)
@@ -77,7 +99,7 @@ internal static class CampaignEconomyBalanceProof
                 string theme = reward.ChooseTheme ? targets[choices++].Id : null;
                 run.ClaimRoadmapReward(rules, level, theme);
             }
-            int affordable = run.Gold / rules.PackPrice;
+            int affordable = reserveRecipeGold ? 0 : run.Gold / rules.PackPrice;
             if (affordable > 0) run.BuyPack(null, affordable);
             while (run.UnopenedPacks > 0) run.OpenPack();
         }

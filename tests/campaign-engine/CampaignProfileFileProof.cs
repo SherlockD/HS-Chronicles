@@ -26,6 +26,7 @@ internal static class CampaignProfileFileProof
         CheckPacks(classic);
         CheckAdventurePackPool(naxx);
         CampaignEconomyBalanceProof.Run(classic);
+        CampaignEconomyBalanceProof.RunNaxxramas(naxx);
         ClassicMissionProof.Run(classic);
         CampaignArenaProof.Run(classic, naxx);
         ClassicHandGlowProof.Run(classic.Cards);
@@ -185,6 +186,7 @@ internal static class CampaignProfileFileProof
             savedRun.Element("Collection").Add(
                 new XElement("Card", new XAttribute("id", "FP1_002"), new XAttribute("count", 2)),
                 new XElement("Card", new XAttribute("id", "FP1_017"), new XAttribute("count", 1)));
+            int priorWingDust = (int)savedRun.Attribute("dust");
             legacy.Save(path);
 
             using (var migrated = NativeCampaignProfile.Open(folder, ResolveRules, id))
@@ -192,11 +194,14 @@ internal static class CampaignProfileFileProof
                 Check(migrated.Collection["FP1_002"] == 2 && migrated.Collection["FP1_017"] == 3 &&
                     migrated.Collection["FP1_007"] == 2 && migrated.Collection["FP1_010"] == 1,
                     "opening an older profile grants only newly added rewards alongside an existing copy");
+                Check(migrated.Dust == priorWingDust + 500 && migrated.Roadmap(naxx.EraId).Scrolls == 80 &&
+                    migrated.Missions.Count(row => row.Mission.Group == CampaignMissionGroup.Adventure && row.Completed) == 2,
+                    "recorded wing receives dust and new quest credit with its migration");
                 Check(migrated.IsAdventureUnlocked(naxx.Encounters[3]) && !migrated.IsAdventureUnlocked(naxx.Encounters[4]) &&
                     !migrated.Collection.ContainsKey("FP1_027"), "migration preserves progress and grants only earned rewards");
             }
 
-            Check((string)XDocument.Load(path).Root.Element("CampaignRun").Attribute("schemaVersion") == "6",
+            Check((string)XDocument.Load(path).Root.Element("CampaignRun").Attribute("schemaVersion") == "7",
                 "migration is saved when opening the profile");
             var boss = naxx.Encounters[3];
             CampaignMatchReward firstWin;
@@ -205,6 +210,8 @@ internal static class CampaignProfileFileProof
                 Check(reopened.Collection["FP1_002"] == 2 && reopened.Collection["FP1_017"] == 3 &&
                     reopened.Collection["FP1_007"] == 2 && reopened.Collection["FP1_010"] == 1,
                     "migration occurs once even without starting a match");
+                Check(reopened.Dust == priorWingDust + 500 && reopened.Roadmap(naxx.EraId).Scrolls == 80,
+                    "reopening the migrated slot cannot duplicate dust or scrolls");
                 var game = reopened.StartAdventure(boss, 321, reopened.ResolveAdventureDeck(0));
                 Check(game.Process(ConcedeTask.Any(game.Player2)), "boss victory reaches settlement");
                 firstWin = reopened.CompleteMatch(game);
@@ -448,7 +455,18 @@ internal static class CampaignProfileFileProof
     private static void CheckLadder(CampaignRules classic, CampaignRules naxx)
     {
         var ladder = classic.LadderOpponents;
-        Check(ladder != null && naxx.LadderOpponents == null, "the ranked catalog is scoped to Classic");
+        Check(ladder != null && naxx.LadderOpponents != null, "both packaged eras have their own ranked catalog");
+        var naxxLadder = naxx.LadderOpponents;
+        Check(naxxLadder.Decks.Count == 28 && naxx.MetaDecks.Count == 10 &&
+            naxxLadder.Decks.Where(deck => deck.Group == 2).Select(deck => deck.Plan).Distinct().Count() == 10 &&
+            naxxLadder.Decks.All(deck => deck.Cards.Count == 30), "Naxxramas has complete training, budget and shop decks");
+        foreach (string id in new[] { "deathrattle-hunter", "secret-mage" })
+        {
+            var offer = naxx.MetaDecks.Single(deck => deck.Id == id);
+            var npc = naxx.OpponentById(id);
+            Check(offer.HeroId == npc.Hero.Id && offer.Cards.All(row => npc.Deck.Count(card => card.Id == row.Key) == row.Value),
+                "existing recipes and themed pack choices keep their published lists");
+        }
         Check(ladder.Decks.Count == 38 && ladder.Decks.Count(deck => deck.Group == 2) == 20 &&
             ladder.Decks.Where(deck => deck.Group == 2).Select(deck => deck.Plan).Distinct().Count() == 15,
             "the catalog includes twenty historical builds of fifteen archetypes");
@@ -469,6 +487,10 @@ internal static class CampaignProfileFileProof
             Check(Math.Abs(sample.Count(deck => deck.Group == 2) / 2000.0 - metaShares[i]) < .04,
                 "seeded matching follows the schedule");
             Check(sample[123] == ladder.Pick(star, 123), "rank and seed reproduce the selected deck");
+            var naxxSample = Enumerable.Range(0, 2000).Select(seed => naxxLadder.Pick(star, seed)).ToArray();
+            Check(naxxSample.Select(deck => deck.Id).Distinct().Count() >= 9 &&
+                Math.Abs(naxxSample.Count(deck => deck.Group == 2) / 2000.0 - metaShares[i]) < .04 &&
+                naxxSample[123] == naxxLadder.Pick(star, 123), "Naxxramas uses a reproducible matchup pool for the active rank");
         }
     }
 

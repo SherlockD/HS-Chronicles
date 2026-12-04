@@ -384,8 +384,9 @@ internal sealed class NativeCampaignMenu : IDisposable
         profile?.Dispose();
         profile = opened;
         Open(Screen.Hub);
-        if (opened.MigratedAdventureRewardCopies > 0)
-            Status = "Выданы награды за пройденные бои · Карт добавлено " + opened.MigratedAdventureRewardCopies;
+        if (opened.MigratedAdventureProgress || opened.MigratedAdventureRewardCopies > 0)
+            Status = NativeCampaignText.Local("Награды и задания за пройденные бои обновлены.",
+                "Rewards and quests for completed encounters have been updated.");
     }
 
     private static int NewSeed() => Guid.NewGuid().GetHashCode() & int.MaxValue;

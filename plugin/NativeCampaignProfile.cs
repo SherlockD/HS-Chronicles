@@ -42,6 +42,7 @@ internal sealed partial class NativeCampaignProfile : IDisposable
     internal int Dust => run.Dust;
     internal int UnopenedPacks => run.UnopenedPacks;
     internal int MigratedAdventureRewardCopies => run.MigratedAdventureRewardCopies;
+    internal bool MigratedAdventureProgress => run.MigratedAdventureProgress;
     internal SabberStoneCore.Campaigns.LadderPosition Ladder => run.Ladder;
     internal string RankLabel => run.RankLabel;
     internal bool HasCompleteDeck => Deck.Values.Sum() == Rules.DeckSize;
@@ -233,7 +234,8 @@ internal sealed partial class NativeCampaignProfile : IDisposable
                 cards.Any(row => !starter.TryGetValue(row.Key, out int count) || count != row.Value))
                 savedDecks = Array.AsReadOnly(new[] { new SavedDeck(nextDeckId++, Name, hero, cards, golden: goldenDeck) });
         }
-        if (next.MigratedAdventureRewardCopies > 0 || rules.RulesId != savedRun.GetAttribute("rules")) Commit(next, hero, cards, newGoldenDeck: goldenDeck);
+        if (next.MigratedAdventureRewardCopies > 0 || next.MigratedAdventureProgress || rules.RulesId != savedRun.GetAttribute("rules"))
+            Commit(next, hero, cards, newGoldenDeck: goldenDeck);
         else Adopt(next, hero, Freeze(cards), Freeze(goldenDeck));
         activeMatch = null;
     }
@@ -361,7 +363,7 @@ internal sealed partial class NativeCampaignProfile : IDisposable
 
     internal bool OwnsRecipe(string id) => savedDecks.Any(deck => deck.Recipe == Rules.EraId + "/" + id);
 
-    internal SavedDeck BuyMetaDeck(string id)
+    internal SavedDeck BuyMetaDeck(string id, string displayName = null)
     {
         RequireIdle();
         if (savedDecks.Count >= MaximumDecks || OwnsRecipe(id))
@@ -371,7 +373,7 @@ internal sealed partial class NativeCampaignProfile : IDisposable
         var next = ReadRun(Rules, ReadRoot(path)["CampaignRun"]);
         var cards = next.BuyMetaDeck(offer);
         long deckId = nextDeckId;
-        var draft = new SavedDeck(deckId, ValidateDeckName(offer.Name), offer.HeroId, cards, Rules.EraId + "/" + id, PreferredGolden(cards));
+        var draft = new SavedDeck(deckId, ValidateDeckName(displayName ?? offer.Name), offer.HeroId, cards, Rules.EraId + "/" + id, PreferredGolden(cards));
         Commit(next, HeroId, Deck, Array.AsReadOnly(savedDecks.Append(draft).ToArray()), checked(deckId + 1));
         return draft;
     }

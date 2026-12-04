@@ -7,7 +7,7 @@ using SabberStoneCore.Model;
 
 namespace SabberStoneCore.Campaigns
 {
-    public enum CampaignMissionGroup { Rank, Play, Class, Arena }
+    public enum CampaignMissionGroup { Rank, Play, Class, Arena, Adventure }
 
     internal enum ClassicMissionId
     {
@@ -15,7 +15,8 @@ namespace SabberStoneCore.Campaigns
         FirstMatch, FirstWin, Upgrade, Opening, HeroPower, SettledDeck, Trade, Deathrattles,
         SpellRemoval, RetakeBoard, HeavyMinion, PlatinumWins, Comeback, DecisiveTurn,
         SecondDeck, RankedRegular, RankedVeteran, RankedMaster,
-        ArenaRun, ArenaWin, ArenaSixTotal, ArenaCareer, ArenaThree, ArenaSeven, ArenaTen, ArenaTwelve
+        ArenaRun, ArenaWin, ArenaSixTotal, ArenaCareer, ArenaThree, ArenaSeven, ArenaTen, ArenaTwelve,
+        AdventureFirstWin, AdventureWing, AdventureClear
     }
 
     public sealed class CampaignMission
@@ -98,7 +99,14 @@ namespace SabberStoneCore.Campaigns
             Arena(ClassicMissionId.ArenaThree, "Крепкий заход", "Solid Run", "Наберите 3 победы за один заход.", "Reach three wins in a single run.", 3, 4),
             Arena(ClassicMissionId.ArenaSeven, "Семёрка", "Lucky Seven", "Наберите 7 побед за один заход.", "Reach seven wins in a single run.", 7, 6),
             Arena(ClassicMissionId.ArenaTen, "Двузначный счёт", "Double Digits", "Наберите 10 побед за один заход.", "Reach ten wins in a single run.", 10, 8),
-            Arena(ClassicMissionId.ArenaTwelve, "Двенадцать!", "Twelve!", "Наберите 12 побед за один заход.", "Reach twelve wins in a single run.", 12, 12)
+            Arena(ClassicMissionId.ArenaTwelve, "Двенадцать!", "Twelve!", "Наберите 12 побед за один заход.", "Reach twelve wins in a single run.", 12, 12),
+
+            Adventure(ClassicMissionId.AdventureFirstWin, "Вход в некрополь", "Into the Necropolis",
+                "Победите первого босса приключения.", "Defeat the first boss of the adventure.", 3),
+            Adventure(ClassicMissionId.AdventureWing, "Крыло за крылом", "Wing by Wing",
+                "Победите всех боссов одного крыла.", "Defeat every boss in one wing.", 5),
+            Adventure(ClassicMissionId.AdventureClear, "Некрополь пал", "The Necropolis Falls",
+                "Победите всех боссов приключения.", "Defeat every boss of the adventure.", 8)
         };
 
         private static readonly IReadOnlyDictionary<ClassicMissionId, CampaignMission> ById =
@@ -133,8 +141,16 @@ namespace SabberStoneCore.Campaigns
         }
 
         private static bool InEra(CampaignMission mission, CampaignEraContent content) =>
-            content?.HasMissions == true && (mission.Group != CampaignMissionGroup.Arena || content.HasArena);
-        internal static int ScrollLimit(CampaignEraContent content) => Missions.Where(mission => InEra(mission, content)).Sum(mission => mission.Scrolls);
+            content?.HasMissions == true && (mission.Group switch
+            {
+                CampaignMissionGroup.Arena => content.HasArena,
+                CampaignMissionGroup.Adventure => content.HasAdventureMissions,
+                _ => true
+            });
+
+        internal static int ScrollLimit(CampaignEraContent content, bool includeAdventure = true) => Missions
+            .Where(mission => InEra(mission, content) && (includeAdventure || mission.Group != CampaignMissionGroup.Adventure))
+            .Sum(mission => mission.Scrolls);
         internal bool Acquired(string cardId) => _acquired.Contains(cardId);
         internal void RecordAcquisition(IEnumerable<string> cards)
         {
@@ -151,12 +167,16 @@ namespace SabberStoneCore.Campaigns
 
         internal int EarnedScrolls(CampaignEraContent content)
         {
-            int completed = Missions.Where(mission => InEra(mission, content) && IsComplete(mission.Id)).Sum(mission => mission.Scrolls);
-            return Math.Min(ScrollLimit(content), completed + _retiredRewards * 3 * CampaignRoadmap.ScrollScale);
+            var completed = Missions.Where(mission => InEra(mission, content) && IsComplete(mission.Id));
+            int ordinary = completed.Where(mission => mission.Group != CampaignMissionGroup.Adventure).Sum(mission => mission.Scrolls);
+            int adventure = completed.Where(mission => mission.Group == CampaignMissionGroup.Adventure).Sum(mission => mission.Scrolls);
+            int retired = _retiredRewards * 3 * CampaignRoadmap.ScrollScale;
+            return Math.Min(ScrollLimit(content, includeAdventure: false), ordinary + retired) + adventure;
         }
 
         internal ClassicMissions WithMatch(CampaignEraContent content, Game game, bool qualified, LadderOutcome outcome, LadderPosition before,
-            LadderPosition after, int? arenaWins, bool arenaEnded, out CampaignMissionProgress[] changes)
+            LadderPosition after, int? arenaWins, bool arenaEnded,
+            (bool WonBoss, bool ClosedWing, bool ClearedAdventure) adventure, out CampaignMissionProgress[] changes)
         {
             var next = new ClassicMissions(this);
             bool won = outcome == LadderOutcome.Win;
@@ -196,9 +216,17 @@ namespace SabberStoneCore.Campaigns
                     next.Raise(ClassicMissionId.ArenaTwelve, wins);
                 }
             }
+            next.RecordAdventureProgress(adventure);
             if (next.IsComplete(ClassicMissionId.Upgrade)) next._acquired.Clear();
             changes = next.View(content).Where(progress => progress.Value != Value(progress.Mission.Id)).ToArray();
             return next;
+        }
+
+        internal void RecordAdventureProgress((bool WonBoss, bool ClosedWing, bool ClearedAdventure) progress)
+        {
+            if (progress.WonBoss) Raise(ClassicMissionId.AdventureFirstWin, 1);
+            if (progress.ClosedWing) Raise(ClassicMissionId.AdventureWing, 1);
+            if (progress.ClearedAdventure) Raise(ClassicMissionId.AdventureClear, 1);
         }
 
         private void RecordRankedDeck(IReadOnlyDictionary<string, int> deck)
@@ -281,6 +309,9 @@ namespace SabberStoneCore.Campaigns
         private static CampaignMission Play(ClassicMissionId id, string ru, string en, string goalRu, string goalEn,
             int target, int scrolls) =>
             new CampaignMission(id, CampaignMissionGroup.Play, ru, en, goalRu, goalEn, target, scrolls, CardClass.INVALID);
+
+        private static CampaignMission Adventure(ClassicMissionId id, string ru, string en, string goalRu, string goalEn, int scrolls) =>
+            new CampaignMission(id, CampaignMissionGroup.Adventure, ru, en, goalRu, goalEn, 1, scrolls, CardClass.INVALID);
 
         private static CampaignMission Arena(ClassicMissionId id, string ru, string en, string goalRu, string goalEn, int target, int scrolls) =>
             new CampaignMission(id, CampaignMissionGroup.Arena, ru, en, goalRu, goalEn, target, scrolls, CardClass.INVALID);

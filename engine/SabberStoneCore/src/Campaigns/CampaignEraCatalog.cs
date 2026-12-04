@@ -93,9 +93,13 @@ namespace SabberStoneCore.Campaigns
             if (encounters.Length == 0 || wing.Elements().Any(child => child.Name != "Encounter" && child.Name != "Reward"))
                 throw new InvalidDataException("Invalid adventure wing " + title);
             var rewards = wing.Elements("Reward").Select(row => new CampaignCardReward(row)).ToArray();
+            int dust = wing.Attribute("dust") == null ? 0 : CampaignRules.Number(wing, "dust", 1);
             // The final encounter already requires wins over all earlier bosses in the wing.
             for (int i = 0; i < encounters.Length; i++)
-                yield return new CampaignEncounter(Id, title, encounters[i], i == encounters.Length - 1 ? rewards : null);
+            {
+                bool final = i == encounters.Length - 1;
+                yield return new CampaignEncounter(Id, title, encounters[i], final ? rewards : null, final ? dust : 0);
+            }
         }
     }
 
@@ -133,14 +137,18 @@ namespace SabberStoneCore.Campaigns
         public IReadOnlyList<string> PlayerBoard { get; }
         public IReadOnlyList<string> BossBoard { get; }
         public IReadOnlyList<CampaignCardReward> Rewards { get; }
+        public int DustReward { get; }
+        internal bool ClosesWing { get; }
         public IReadOnlyDictionary<string, int> Deck { get; }
         public IReadOnlyList<string> Dependencies { get; }
 
         internal CampaignEncounter(string adventureId, string wingTitle, XElement row,
-            IReadOnlyList<CampaignCardReward> wingRewards = null)
+            IReadOnlyList<CampaignCardReward> wingRewards = null, int dustReward = 0)
         {
             AdventureId = adventureId;
             WingTitle = wingTitle;
+            ClosesWing = wingRewards != null;
+            DustReward = dustReward;
             Title = (string)row.Attribute("title");
             ScenarioId = Positive(row, "scenario");
             DefinitionVersion = Positive(row, "version");
@@ -223,6 +231,7 @@ namespace SabberStoneCore.Campaigns
         public string LadderId { get; }
         internal int? MetaDeckGroup { get; }
         public bool HasMissions { get; }
+        internal bool HasAdventureMissions { get; }
         public bool HasArena { get; }
         internal IReadOnlyList<string> MetaDeckIds { get; }
         internal IReadOnlyList<PackBinding> Packs { get; }
@@ -256,12 +265,15 @@ namespace SabberStoneCore.Campaigns
                 MetaDeckGroup = CampaignRules.Number(row, "metaDeckGroup", 0);
             }
             HasMissions = (bool?)row.Attribute("classicMissions") ?? false;
+            HasAdventureMissions = (bool?)row.Attribute("adventureMissions") ?? false;
             HasArena = (bool?)row.Attribute("arena") ?? false;
 
             var items = row.Elements().ToArray();
             if (items.Any(item => item.HasElements || item.Name != "Adventure" && item.Name != "MetaDeck" && item.Name != "Pack"))
                 throw new InvalidDataException("Invalid campaign content declaration.");
             AdventureIds = ReadIds(row.Elements("Adventure"));
+            if (HasAdventureMissions && (!HasMissions || AdventureIds.Count == 0))
+                throw new InvalidDataException("Adventure missions require enabled missions and an adventure in " + RulesId);
             MetaDeckIds = ReadIds(row.Elements("MetaDeck"));
             var packs = row.Elements("Pack").Select(item => new PackBinding(item)).ToArray();
             if (packs.Select(pack => pack.OfferId).Distinct(StringComparer.Ordinal).Count() != packs.Length ||
