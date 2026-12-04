@@ -49,8 +49,8 @@ namespace SabberStoneCore.Campaigns
         internal CampaignRoadmapReward[] Rewards(CampaignEraContent content)
         {
             var milestones = Thresholds.Select(threshold => threshold * ScrollScale)
-                .Append(ClassicMissions.ScrollLimit(content, includeAdventure: false));
-            if (content.HasAdventureMissions) milestones = milestones.Append(ClassicMissions.ScrollLimit(content));
+                .Append(ClassicMissions.ScrollLimit(content, includeEraSpecific: false));
+            if (content.HasEraMissions) milestones = milestones.Append(ClassicMissions.ScrollLimit(content));
             var thresholds = milestones.ToArray();
             var rewards = new CampaignRoadmapReward[thresholds.Length];
             for (int i = 0; i < thresholds.Length; i++)
@@ -87,7 +87,7 @@ namespace SabberStoneCore.Campaigns
         internal static CampaignRoadmap Read(CampaignEraContent content, XElement row)
         {
             int storedScrolls = CampaignRules.Number(row, "scrolls", 1, ClassicMissions.ScrollLimit(content) / ScrollScale);
-            int levels = Thresholds.Length + (content.HasAdventureMissions ? 2 : 1);
+            int levels = Thresholds.Length + (content.HasEraMissions ? 2 : 1);
             int claimed = CampaignRules.Number(row, "claimed", 0, (1 << levels) - 1);
             string ReadTheme(string name, int level)
             {

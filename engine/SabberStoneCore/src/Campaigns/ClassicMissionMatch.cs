@@ -43,7 +43,7 @@ namespace SabberStoneCore.Campaigns
                 evidence.RetookBoard = true;
         }
 
-        internal static void Record(Game game, ClassicMissions missions, bool ranked, bool won)
+        internal static void Record(Game game, ClassicMissions missions, CampaignEraContent content, bool ranked, bool won)
         {
             var query = game.HistoryFacts.Query;
             int player = game.Player1.Id;
@@ -64,6 +64,7 @@ namespace SabberStoneCore.Campaigns
 
             if (ranked && plays.Any(play => play.StartedInDeck && missions.Acquired(play.Definition.ReadDefinition().Id)))
                 missions.Add(ClassicMissionId.Upgrade, 1);
+            if (ranked && content.HasGvgMissions) RecordGvgPlays(missions, plays);
             missions.Add(ClassicMissionId.Opening, plays.Count(play => turns.Contains(play.Turn) && play.PaidCost is 1 or 2));
             if (powers.Length > 0) missions.Add(ClassicMissionId.HeroPower, 1);
             missions.Add(ClassicMissionId.Trade, attacks.Count(attack => attack.AttackerType == CardType.MINION &&
@@ -88,6 +89,17 @@ namespace SabberStoneCore.Campaigns
                     hit.VictimType == CardType.HERO && hit.VictimControllerId == opponent).GroupBy(hit => hit.Turn)
                     .Any(turn => turn.Sum(hit => (long)hit.Amount) >= 10))
                 missions.Add(ClassicMissionId.DecisiveTurn, 1);
+        }
+
+        private static void RecordGvgPlays(ClassicMissions missions, CardPlayedFact[] plays)
+        {
+            var mechTurns = plays.Where(play => play.CardType == CardType.MINION &&
+                play.Definition.ReadDefinition().IsRace(Race.MECHANICAL)).Select(play => play.Turn).ToArray();
+            var sparePartTurns = plays.Where(play => play.CardType == CardType.SPELL &&
+                play.Definition.ReadDefinition()[GameTag.SPARE_PART] > 0).Select(play => play.Turn).ToArray();
+            missions.Add(ClassicMissionId.GvgMechs, mechTurns.Length);
+            missions.Add(ClassicMissionId.GvgSpareParts, sparePartTurns.Length);
+            if (mechTurns.Intersect(sparePartTurns).Any()) missions.Add(ClassicMissionId.GvgWorkshop, 1);
         }
     }
 }

@@ -22,6 +22,7 @@ internal static class CampaignPackageProof
         {
             resources.Add("Facts.curse-of-naxxramas.encounters.json");
             resources.Add("CampaignLadder.curse-of-naxxramas.xml");
+            resources.Add("CampaignLadder.goblins-vs-gnomes.xml");
         }
 
         const string prefix = "SabberStoneCore.Resources.";

@@ -232,6 +232,8 @@ namespace SabberStoneCore.Campaigns
         internal int? MetaDeckGroup { get; }
         public bool HasMissions { get; }
         internal bool HasAdventureMissions { get; }
+        internal bool HasGvgMissions { get; }
+        internal bool HasEraMissions => HasAdventureMissions || HasGvgMissions;
         public bool HasArena { get; }
         internal IReadOnlyList<string> MetaDeckIds { get; }
         internal IReadOnlyList<PackBinding> Packs { get; }
@@ -266,6 +268,7 @@ namespace SabberStoneCore.Campaigns
             }
             HasMissions = (bool?)row.Attribute("classicMissions") ?? false;
             HasAdventureMissions = (bool?)row.Attribute("adventureMissions") ?? false;
+            HasGvgMissions = (bool?)row.Attribute("gvgMissions") ?? false;
             HasArena = (bool?)row.Attribute("arena") ?? false;
 
             var items = row.Elements().ToArray();
@@ -274,6 +277,8 @@ namespace SabberStoneCore.Campaigns
             AdventureIds = ReadIds(row.Elements("Adventure"));
             if (HasAdventureMissions && (!HasMissions || AdventureIds.Count == 0))
                 throw new InvalidDataException("Adventure missions require enabled missions and an adventure in " + RulesId);
+            if (HasGvgMissions && (!HasMissions || HasAdventureMissions))
+                throw new InvalidDataException("GvG missions require enabled missions and a separate roadmap from adventure missions in " + RulesId);
             MetaDeckIds = ReadIds(row.Elements("MetaDeck"));
             var packs = row.Elements("Pack").Select(item => new PackBinding(item)).ToArray();
             if (packs.Select(pack => pack.OfferId).Distinct(StringComparer.Ordinal).Count() != packs.Length ||

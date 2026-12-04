@@ -16,6 +16,7 @@
     <EngineFacts Include="$(MSBuildThisFileDirectory)../../facts/curse-of-naxxramas.json" />
     <EngineFacts Include="$(MSBuildThisFileDirectory)../../facts/curse-of-naxxramas.encounters.json" />
 
+    <CampaignResource Include="$(MSBuildThisFileDirectory)goblins-vs-gnomes-ladder.xml" LogicalName="SabberStoneCore.Resources.CampaignLadder.goblins-vs-gnomes.xml" />
     <CampaignResource Include="$(MSBuildThisFileDirectory)goblins-vs-gnomes-content.xml" LogicalName="SabberStoneCore.Resources.CampaignContent.goblins-vs-gnomes.xml" />
     <CampaignResource Include="$(MSBuildThisFileDirectory)goblins-vs-gnomes-rules.xml" LogicalName="SabberStoneCore.Resources.CampaignRules.goblins-vs-gnomes-local.xml" />
     <CampaignResource Include="$(MSBuildThisFileDirectory)goblins-vs-gnomes-stats.xml" LogicalName="SabberStoneCore.Resources.CampaignStats.goblins-vs-gnomes-stats.xml" />

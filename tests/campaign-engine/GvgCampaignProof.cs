@@ -23,6 +23,8 @@ internal static class GvgCampaignProof
 
         var naxx = CampaignRules.Load(eras.Find("curse-of-naxxramas"), Resolve);
         var gvg = CampaignRules.Load(gvgEra, Resolve);
+        VerifyLadderAndRecipes(gvg);
+        CampaignEconomyBalanceProof.RunGvg(gvg);
         var collectible = gvg.Cards.All.Where(card => card.Set == CardSet.GVG && card.Collectible).ToArray();
         Check(collectible.Select(card => card.Id).OrderBy(id => id, StringComparer.Ordinal)
             .SequenceEqual(Enumerable.Range(1, 123).Select(index => $"GVG_{index:D3}")), "all 123 collectible cards load");
@@ -85,11 +87,45 @@ internal static class GvgCampaignProof
         }
         catch (InvalidDataException) { }
 
-        var match = run.StartMatch(deck.HeroId, deck.Cards, "gvg-mech-mage", 7234);
-        Check(match.CampaignCards == gvg.Cards && match.Player2.DeckZone.Any(card => card.Card.Set == CardSet.GVG),
-            "GvG deck and match use the installed campaign definitions");
+        int matchSeed = Enumerable.Range(0, 1000).First(seed => gvg.LadderOpponents.Pick(0, seed).Cards.Any(card => card.Set == CardSet.GVG));
+        var match = run.StartRankedMatch(deck.HeroId, deck.Cards, matchSeed);
+        Check(match.CampaignCards == gvg.Cards && run.RankedOpponent == gvg.LadderOpponents.Pick(0, matchSeed) &&
+            match.Player2.DeckZone.Concat(match.Player2.HandZone).Any(card => card.Card.Set == CardSet.GVG),
+            "the ranked match selects and runs the era deck from the player’s rank");
         run.CancelMatch(match);
         Console.WriteLine("Goblins vs Gnomes catalog, transition and pack offers passed.");
+    }
+
+    private static void VerifyLadderAndRecipes(CampaignRules gvg)
+    {
+        var ladder = gvg.LadderOpponents;
+        Check(ladder != null && ladder.Decks.Count == 28 && ladder.Decks.All(deck => deck.Cards.Count == 30),
+            "every GvG ladder deck is complete and validated against its era");
+        Check(new[] { 0, 1 }.All(group => ladder.Decks.Where(deck => deck.Group == group)
+            .Select(deck => deck.Hero.Class).Distinct().Count() == 9), "all classes appear in both early groups");
+        var meta = ladder.Decks.Where(deck => deck.Group == 2).ToDictionary(deck => deck.Id, StringComparer.Ordinal);
+        Check(meta.Count == 10 && meta.Values.Select(deck => deck.Plan).Distinct().Count() == 10 &&
+            gvg.MetaDecks.Select(recipe => recipe.Id).ToHashSet().SetEquals(meta.Keys), "the ten meta decks are also the shop recipes");
+        foreach (var recipe in gvg.MetaDecks)
+        {
+            var deck = meta[recipe.Id];
+            Check(deck.Hero.Id == recipe.HeroId && recipe.Cards.All(row => deck.Cards.Count(card => card.Id == row.Key) == row.Value),
+                "the player and bot use the same recipe " + recipe.Id);
+        }
+        foreach (string id in new[] { "gvg-mech-mage", "gvg-recruit-paladin" })
+        {
+            var offer = gvg.MetaDecks.Single(recipe => recipe.Id == id);
+            var previous = gvg.OpponentById(id);
+            Check(previous.Hero.Id == offer.HeroId && offer.Cards.All(row => previous.Deck.Count(card => card.Id == row.Key) == row.Value),
+                "an existing GvG recipe keeps its published cards " + id);
+        }
+        foreach (var (stars, share) in new[] { (0, 0.0), (60, .20), (150, .95) })
+        {
+            var sample = Enumerable.Range(0, 2000).Select(seed => ladder.Pick(stars, seed)).ToArray();
+            Check(sample.All(deck => deck.FirstStar <= stars) && sample.Select(deck => deck.Id).Distinct().Count() >= 9 &&
+                Math.Abs(sample.Count(deck => deck.Group == 2) / 2000.0 - share) < .04 && sample[123] == ladder.Pick(stars, 123),
+                "GvG follows the rank curve with a varied and reproducible pool");
+        }
     }
 
     private static void VerifyLegacyNaxxramasRewards(XElement saved, CampaignEraCatalog eras, CampaignRules naxx, CampaignRules gvg)
@@ -154,6 +190,20 @@ internal static class GvgCampaignProof
     {
         var game = Start(cards);
         var player = game.Player1;
+        Play(game, "GVG_004");
+        Check(player.Opponent.Hero.Damage == 0, "Goblin Blastmage requires a friendly Mech");
+
+        game = Start(cards);
+        player = game.Player1;
+        AddToBoard(player, "GVG_044");
+        AddToBoard(player, "EX1_284");
+        var blastmage = Play(game, "GVG_004");
+        var hits = game.HistoryFacts.Query.Damage().Where(hit => hit.SourceId == blastmage.Id).ToArray();
+        Check(player.Opponent.Hero.Damage == 4 && hits.Length == 4 && hits.All(hit => hit.Amount == 1),
+            "all four Blastmage hits can select the same enemy, without Spell Damage");
+
+        game = Start(cards);
+        player = game.Player1;
         var beast = AddToBoard(player, "CS2_125");
         var king = (Minion)Play(game, "GVG_046");
         Check(king.AttackDamage == king.Card.ATK + 1 && beast != king, "King of Beasts counts the other friendly Beast");

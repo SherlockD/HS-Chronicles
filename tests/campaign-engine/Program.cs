@@ -107,8 +107,9 @@ if (preview)
 {
     NaxxCampaignCardsProof.Run();
     GvgCampaignProof.Run();
+    GvgMissionProof.Run();
     NaxxAdventureProof.Run();
-    Console.WriteLine("Completed preview groups: Classic profile and progression, rules revisions, Naxxramas cards and encounters, GvG cards and packs.");
+    Console.WriteLine("Completed preview groups: Classic profile and progression, rules revisions, Naxxramas cards and encounters, GvG cards, missions and packs.");
 }
 Console.WriteLine("Campaign engine checks passed.");
 

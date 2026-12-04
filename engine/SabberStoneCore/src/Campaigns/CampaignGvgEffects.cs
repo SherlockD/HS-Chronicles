@@ -42,6 +42,11 @@ namespace SabberStoneCore.Campaigns
 
             switch (card.Id)
             {
+                case "GVG_004":
+                    card.Power.PowerTask = ComplexTask.Create(
+                        new ConditionTask(EntityType.SOURCE, SelfCondition.IsControllingRace(Race.MECHANICAL)),
+                        new FlagTask(true, SplitHits.Inline(4, ComplexTask.DamageRandomTargets(1, EntityType.ENEMIES, 1), deathProcessing: false)));
+                    break;
                 case "GVG_007":
                     card.Power.TopdeckTask = new DamageTask(2, EntityType.ALL);
                     break;

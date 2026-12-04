@@ -53,8 +53,16 @@ internal static class NativeCampaignText
         "naxx-miracle" => "Miracle Rogue",
         "naxx-handlock" => "Handlock",
         "naxx-freeze" => "Freeze Mage",
+        "gvg-control-warrior" => "Control Warrior",
+        "gvg-mech-shaman" => "Mech Shaman",
+        "gvg-oil-rogue" => "Oil Rogue",
         "gvg-mech-mage" => "Mech Mage",
         "gvg-recruit-paladin" => "Silver Hand Paladin",
+        "gvg-deathrattle-hunter" => "Deathrattle Hunter",
+        "gvg-face-hunter" => "Face Hunter",
+        "gvg-combo-druid" => "Combo Druid",
+        "gvg-demon-zoo" => "Demon Zoo Warlock",
+        "gvg-control-priest" => "Control Priest",
         _ => deck.Name
     });
     internal static string Adventures => Local("Приключения", "Adventures");

@@ -7,7 +7,7 @@ using SabberStoneCore.Model;
 
 namespace SabberStoneCore.Campaigns
 {
-    public enum CampaignMissionGroup { Rank, Play, Class, Arena, Adventure }
+    public enum CampaignMissionGroup { Rank, Play, Class, Arena, Adventure, Gvg }
 
     internal enum ClassicMissionId
     {
@@ -16,7 +16,8 @@ namespace SabberStoneCore.Campaigns
         SpellRemoval, RetakeBoard, HeavyMinion, PlatinumWins, Comeback, DecisiveTurn,
         SecondDeck, RankedRegular, RankedVeteran, RankedMaster,
         ArenaRun, ArenaWin, ArenaSixTotal, ArenaCareer, ArenaThree, ArenaSeven, ArenaTen, ArenaTwelve,
-        AdventureFirstWin, AdventureWing, AdventureClear
+        AdventureFirstWin, AdventureWing, AdventureClear,
+        GvgMechs, GvgSpareParts, GvgWorkshop
     }
 
     public sealed class CampaignMission
@@ -106,7 +107,15 @@ namespace SabberStoneCore.Campaigns
             Adventure(ClassicMissionId.AdventureWing, "Крыло за крылом", "Wing by Wing",
                 "Победите всех боссов одного крыла.", "Defeat every boss in one wing.", 5),
             Adventure(ClassicMissionId.AdventureClear, "Некрополь пал", "The Necropolis Falls",
-                "Победите всех боссов приключения.", "Defeat every boss of the adventure.", 8)
+                "Победите всех боссов приключения.", "Defeat every boss of the adventure.", 8),
+
+            Gvg(ClassicMissionId.GvgMechs, "Сборочная линия", "Assembly Line",
+                "Разыграйте 6 механизмов в зачётных рейтинговых боях.", "Play six Mechs in qualifying ranked matches.", 6, 3),
+            Gvg(ClassicMissionId.GvgSpareParts, "Ящик с запчастями", "Box of Spare Parts",
+                "Разыграйте 3 запчасти в зачётных рейтинговых боях.", "Play three Spare Parts in qualifying ranked matches.", 3, 5),
+            Gvg(ClassicMissionId.GvgWorkshop, "Работа в мастерской", "In the Workshop",
+                "Разыграйте механизм и запчасть за один ход зачётного рейтингового боя.",
+                "Play a Mech and a Spare Part in the same turn of a qualifying ranked match.", 1, 8)
         };
 
         private static readonly IReadOnlyDictionary<ClassicMissionId, CampaignMission> ById =
@@ -145,11 +154,15 @@ namespace SabberStoneCore.Campaigns
             {
                 CampaignMissionGroup.Arena => content.HasArena,
                 CampaignMissionGroup.Adventure => content.HasAdventureMissions,
+                CampaignMissionGroup.Gvg => content.HasGvgMissions,
                 _ => true
             });
 
-        internal static int ScrollLimit(CampaignEraContent content, bool includeAdventure = true) => Missions
-            .Where(mission => InEra(mission, content) && (includeAdventure || mission.Group != CampaignMissionGroup.Adventure))
+        private static bool EraSpecific(CampaignMission mission) =>
+            mission.Group is CampaignMissionGroup.Adventure or CampaignMissionGroup.Gvg;
+
+        internal static int ScrollLimit(CampaignEraContent content, bool includeEraSpecific = true) => Missions
+            .Where(mission => InEra(mission, content) && (includeEraSpecific || !EraSpecific(mission)))
             .Sum(mission => mission.Scrolls);
         internal bool Acquired(string cardId) => _acquired.Contains(cardId);
         internal void RecordAcquisition(IEnumerable<string> cards)
@@ -168,10 +181,10 @@ namespace SabberStoneCore.Campaigns
         internal int EarnedScrolls(CampaignEraContent content)
         {
             var completed = Missions.Where(mission => InEra(mission, content) && IsComplete(mission.Id));
-            int ordinary = completed.Where(mission => mission.Group != CampaignMissionGroup.Adventure).Sum(mission => mission.Scrolls);
-            int adventure = completed.Where(mission => mission.Group == CampaignMissionGroup.Adventure).Sum(mission => mission.Scrolls);
+            int ordinary = completed.Where(mission => !EraSpecific(mission)).Sum(mission => mission.Scrolls);
+            int eraSpecific = completed.Where(EraSpecific).Sum(mission => mission.Scrolls);
             int retired = _retiredRewards * 3 * CampaignRoadmap.ScrollScale;
-            return Math.Min(ScrollLimit(content, includeAdventure: false), ordinary + retired) + adventure;
+            return Math.Min(ScrollLimit(content, includeEraSpecific: false), ordinary + retired) + eraSpecific;
         }
 
         internal ClassicMissions WithMatch(CampaignEraContent content, Game game, bool qualified, LadderOutcome outcome, LadderPosition before,
@@ -200,7 +213,7 @@ namespace SabberStoneCore.Campaigns
                 }
             }
             if (qualified)
-                ClassicMissionMatch.Record(game, next, before != null, won);
+                ClassicMissionMatch.Record(game, next, content, before != null, won);
 
             if (arenaWins is int wins)
             {
@@ -315,5 +328,8 @@ namespace SabberStoneCore.Campaigns
 
         private static CampaignMission Arena(ClassicMissionId id, string ru, string en, string goalRu, string goalEn, int target, int scrolls) =>
             new CampaignMission(id, CampaignMissionGroup.Arena, ru, en, goalRu, goalEn, target, scrolls, CardClass.INVALID);
+
+        private static CampaignMission Gvg(ClassicMissionId id, string ru, string en, string goalRu, string goalEn, int target, int scrolls) =>
+            new CampaignMission(id, CampaignMissionGroup.Gvg, ru, en, goalRu, goalEn, target, scrolls, CardClass.INVALID);
     }
 }
