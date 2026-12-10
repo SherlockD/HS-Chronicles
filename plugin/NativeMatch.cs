@@ -2684,8 +2684,8 @@ public sealed class NativeMatch
         tasks = tasks.Where(NativeActionEnabled).ToList();
         var forced = BotDriver.Forced(Game, tasks, out _);
         if (forced != null) return forced;
-        var campaignPower = CampaignEncounter?.ChoosePriorityPower(tasks);
-        if (campaignPower != null) return campaignPower;
+        if (CampaignEncounter != null)
+            return CampaignEncounter.ChooseAction(Game.Player2, tasks);
         var ranked = CampaignLadderOpponent?.Invoke();
         if (ranked != null)
             return SabberStoneCore.Campaigns.CampaignPilot.Choose(ranked, Game.Player2, tasks);
@@ -2740,11 +2740,7 @@ public sealed class NativeMatch
                ?? tasks.Where(t => t.PlayerTaskType == PlayerTaskType.PLAY_CARD)
                    .OrderByDescending(t => t.Source.Card.Cost).FirstOrDefault()
                ?? tasks.FirstOrDefault(t => t.PlayerTaskType == PlayerTaskType.HERO_POWER && t.Target?.Id == enemyHero)
-               ?? tasks.FirstOrDefault(t =>
-#if ENGINE_SOURCE
-                   CampaignEncounter?.PowerFirst != true &&
-#endif
-                   t.PlayerTaskType == PlayerTaskType.HERO_POWER)
+               ?? tasks.FirstOrDefault(t => t.PlayerTaskType == PlayerTaskType.HERO_POWER)
 #if ENGINE_SOURCE
                ?? tasks.OfType<ActivateOldGodTask>().FirstOrDefault()
 #endif

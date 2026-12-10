@@ -542,13 +542,17 @@ namespace SabberStoneCore.Campaigns
                     var rankedAction = CampaignPilot.Choose(_rankedOpponent, _match.Player2, options);
                     return rankedAction != null && _match.Process(rankedAction);
                 }
-                var action = _encounter?.ChoosePriorityPower(options)
-                    ?? options.FirstOrDefault(task => task.PlayerTaskType == PlayerTaskType.MINION_ATTACK &&
+                if (_encounter != null)
+                {
+                    var bossAction = _encounter.ChooseAction(_match.Player2, options);
+                    return bossAction != null && _match.Process(bossAction);
+                }
+                var action = options.FirstOrDefault(task => task.PlayerTaskType == PlayerTaskType.MINION_ATTACK &&
                     task.ActionTarget == _match.Player1.Hero)
                     ?? options.FirstOrDefault(task => task.PlayerTaskType == PlayerTaskType.MINION_ATTACK ||
                         task.PlayerTaskType == PlayerTaskType.HERO_ATTACK)
                     ?? options.FirstOrDefault(task => task.PlayerTaskType == PlayerTaskType.PLAY_CARD)
-                    ?? options.FirstOrDefault(task => _encounter?.PowerFirst != true && task.PlayerTaskType == PlayerTaskType.HERO_POWER)
+                    ?? options.FirstOrDefault(task => task.PlayerTaskType == PlayerTaskType.HERO_POWER)
                     ?? options.FirstOrDefault(task => task.PlayerTaskType == PlayerTaskType.CHOOSE ||
                         task.PlayerTaskType == PlayerTaskType.END_TURN);
                 return action != null && _match.Process(action);

@@ -126,8 +126,76 @@ internal static class NaxxAdventureProof
         tampered.Save(invalid);
         invalid.Position = 0;
         Reject<InvalidDataException>(() => CampaignRun.Read(rules, invalid), "profile skips Sapphiron");
+        VerifyBossDecisions(run);
         NaxxBossDeckCardsProof.Run(rules.Cards);
         Console.WriteLine("Naxxramas: 15/15 encounter starts and powers, five wings, loss, concede, rewards and restart passed.");
+    }
+
+    private static void VerifyBossDecisions(CampaignRun run)
+    {
+        var (hero, deck) = run.DefaultDeck();
+        Game StartBoss(int scenario, int mana)
+        {
+            var encounter = run.Rules.Encounters.Single(row => row.ScenarioId == scenario);
+            var game = run.StartAdventure(hero, deck, encounter, 62000);
+            if (game.CurrentPlayer == game.Player1) game.Process(EndTurnTask.Any(game.Player1));
+            var boss = game.Player2;
+            boss.BaseMana = mana;
+            foreach (var card in boss.HandZone.ToArray()) boss.HandZone.Remove(card);
+            return game;
+        }
+
+        var game = StartBoss(273, 2);
+        var boss = game.Player2;
+        Entity.FromCard(boss, game.CampaignCards.FromId("CS2_024"), zone: boss.HandZone);
+        game.Player1.Hero.Damage = game.Player1.Hero.BaseHealth - 3;
+        Check(run.StepOpponent() && boss.PlayState == PlayState.WON, "Anub'Rekhan aims lethal Frostbolt at the player");
+        run.CancelMatch(game);
+
+        game = StartBoss(280, 2);
+        boss = game.Player2;
+        var gothik = run.Rules.Encounters.Single(row => row.ScenarioId == 280);
+        PlayerTask Select() => gothik.ChooseAction(boss, boss.Options());
+        Check(Select() is HeroPowerTask, "Gothik draws into an empty hand");
+        while (!boss.HandZone.IsFull)
+            Entity.FromCard(boss, game.CampaignCards.FromId("CS2_182"), zone: boss.HandZone);
+        Check(Select() is not HeroPowerTask, "Gothik does not burn the draw with a full hand");
+        foreach (var card in boss.HandZone.ToArray()) boss.HandZone.Remove(card);
+        foreach (var card in boss.DeckZone.ToArray()) boss.DeckZone.Remove(card);
+        Check(Select() is not HeroPowerTask, "Gothik declines a fatigue-only draw");
+        run.CancelMatch(game);
+
+        game = StartBoss(283, 3);
+        boss = game.Player2;
+        var injection = Entity.FromCard(boss, game.CampaignCards.FromId("NAX11_04"), zone: boss.HandZone);
+        var ally = boss.BoardZone.Single();
+        Check(run.StepOpponent() && injection.Zone.Type == Zone.GRAVEYARD && ally.HasTaunt,
+            "Grobbulus buffs his own minion while an enemy is also targetable");
+        run.CancelMatch(game);
+
+        game = StartBoss(282, 4);
+        boss = game.Player2;
+        int health = boss.Hero.Health, durability = boss.Hero.Weapon.Durability;
+        Check(run.StepOpponent() && game.Player1.BoardZone.IsEmpty && boss.Hero.Health == health &&
+            boss.Hero.Weapon.Durability == durability, "Patchwerk removes a taunt while keeping his weapon attack");
+        run.CancelMatch(game);
+
+        game = StartBoss(277, 1);
+        boss = game.Player2;
+        var sporeburst = Entity.FromCard(boss, game.CampaignCards.FromId("NAX6_04"), zone: boss.HandZone);
+        Check(run.StepOpponent() && sporeburst.Zone.Type == Zone.HAND && game.CurrentPlayer == game.Player1,
+            "Loatheb keeps Sporeburst when the only opposing minion is a healthy Nerubian Egg");
+        run.CancelMatch(game);
+
+        game = StartBoss(286, 6);
+        boss = game.Player2;
+        var threat = AddMinion(game.Player1, "CS2_182");
+        Entity.FromCard(boss, game.CampaignCards.FromId("EX1_283"), zone: boss.HandZone);
+        Check(run.StepOpponent() && game.Player1.Hero.IsFrozen, "Kel'Thuzad uses Frost Blast first");
+        for (int action = 0; action < 4 && game.CurrentPlayer == boss && !threat.IsFrozen; action++)
+            Check(run.StepOpponent(), "Kel'Thuzad's follow-up resolves");
+        Check(threat.IsFrozen && !boss.Hero.IsFrozen, "Frost Elemental freezes the opposing attacker");
+        run.CancelMatch(game);
     }
 
     private static void VerifyLegacyScrollCap(CampaignRules rules, CampaignRun run, XElement saved)

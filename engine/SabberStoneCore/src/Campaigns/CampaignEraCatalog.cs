@@ -187,8 +187,18 @@ namespace SabberStoneCore.Campaigns
             BossBoard = bossBoard.AsReadOnly();
         }
 
+        public PlayerTask ChooseAction(Controller boss, IReadOnlyList<PlayerTask> options)
+        {
+            // A draw power can become useful later in this turn, after playing a card from a full hand.
+            if (boss.Hero.HeroPower.Card.Id is "NAX8_02" or "NAX9_06" &&
+                (boss.DeckZone.Count == 0 || boss.HandZone.IsFull))
+                options = options.Where(task => task.PlayerTaskType != PlayerTaskType.HERO_POWER).ToArray();
+            return ChoosePriorityPower(options) ?? CampaignPilot.Choose(CampaignDeckPlan.Tempo, boss, options, 0);
+        }
+
         public PlayerTask ChoosePriorityPower(IEnumerable<PlayerTask> options) => PowerFirst ? options
             .Where(task => task.PlayerTaskType == PlayerTaskType.HERO_POWER &&
+                (task.Controller.Hero.HeroPower.Card.Id != "NAX8_02" || task.Controller.HandZone.Count < 5) &&
                 (task.ActionTarget == null || task.ActionTarget.Controller == task.Controller.Opponent))
             .OrderByDescending(task => task.ActionTarget is Character target ? target.AttackDamage : 0)
             .FirstOrDefault() : null;

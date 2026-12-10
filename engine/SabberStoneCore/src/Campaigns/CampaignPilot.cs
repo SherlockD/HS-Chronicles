@@ -99,6 +99,8 @@ namespace SabberStoneCore.Campaigns
                 CampaignDeckPlan.Freeze or CampaignDeckPlan.Miracle => .42,
                 _ => .62
             });
+            // With no draw or minions, Patchwerk's Hook is his only sustained damage to the hero.
+            if (own.Hero.Weapon?.Card.Id == "NAX10_02") face = 1.4;
             if (theirLife <= 12) face += .4;
             if (danger && theirLife > readyAttack) face *= .68;
 
@@ -216,10 +218,12 @@ namespace SabberStoneCore.Campaigns
                         "EX1_407" => (enemy.Sum(Worth) - board.Sum(Worth)) * .72 - 2,
                         "EX1_619" => hand.Any(card => card.Id != source.Id && card.Card.Id is "CS2_093" or "NEW1_020" &&
                             card.Cost + source.Cost <= own.RemainingMana) && enemy.Length >= 2 ? 8 : -4,
+                        "NAX3_03" or "NAX10_03" => minion != null && !friendly ? Worth(minion) +
+                            (id == "NAX10_03" && own.Hero.CanAttack ? minion.AttackDamage : 0) : -8,
                         "EX1_002" or "EX1_246" or "EX1_622" or "CS2_022" or "CS2_108" or "EX1_005" or "CS2_076" or "CS2_234" or "EX1_309" or "EX1_581" or "CS2_063" =>
                             minion != null && !friendly ? Worth(minion) * .9 - 1.5 : -6,
                         "EX1_371" when minion?.HasDivineShield == true => -8,
-                        "CS2_087" or "CS2_009" or "CS2_092" or "CS2_188" or "EX1_019" or "EX1_046" or "CS2_004" or "EX1_316" or "EX1_371" or "CS2_073" or "CS2_039" or "EX1_587" =>
+                        "NAX11_04" or "CS2_087" or "CS2_009" or "CS2_092" or "CS2_188" or "EX1_019" or "EX1_046" or "CS2_004" or "EX1_316" or "EX1_371" or "CS2_073" or "CS2_039" or "EX1_587" =>
                             minion != null && friendly ? 2 + (minion[GameTag.EXHAUSTED] != 0 ? 0 : 1.3) : -8,
                         "EX1_538" => Math.Min(enemy.Length, 7 - board.Length) * (plan == CampaignDeckPlan.FaceHunter ? 1.55 : 1.3)
                             + (board.Any(card => card.Card.Id == "CS2_237") ? 2 : 0),
@@ -270,6 +274,14 @@ namespace SabberStoneCore.Campaigns
                         "EX1_165" => task.ChooseOne == 2 ? 3.4 + (danger ? 2 : .5) : 3.8 + (theirLife <= 6 ? 5 : 0),
                         "EX1_160" => task.ChooseOne == 1 ? board.Length * 1.7 - 1 : 3.45,
                         "NEW1_008" => task.ChooseOne == 2 && friendly ? Healing(target, 5, danger) : Draw(own, hand.Length, 2),
+                        "NAX1_04" => 2.4,
+                        "EX1_283" when target != null => friendly ? -2 : target.IsFrozen ? 0 :
+                            1 + .6 * (minion?.AttackDamage ?? own.Opponent.Hero.Weapon?.AttackDamage ?? 0),
+                        "NAX3_02" => enemy.Length == 0 ? -1 : enemy.Average(Worth) * .55,
+                        "NAX6_02" => source.Card[GameTag.TAG_SCRIPT_DATA_NUM_1] * face,
+                        "NAX8_02" or "NAX9_06" => Draw(own, hand.Length, source.Card[GameTag.TAG_SCRIPT_DATA_NUM_1]),
+                        "NAX1_05" or "NAX4_05" or "NAX6_03" or "NAX6_04" or "NAX11_02" or "NAX12_02" =>
+                            BoardSwing(view.Value, own, task),
                         _ when source.Card.Type == CardType.SPELL && !task.HasTarget && source.Card.Power?.PowerTask != null &&
                             damage == 0 && source.Cost > 0 && id is not ("EX1_570" or "EX1_607" or "EX1_303") => 1.45,
                         _ => 0
@@ -348,6 +360,24 @@ namespace SabberStoneCore.Campaigns
         private static double Worth(Minion card) => .63 * card.AttackDamage + .34 * card.Health +
             (card.HasDivineShield ? .9 : 0) + (card.HasTaunt ? .55 : 0) + .7;
 
+        // Resolve symmetric clears and deathrattles on the visible board before spending the mana.
+        private static double BoardSwing(Game view, Controller own, PlayerTask task)
+        {
+            var result = CampaignTactics.Apply(view, own.Id, task);
+            if (result == null) return -1;
+            var after = result.ControllerById(own.Id);
+            return Value(after) - Value(own) - (Value(after.Opponent) - Value(own.Opponent));
+
+            static double Value(Controller side)
+            {
+                var board = side.BoardZone.Interactable;
+                // A Spore exposes every surviving opposing minion to its +8 Attack deathrattle.
+                int spores = board.Count(card => card.Card.Id == "NAX6_03t" && !card.IsSilenced);
+                return board.Sum(Worth) + .5 * (side.Hero.Health + side.Hero.Armor)
+                    - spores * (1 + 4 * side.Opponent.BoardZone.CountInteractable());
+            }
+        }
+
         private static double Hit(Minion target, int damage) => target.HasDivineShield ? .8 :
             damage >= target.Health ? Worth(target) + .6 : damage * .46;
 
@@ -411,7 +441,8 @@ namespace SabberStoneCore.Campaigns
                 "CS2_029" => 6, "CS2_024" => 3, "EX1_279" => 10,
                 "CS2_031" => target?.IsFrozen == true ? 4 : 0,
                 "CS2_072" => 2, "CS2_075" => 3, "EX1_124" => own.NumCardsPlayedThisTurn > 0 ? 4 : 2,
-                "EX1_302" => 1, "EX1_308" => 4, "EX1_278" => 1,
+                "EX1_302" => 1, "EX1_308" => 4, "EX1_278" => 1, "EX1_320" => 2,
+                "NAX7_03" => 3,
                 "DS1_185" => 2, "EX1_539" => own.BoardZone.AnyInteractable(card => card.Card.IsRace(Race.BEAST)) ? 5 : 3,
                 "CS2_012" or "CS2_057" => 4, "EX1_238" => 3, "EX1_241" => 5, "EX1_245" => 1,
                 "CS1_130" => 2, "EX1_624" => 5, "EX1_410" => own.Hero.Armor,
@@ -421,7 +452,7 @@ namespace SabberStoneCore.Campaigns
                 "EX1_134" when own.NumCardsPlayedThisTurn > 0 => 2,
                 _ => 0
             };
-            return damage <= 0 ? 0 : id is "CS2_034" or "DS1h_292" or "CS2_189" or "EX1_603" or "EX1_134" or "CS2_042" or "EX1_410"
+            return damage <= 0 ? 0 : id is "NAX7_03" or "CS2_034" or "DS1h_292" or "CS2_189" or "EX1_603" or "EX1_134" or "CS2_042" or "EX1_410"
                 ? damage : damage + spellPower;
         }
     }
