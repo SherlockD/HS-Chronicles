@@ -20,6 +20,13 @@
     <CampaignResource Include="$(MSBuildThisFileDirectory)goblins-vs-gnomes-stats.xml" LogicalName="SabberStoneCore.Resources.CampaignStats.goblins-vs-gnomes-stats.xml" />
     <EngineFacts Include="$(MSBuildThisFileDirectory)../../facts/goblins-vs-gnomes.json" />
   </ItemGroup>
+  <ItemGroup Condition="'$(CampaignPreview)' == 'true'">
+    <CampaignResource Include="$(MSBuildThisFileDirectory)blackrock-mountain-content.xml" LogicalName="SabberStoneCore.Resources.CampaignContent.blackrock-mountain.xml" />
+    <CampaignResource Include="$(MSBuildThisFileDirectory)blackrock-mountain-rules.xml" LogicalName="SabberStoneCore.Resources.CampaignRules.blackrock-mountain-local.xml" />
+    <CampaignResource Include="$(MSBuildThisFileDirectory)blackrock-mountain-stats.xml" LogicalName="SabberStoneCore.Resources.CampaignStats.blackrock-mountain-stats.xml" />
+    <EngineFacts Include="$(MSBuildThisFileDirectory)../../facts/blackrock-mountain.json" />
+    <EngineFacts Include="$(MSBuildThisFileDirectory)../../facts/blackrock-mountain.encounters.json" />
+  </ItemGroup>
   <ItemGroup Condition="'$(EmbedCampaignLocales)' == 'true'">
     <EmbeddedResource Include="@(CampaignLocale)" LogicalName="SoloStone.Facts.%(Filename)%(Extension)" WithCulture="false" />
   </ItemGroup>

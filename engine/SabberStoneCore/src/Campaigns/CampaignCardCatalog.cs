@@ -32,7 +32,7 @@ namespace SabberStoneCore.Campaigns
             ByClient = new ConditionalWeakTable<Func<string, CardType, int>, Dictionary<string, CampaignCardCatalog>>();
         private static readonly HashSet<GameTag> SupportedTags = new HashSet<GameTag>
         {
-            GameTag.CARDTYPE, GameTag.CLASS, GameTag.CARD_SET, GameTag.COLLECTIBLE, GameTag.RARITY,
+            GameTag.CARDTYPE, GameTag.CLASS, GameTag.CARD_SET, GameTag.COLLECTIBLE, GameTag.RARITY, GameTag.AI_MUST_PLAY,
             GameTag.ELITE, GameTag.CARDRACE, GameTag.FACTION, GameTag.MULTIPLE_CLASSES, GameTag.SPELL_SCHOOL,
             GameTag.COST, GameTag.ATK, GameTag.HEALTH, GameTag.ARMOR, GameTag.DURABILITY, GameTag.HERO_POWER,
             GameTag.TAUNT, GameTag.WINDFURY, GameTag.DIVINE_SHIELD, GameTag.CHARGE, GameTag.STEALTH,
@@ -97,6 +97,7 @@ namespace SabberStoneCore.Campaigns
             bool usesLegacyGvg = facts.Cards.Any(row => row.EffectId == CampaignGvgEffects.Recipe);
             MatchRules = new CampaignMatchRules(facts.MatchRules, usesLegacyGvg);
             var gvgDefinitions = usesLegacyGvg ? CampaignGvgEffects.Definitions(FromId) : null;
+            var brmDefinitions = facts.Cards.Any(row => row.EffectId == CampaignBrmEffects.Recipe) ? CampaignBrmEffects.Definitions(FromId) : null;
             // Bind enchantments first and choice cards after their options' effects.
             foreach (var row in facts.Cards.OrderBy(row => _byId[row.Id].Type == CardType.ENCHANTMENT ? 0 :
                 _byId[row.Id].ChooseOne ? 2 : 1))
@@ -104,6 +105,11 @@ namespace SabberStoneCore.Campaigns
                 var card = _byId[row.Id];
                 if (row.EffectId == CampaignGvgEffects.Recipe)
                     CampaignGvgEffects.Apply(card, gvgDefinitions, FromId);
+                if (row.EffectId == CampaignBrmEffects.Recipe)
+                {
+                    CampaignBrmEffects.Apply(card, brmDefinitions, FromId);
+                    if (card.Id == "BRM_027") _replacementHeroes.Add(FromId("BRM_027h"));
+                }
                 if (card.Entourage.Any(id => FromId(id) == null))
                     throw new InvalidDataException("Campaign card has an unknown entourage card: " + card.Id);
                 if (card.Type == CardType.HERO && FromAssetId(card[GameTag.HERO_POWER])?.Type != CardType.HERO_POWER)
@@ -126,12 +132,12 @@ namespace SabberStoneCore.Campaigns
                 if (tag.Value != 0 && !SupportedTags.Contains(tag.Key))
                     throw new InvalidDataException("Unsupported campaign rule tag " + tag.Key + " (" + card.Id + ")");
 
-            if (effectId == CampaignGvgEffects.Recipe || CampaignGvgEffects.BindHeroPower(card, effectId)) return;
+            if (effectId == CampaignBrmEffects.Recipe || effectId == CampaignGvgEffects.Recipe || CampaignGvgEffects.BindHeroPower(card, effectId)) return;
 
             if (CampaignRandomEffects.Bind(card, effectId, FromId) || CampaignClassicStatsEffects.Bind(card, effectId, FromId) ||
                 CampaignClassicTriggerEffects.Bind(card, effectId, FromId) || CampaignClassicSpellEffects.Bind(card, effectId, FromId) ||
                 CampaignNaxxEffects.Bind(card, effectId, FromId) || CampaignBossPowers.Bind(card, effectId, FromId) ||
-                CampaignBossDeckEffects.Bind(card, effectId, FromId)) return;
+                CampaignBlackrockEncounter.Bind(card, effectId, FromId) || CampaignBossDeckEffects.Bind(card, effectId, FromId)) return;
 
             int amount = card[GameTag.TAG_SCRIPT_DATA_NUM_1];
             int secondaryAmount = card[GameTag.TAG_SCRIPT_DATA_NUM_2];
@@ -623,7 +629,7 @@ namespace SabberStoneCore.Campaigns
                     task = ComplexTask.Create(new DestroyTask(EntityType.ALLMINIONS_NOSOURCE), new DiscardTask(EntityType.HAND));
                     break;
                 case "destroy-all-minions-except-one" when card.Type == CardType.SPELL && !card.RequiresTarget:
-                    task = ComplexTask.Create(new RandomTask(1, EntityType.ALLMINIONS),
+                    task = ComplexTask.Create(Id == "blackrock-mountain" ? CampaignBlackrockEncounter.BrawlWinner() : new RandomTask(1, EntityType.ALLMINIONS),
                         new IncludeTask(EntityType.ALLMINIONS, new[] { EntityType.STACK }), new DestroyTask(EntityType.STACK));
                     break;
                 case "reveal-minions-destroy-enemy-secrets-and-draw" when card.Type == CardType.SPELL && !card.RequiresTarget && amount > 0:
@@ -832,7 +838,7 @@ namespace SabberStoneCore.Campaigns
                     // Pin every resolved identity, including uncollectible dependencies, in saved matches.
                     AppendClientIds(buffer, facts.Cards);
                 }
-                else if (facts.Cards.Any(row => row.HeroPowerId != null || row.ClientId != null))
+                else if (facts.Cards.Any(row => row.HeroPowerId != null || row.ClientId != null || row.ClientType != null))
                     throw new InvalidDataException("Client aliases and string hero power IDs require client identity: " + catalogId);
 
                 string profileDigest = Hash(buffer, sha);
@@ -848,7 +854,7 @@ namespace SabberStoneCore.Campaigns
                 if (!facts.UsesClientIdentity || !additions.UsesClientIdentity || additions.CoinId != null || additions.MatchRules != null ||
                     additions.Cards.Any(row => row.Tags.Any(tag => tag.GameTag == GameTag.COLLECTIBLE && (int)tag.TagValue != 0)))
                     throw new InvalidDataException("Invalid encounter-only card catalog: " + catalogId);
-                BindClientIdentities(additions.Cards, resolveClientId);
+                BindClientIdentities(additions.Cards, resolveClientId, facts.Cards);
                 facts.Cards = facts.Cards.Concat(additions.Cards).ToArray();
                 encounterBytes.Position = 0;
                 encounterBytes.CopyTo(buffer);
@@ -905,9 +911,10 @@ namespace SabberStoneCore.Campaigns
             throw new InvalidDataException("Unknown or incomplete campaign aura: " + effectId + " (" + card.Id + ")");
         }
 
-        private static void BindClientIdentities(CardFacts.Entity[] rows, Func<string, CardType, int> resolveClientId)
+        private static void BindClientIdentities(CardFacts.Entity[] rows, Func<string, CardType, int> resolveClientId, CardFacts.Entity[] baseCards = null)
         {
-            var byId = new Dictionary<string, int>(StringComparer.Ordinal);
+            var byId = baseCards?.ToDictionary(row => row.Id, row => row.AssetId, StringComparer.Ordinal)
+                ?? new Dictionary<string, int>(StringComparer.Ordinal);
             foreach (var row in rows)
             {
                 if (string.IsNullOrWhiteSpace(row.Id) || row.Id.StartsWith("$", StringComparison.Ordinal) ||
@@ -921,7 +928,12 @@ namespace SabberStoneCore.Campaigns
                 string nativeId = row.ClientId ?? row.Id;
                 if (string.IsNullOrWhiteSpace(nativeId) || nativeId.StartsWith("$", StringComparison.Ordinal))
                     throw new InvalidDataException("Invalid client card ID for " + row.Id);
-                row.AssetId = resolveClientId(nativeId, type);
+                // The two BRM Druid forms became minion cards in the native choice UI.
+                // Keep their historical spell type in the engine and check the actual presentation type.
+                if (row.ClientType.HasValue && (row.ClientType != CardType.MINION || type != CardType.SPELL ||
+                    row.EffectId != "transform-choice-source" || row.Tags.Any(tag => tag.GameTag == GameTag.COLLECTIBLE && (int)tag.TagValue != 0)))
+                    throw new InvalidDataException("Invalid native type for campaign choice: " + row.Id);
+                row.AssetId = resolveClientId(nativeId, row.ClientType ?? type);
                 if (row.AssetId <= 0)
                     throw new InvalidDataException("Campaign card is missing from the client: " + nativeId);
                 if (!byId.TryAdd(row.Id, row.AssetId))

@@ -333,6 +333,9 @@ internal sealed partial class NativeCampaignProfile : IDisposable
     internal void BuyPack(string offerId = null, int quantity = 1) => Mutate(next => { next.BuyPack(offerId, quantity); return true; });
     internal IReadOnlyList<int> OwnedCosmetics(CampaignCosmeticKind kind) => run.OwnedCosmetics(kind);
     internal bool OwnsCosmetic(CampaignCosmeticKind kind, int id) => run.OwnsCosmetic(kind, id);
+    internal bool IsAdventureCardBack(int id) => run.IsAdventureCardBack(id);
+    internal bool TryGetCraftCost(string id, out int cost, bool golden = false) => run.TryGetCraftCost(id, out cost, golden);
+    internal bool TryGetDisenchantValue(string id, out int refund, bool golden = false) => run.TryGetDisenchantValue(id, out refund, golden);
     internal void BuyCosmetic(CampaignCosmeticKind kind, int id) => Mutate(next => { next.BuyCosmetic(kind, id); return true; });
     internal IReadOnlyList<string> OpenPack(Func<string, string, bool> select = null) => Mutate(next => next.OpenPack(select));
     internal IReadOnlyList<string> OpenBoosters(string key, int count) => Mutate(next =>
@@ -420,6 +423,8 @@ internal sealed partial class NativeCampaignProfile : IDisposable
 
     internal bool HasWonAdventure(CampaignEncounter encounter) => run.HasWonAdventure(encounter);
     internal bool IsAdventureUnlocked(CampaignEncounter encounter) => run.IsAdventureUnlocked(encounter);
+    internal bool CanBuyWing(CampaignEncounter encounter) => run.CanBuyWing(encounter);
+    internal void BuyWing(CampaignEncounter encounter) => Mutate(next => { next.BuyWing(encounter); return true; });
 
     private T Mutate<T>(Func<CampaignRun, T> operation)
     {
@@ -462,6 +467,15 @@ internal sealed partial class NativeCampaignProfile : IDisposable
 
     private bool IsComplete(SavedDeck deck) => deck.Cards.Values.Sum() == Rules.DeckSize;
 
+    internal IReadOnlyList<SavedDeck> AdventureDeckChoices()
+    {
+        var choices = savedDecks.Where(IsComplete).ToList();
+        // The profile deck predates custom deck slots and is still playable on older saves.
+        // nextDeckId is positive and cannot collide with a saved slot in this profile snapshot.
+        if (HasCompleteDeck) choices.Insert(0, new SavedDeck(nextDeckId, Name, HeroId, Deck, golden: GoldenDeck));
+        return choices;
+    }
+
     internal SavedDeck ResolveAdventureDeck(long selectedId)
     {
         var selected = savedDecks.FirstOrDefault(deck => deck.Id == selectedId);
@@ -473,7 +487,7 @@ internal sealed partial class NativeCampaignProfile : IDisposable
     internal EngineGame StartAdventure(CampaignEncounter encounter, int seed, SavedDeck deck, string opponentName = null)
     {
         RequireIdle();
-        activeMatch = run.StartAdventure(deck.Hero, deck.Cards, encounter, seed, openingMulligan: true, opponentName: opponentName);
+        activeMatch = run.StartAdventure(deck?.Hero, deck?.Cards, encounter, seed, openingMulligan: true, opponentName: opponentName);
         return activeMatch;
     }
 

@@ -54,6 +54,8 @@ namespace SabberStoneCore.Campaigns
         }
     }
 
+    public enum CampaignEncounterMode { Normal, Heroic, ClassChallenge }
+
     public sealed class CampaignAdventure
     {
         public string Id { get; }
@@ -62,6 +64,8 @@ namespace SabberStoneCore.Campaigns
         public string EnglishTitle { get; }
         public string ClientAdventure { get; }
         public string ClientSaveKey { get; }
+        public int HeroicCardBack { get; }
+        internal bool GoldenRewards { get; }
         public IReadOnlyList<CampaignEncounter> Encounters { get; }
 
         internal CampaignAdventure(string eraId, XElement row)
@@ -73,6 +77,8 @@ namespace SabberStoneCore.Campaigns
             EnglishTitle = string.IsNullOrWhiteSpace(englishTitle) ? Title : englishTitle;
             ClientAdventure = (string)row.Attribute("clientAdventure");
             ClientSaveKey = (string)row.Attribute("clientSaveKey");
+            HeroicCardBack = row.Attribute("heroicCardBack") == null ? 0 : CampaignRules.Number(row, "heroicCardBack", 1);
+            GoldenRewards = (bool?)row.Attribute("goldenRewards") ?? false;
             if (ClientSaveKey != null && ClientAdventure == null)
                 throw new InvalidDataException("A client save key requires a native adventure in " + Id);
             var children = row.Elements().ToArray();
@@ -84,6 +90,27 @@ namespace SabberStoneCore.Campaigns
             if (encounters.Select(encounter => encounter.ScenarioId).Distinct().Count() != encounters.Length)
                 throw new InvalidDataException("Duplicate encounter in " + Id);
             Encounters = Array.AsReadOnly(encounters);
+            int previousNormal = 0, previousPaidWing = 0;
+            foreach (var group in encounters.GroupBy(encounter => encounter.WingFirstScenario))
+            {
+                var normal = group.Where(encounter => encounter.Mode == CampaignEncounterMode.Normal).ToArray();
+                if (normal.Length == 0) throw new InvalidDataException("A wing requires a Normal encounter in " + Id);
+                bool paid = normal[0].WingGold > 0;
+                if (paid) previousNormal = 0;
+                foreach (var encounter in normal)
+                {
+                    encounter.RequiredScenario = previousNormal;
+                    previousNormal = encounter.ScenarioId;
+                }
+                foreach (var encounter in group)
+                {
+                    if (encounter.Mode != CampaignEncounterMode.Normal) encounter.RequiredScenario = previousNormal;
+                    encounter.PreviousPaidWing = previousPaidWing;
+                }
+                if (paid) previousPaidWing = group.Key;
+            }
+            if (HeroicCardBack > 0 && !encounters.Any(encounter => encounter.Mode == CampaignEncounterMode.Heroic))
+                throw new InvalidDataException("A heroic reward requires heroic encounters in " + Id);
         }
 
         private IEnumerable<CampaignEncounter> ReadWing(XElement wing)
@@ -94,11 +121,15 @@ namespace SabberStoneCore.Campaigns
                 throw new InvalidDataException("Invalid adventure wing " + title);
             var rewards = wing.Elements("Reward").Select(row => new CampaignCardReward(row)).ToArray();
             int dust = wing.Attribute("dust") == null ? 0 : CampaignRules.Number(wing, "dust", 1);
-            // The final encounter already requires wins over all earlier bosses in the wing.
+            int gold = wing.Attribute("gold") == null ? 0 : CampaignRules.Number(wing, "gold", 1);
+            string englishTitle = (string)wing.Attribute("titleEn");
+            var normal = encounters.Where(row => ((string)row.Attribute("mode") ?? "normal") == "normal").ToArray();
+            if (normal.Length == 0) throw new InvalidDataException("Missing Normal encounters in " + title);
+            int first = CampaignRules.Number(normal[0], "scenario", 1);
             for (int i = 0; i < encounters.Length; i++)
             {
-                bool final = i == encounters.Length - 1;
-                yield return new CampaignEncounter(Id, title, encounters[i], final ? rewards : null, final ? dust : 0);
+                bool final = encounters[i] == normal[normal.Length - 1];
+                yield return new CampaignEncounter(Id, title, encounters[i], final ? rewards : null, final ? dust : 0, first, gold, englishTitle);
             }
         }
     }
@@ -125,8 +156,17 @@ namespace SabberStoneCore.Campaigns
         public int DefinitionVersion { get; }
         public int BoardId { get; }
         public string WingTitle { get; }
+        public string EnglishWingTitle { get; }
+        public int WingFirstScenario { get; }
+        public int WingGold { get; }
+        internal int PreviousPaidWing { get; set; }
+        internal int RequiredScenario { get; set; }
+        public CampaignEncounterMode Mode { get; }
+        public string PlayerHeroId { get; }
+        public IReadOnlyDictionary<string, int> PlayerDeck { get; }
         public string Title { get; }
         public string HeroId { get; }
+        public string EnglishTitle { get; }
         public string HeroPowerId { get; }
         public int? BossHealth { get; }
         public int BossArmor { get; }
@@ -143,14 +183,27 @@ namespace SabberStoneCore.Campaigns
         public IReadOnlyList<string> Dependencies { get; }
 
         internal CampaignEncounter(string adventureId, string wingTitle, XElement row,
-            IReadOnlyList<CampaignCardReward> wingRewards = null, int dustReward = 0)
+            IReadOnlyList<CampaignCardReward> wingRewards = null, int dustReward = 0, int firstScenario = 0,
+            int wingGold = 0, string englishWingTitle = null)
         {
             AdventureId = adventureId;
             WingTitle = wingTitle;
+            EnglishWingTitle = englishWingTitle ?? wingTitle;
             ClosesWing = wingRewards != null;
             DustReward = dustReward;
             Title = (string)row.Attribute("title");
+            EnglishTitle = (string)row.Attribute("titleEn") ?? Title;
             ScenarioId = Positive(row, "scenario");
+            WingFirstScenario = firstScenario == 0 ? ScenarioId : firstScenario;
+            WingGold = wingGold;
+            Mode = ((string)row.Attribute("mode") ?? "normal") switch
+            {
+                "normal" => CampaignEncounterMode.Normal,
+                "heroic" => CampaignEncounterMode.Heroic,
+                "class" => CampaignEncounterMode.ClassChallenge,
+                _ => throw new InvalidDataException("Unknown adventure mode for scenario " + ScenarioId)
+            };
+            PlayerHeroId = (string)row.Attribute("playerHero");
             DefinitionVersion = Positive(row, "version");
             BoardId = Positive(row, "board");
             HeroId = CampaignEraCatalog.Required(row, "hero");
@@ -162,6 +215,7 @@ namespace SabberStoneCore.Campaigns
             SkipBossDraw = (bool?)row.Attribute("skipBossDraw") ?? false;
             PowerFirst = (bool?)row.Attribute("powerFirst") ?? false;
             var deck = new Dictionary<string, int>(StringComparer.Ordinal);
+            var playerDeck = new Dictionary<string, int>(StringComparer.Ordinal);
             var dependencies = new List<string>();
             var playerBoard = new List<string>();
             var bossBoard = new List<string>();
@@ -171,6 +225,7 @@ namespace SabberStoneCore.Campaigns
                 string id = CampaignEraCatalog.Required(child, "id");
                 if (child.HasElements) throw new InvalidDataException("Invalid encounter entry " + id);
                 if (child.Name == "Card" && deck.TryAdd(id, Positive(child, "count"))) continue;
+                if (child.Name == "PlayerCard" && playerDeck.TryAdd(id, Positive(child, "count"))) continue;
                 if (child.Name == "Requires" && !dependencies.Contains(id)) { dependencies.Add(id); continue; }
                 if (child.Name == "PlayerMinion") { playerBoard.Add(id); continue; }
                 if (child.Name == "BossMinion") { bossBoard.Add(id); continue; }
@@ -182,6 +237,10 @@ namespace SabberStoneCore.Campaigns
                 throw new InvalidDataException("Repeated card reward for scenario " + ScenarioId);
             Rewards = rewards.AsReadOnly();
             Deck = new System.Collections.ObjectModel.ReadOnlyDictionary<string, int>(deck);
+            if (Mode == CampaignEncounterMode.ClassChallenge ? string.IsNullOrEmpty(PlayerHeroId) || playerDeck.Count == 0
+                : PlayerHeroId != null || playerDeck.Count != 0)
+                throw new InvalidDataException("Inconsistent class challenge deck for scenario " + ScenarioId);
+            PlayerDeck = new System.Collections.ObjectModel.ReadOnlyDictionary<string, int>(playerDeck);
             Dependencies = dependencies.AsReadOnly();
             PlayerBoard = playerBoard.AsReadOnly();
             BossBoard = bossBoard.AsReadOnly();
@@ -196,12 +255,17 @@ namespace SabberStoneCore.Campaigns
             return ChoosePriorityPower(options) ?? CampaignPilot.Choose(CampaignDeckPlan.Tempo, boss, options, 0);
         }
 
-        public PlayerTask ChoosePriorityPower(IEnumerable<PlayerTask> options) => PowerFirst ? options
+        public PlayerTask ChoosePriorityPower(IEnumerable<PlayerTask> options) => options
             .Where(task => task.PlayerTaskType == PlayerTaskType.HERO_POWER &&
+                (PowerFirst || IsPriorityPower(task.Controller.Hero.HeroPower.Card)) &&
                 (task.Controller.Hero.HeroPower.Card.Id != "NAX8_02" || task.Controller.HandZone.Count < 5) &&
                 (task.ActionTarget == null || task.ActionTarget.Controller == task.Controller.Opponent))
-            .OrderByDescending(task => task.ActionTarget is Character target ? target.AttackDamage : 0)
-            .FirstOrDefault() : null;
+            .OrderByDescending(task => task.Controller.Hero.HeroPower.Card.Id == "BRMA03_2" && task.ActionTarget == task.Controller.Opponent.Hero)
+            .ThenByDescending(task => task.ActionTarget is Character target ? target.AttackDamage : 0)
+            .FirstOrDefault();
+
+        private static bool IsPriorityPower(SabberStoneCore.Model.Card power) =>
+            power[GameTag.AI_MUST_PLAY] != 0 || power.Id is "BRMA03_2" or "BRMA05_2" or "BRMA05_2H" or "BRMA16_2" or "BRMA16_2H";
 
         private static int Positive(XElement row, string name)
         {

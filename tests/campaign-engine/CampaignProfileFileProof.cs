@@ -257,6 +257,12 @@ internal static class CampaignProfileFileProof
         }
         var personal = profile.CreateDeck("Boss deck", mage);
         profile.SaveDeck(personal.Id, personal.Name, mage, cards, new Dictionary<string, int> { [common] = 1 });
+        var choices = profile.AdventureDeckChoices();
+        Check(choices.All(d => d.Id > 0) && choices.Select(d => d.Id).Distinct().Count() == choices.Count &&
+            choices.All(d => d.Id != incomplete.Id) && choices.Any(d => d.Id == personal.Id && d.GoldenCards[common] == 1) &&
+            choices.Any(d => profile.SavedDecks.All(saved => saved.Id != d.Id) && d.Hero == profile.HeroId &&
+                d.Cards.SequenceEqual(profile.Deck) && d.GoldenCards.SequenceEqual(profile.GoldenDeck)),
+            "BRM picker publishes the active deck and every complete saved choice with its own id and golden cards");
         var selected = profile.ResolveAdventureDeck(personal.Id);
         Check(selected.Id == personal.Id && selected.GoldenCards[common] == 1, "the native selection keeps its golden copy");
         var game = profile.StartAdventure(boss, 323, selected);
@@ -268,10 +274,12 @@ internal static class CampaignProfileFileProof
 
         profile.ChangeDeck(profile.Deck.Keys.First(), -1);
         var fallback = profile.ResolveAdventureDeck(incomplete.Id);
+        Check(profile.AdventureDeckChoices().All(choice => profile.SavedDecks.Contains(choice)),
+            "BRM picker excludes an incomplete active deck");
         Check(profile.HasCompleteAdventureDeck && fallback == profile.SavedDecks.First(deck => deck.Cards.Values.Sum() == profile.Rules.DeckSize),
             "an incomplete active deck falls back to the first complete saved deck");
         foreach (var deck in profile.SavedDecks.ToArray()) profile.DeleteDeck(deck.Id);
-        Check(!profile.HasCompleteAdventureDeck && profile.ResolveAdventureDeck(personal.Id) == null,
+        Check(!profile.HasCompleteAdventureDeck && profile.ResolveAdventureDeck(personal.Id) == null && profile.AdventureDeckChoices().Count == 0,
             "a stale selection with no complete deck keeps the boss unavailable");
     }
 

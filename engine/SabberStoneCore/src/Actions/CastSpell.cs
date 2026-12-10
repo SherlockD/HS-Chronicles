@@ -211,7 +211,7 @@ namespace SabberStoneCore.Actions
 				    //spell.Power?.Trigger?.Activate(spell);
 				    if (spell.Power?.Trigger != null && spell.ActivatedTrigger == null)
 					    spell.Power.Trigger.Activate(spell);
-				    if (!AuraSpellRules.IsActive(spell) && !ObjectiveRules.IsActive(spell)) spell.Power?.Aura?.Activate(spell);
+				    if (spell.Power?.AuraInHand != true && !AuraSpellRules.IsActive(spell) && !ObjectiveRules.IsActive(spell)) spell.Power?.Aura?.Activate(spell);
 
 				    if (spell.Power?.PowerTask is DecisionSpellTask decision && !IsTrackedSpellBody(game, spell))
                         game.TaskQueue.Execute(decision, c, spell, target,

@@ -147,6 +147,7 @@ namespace SabberStoneCore.Model.Zones
 				e.Activate((Playable)entity);
 			else if (entity.Power?.Aura is HandAdjacencyCostAura adjacency && !(entity.OngoingEffect is HandAdjacencyCostAura))
                 adjacency.Activate(entity);
+            if (entity.Power?.AuraInHand == true) entity.Power.Aura.Activate(entity);
             entity.Power?.Trigger?.Activate(entity, TriggerActivation.HAND);
             if (entity.AppliedEnchantments != null)
                 foreach (var actor in entity.AppliedEnchantments.ToArray())
@@ -169,6 +170,7 @@ namespace SabberStoneCore.Model.Zones
 
 		public override IPlayable Remove(IPlayable entity)
 		{
+            if (entity.Power?.AuraInHand == true) entity.OngoingEffect?.Remove();
             LookoutPreviewRules.HandExit(entity);
             PlayLockRules.HandExit(entity);
             PayloadRules.HandExit(entity);
@@ -204,6 +206,7 @@ namespace SabberStoneCore.Model.Zones
 
 		public IPlayable RemoveForTrade(IPlayable entity)
 		{
+            if (entity.Power?.AuraInHand == true) entity.OngoingEffect?.Remove();
             LookoutPreviewRules.HandExit(entity);
             FollowRules.HandExit(entity, trade: true);
             PlayLockRules.HandExit(entity);

@@ -47,7 +47,7 @@ namespace SabberStoneCore.Actions
                 if (recipe != null)
                 {
                     spell.Power.Trigger?.Activate(spell);
-                    spell.Power.Aura?.Activate(spell);
+                    if (!spell.Power.AuraInHand) spell.Power.Aura?.Activate(spell);
                     if (spell.IsTwinSpell)
                         Entity.FromCard(c, Cards.FromAssetId(spell.Card[GameTag.TWINSPELL_COPY]), zone: c.HandZone);
                     recipe.Process(game, c, spell, target);

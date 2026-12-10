@@ -25,6 +25,7 @@ namespace SabberStoneCore.Enchants
 		public string InfoCardId { get; set; } = null;
 
 		public IAura Aura { get; set; }
+        public bool AuraInHand { get; set; }
 
 		public Enchant Enchant { get; set; }
 

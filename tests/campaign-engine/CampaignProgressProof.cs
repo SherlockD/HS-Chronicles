@@ -13,6 +13,7 @@ internal static class CampaignProgressProof
     internal static void Run()
     {
         CheckPackCapabilities();
+        CheckAdventureModes();
         using var eraData = Xml($"""
             <CampaignEras schemaVersion="1">
               <Era id="classic-2014" title="First" month="2014-06">
@@ -149,6 +150,72 @@ internal static class CampaignProgressProof
         Check(reward.CardId == null && reward.Copies == 0 && XNode.DeepEquals(persisted, Save(run)), "replaying a victory gives no duplicate reward");
     }
 
+    private static void CheckAdventureModes()
+    {
+        string Encounter(int id, string mode = "normal", string reward = "")
+        {
+            string hero = mode == "class" ? $"playerHero='{Hero}'" : "";
+            string provided = mode == "class" ? $"<PlayerCard id='{Reward}' count='5'/>" : "";
+            return $"<Encounter scenario='{id}' version='1' board='1' hero='fixture_trail_boss' power='fixture_trail_power' mode='{mode}' {hero}>" +
+                $"<Card id='fixture_trail_amber' count='5'/>{provided}{reward}</Encounter>";
+        }
+        using var eraData = Xml($"""
+            <CampaignEras schemaVersion="1"><Era id="classic-2014" title="Fixture" month="2014-06">
+              <Content rules="modes" cards="modes" heroes="heroes" collection="starter" economy="economy" opponents="opponents">
+                <Adventure id="trail"/></Content>
+              <Adventure id="trail" title="Trail" heroicCardBack="21" goldenRewards="true">
+                <Wing title="First" gold="700">{Encounter(10)}{Encounter(11)}{Encounter(13,"heroic")}{Encounter(14,"heroic")}
+                  {Encounter(15,"class",$"<Reward id='{Reward}' count='2'/>")}</Wing>
+                <Wing title="Second" gold="700">{Encounter(20)}{Encounter(23,"heroic")}</Wing>
+              </Adventure></Era></CampaignEras>
+            """);
+        var catalog = CampaignEraCatalog.Read(eraData);
+        var rules = Rules(catalog.Eras[0], true, startingGold: 1400);
+        var run = new CampaignRun(rules, 150, catalog);
+        var encounters = rules.Encounters.ToDictionary(e => e.ScenarioId);
+        var deck = run.DefaultDeck(Hero).Cards;
+        CampaignMatchReward Win(int id)
+        {
+            Finish(run.StartAdventure(Hero, deck, encounters[id], id), true);
+            return run.SettleMatchWithReward();
+        }
+        bool Open(int id) => run.IsAdventureUnlocked(encounters[id]);
+
+        Check(!Open(10) && !run.CanBuyWing(encounters[20]), "buy the first wing before the second");
+        Reject<IOException>(() => run.BuyWing(encounters[10], _ => throw new IOException()), "rollback failed wing purchase");
+        Check(run.Gold == 1400 && !Open(10), "purchase restores gold and locks together");
+        run.BuyWing(encounters[10]);
+        Reject<InvalidOperationException>(() => run.BuyWing(encounters[10]), "no duplicate charge");
+        Check(run.CanBuyWing(encounters[20]), "purchase order is independent of boss wins");
+        run.BuyWing(encounters[20]);
+        run = Reload(rules, catalog, Save(run));
+        Check(run.Gold == 0 && Open(10) && Open(20) && !Open(11) && !Open(13) && !Open(15), "bought wings persist");
+        Win(10);
+        Check(Open(11) && !Open(15), "early win only unlocks the next normal boss");
+        Win(11);
+        Check(Open(13) && Open(14) && Open(15) && !Open(23), "all side modes open together in their wing");
+        var challenge = run.StartAdventure(null, null, encounters[15], 42);
+        Check(challenge.Player1.Hero.Card.Id == Hero && challenge.Player1.HandZone.Concat(challenge.Player1.DeckZone)
+            .Count(e => e.Card.Id == Reward) == 5 && !run.Collection.ContainsKey(Reward), "fixed class deck is loaned");
+        Finish(challenge, true);
+        Check(run.SettleMatchWithReward().Copies == 2 && !run.TryGetCraftCost(Reward, out _) &&
+            run.TryGetCraftCost(Reward, out int cost, true) && cost == 400, "normal award unlocks gold crafting");
+        Win(20);
+        Win(23);
+        Win(14);
+        run = Reload(rules, catalog, Save(run));
+        Check(!run.OwnsCosmetic(CampaignCosmeticKind.CardBack, 21), "out-of-order heroic wins persist independently");
+        Reject<InvalidOperationException>(() => run.BuyCosmetic(CampaignCosmeticKind.CardBack, 21), "heroic reward is exclusive");
+        Finish(run.StartAdventure(Hero, deck, encounters[13], 13), true);
+        Reject<IOException>(() => run.SettleMatchWithReward(_ => throw new IOException()), "rollback heroic reward");
+        Check(!run.HasWonAdventure(encounters[13]) && !run.OwnsCosmetic(CampaignCosmeticKind.CardBack, 21), "rollback includes the card back");
+        Check(run.SettleMatchWithReward().CardBackId == 21 && Win(13).CardBackId == 0, "last heroic grants the card back once");
+        var invalid = Save(run);
+        invalid.Element("AdventureWings")!.Elements().First().Remove();
+        Reject<InvalidDataException>(() => Reload(rules, catalog, invalid), "purchased wings cannot skip a prerequisite");
+        Console.WriteLine("Adventure wings, independent modes, loaned decks, golden rewards and heroic card back passed.");
+    }
+
     private static void CheckCosmeticPurchases(CampaignRules rules)
     {
         string folder = Path.Combine(Path.GetTempPath(), "hs-campaign-cosmetics-" + Guid.NewGuid().ToString("N"));
@@ -281,7 +348,7 @@ internal static class CampaignProgressProof
               {"id":"fixture_trail_birch","dbf":95005,"name":"Birch","tags":[[202,4],[199,12],[321,1],[48,2],[47,2],[45,2],[183,1]]},
               {"id":"fixture_trail_clay","dbf":95006,"name":"Clay","tags":[[202,4],[199,12],[321,1],[48,3],[47,2],[45,2],[183,1]]},
               {"id":"fixture_trail_boss","dbf":95007,"name":"Warden","tags":[[202,3],[199,4],[45,30],[380,95002]]},
-              {"id":"{{Reward}}","dbf":95008,"name":"Thistle","tags":[[202,4],[199,12],[321,1],[48,2],[47,2],[45,2],[183,1]]}
+              {"id":"{{Reward}}","dbf":95008,"name":"Thistle","tags":[[202,4],[199,12],[321,1],[48,2],[47,2],[45,2],[183,1],[203,1]]}
             ]}
             """);
         var cards = CampaignCardCatalog.Read(era.Content.CardPoolId, cardsData);

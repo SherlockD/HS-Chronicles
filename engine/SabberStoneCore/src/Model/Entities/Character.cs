@@ -270,7 +270,7 @@ namespace SabberStoneCore.Model.Entities
 							tauntFlag = true;
 							continue;
 						}
-						if (!tauntFlag)
+						if (!tauntFlag && (!(this is Minion attacker) || Campaigns.CampaignBlackrockEncounter.MoiraAllows(attacker, minion)))
 							allTargets.Add(minion);
 					}
 				}
@@ -293,7 +293,8 @@ namespace SabberStoneCore.Model.Entities
 				var span = Controller.Opponent.BoardZone.GetSpan();
 				for (int i = 0; i < span.Length; i++)
 				{
-					if (!(span[i].HasStealth || span[i].IsImmune || span[i].Untouchable))
+					if (!(span[i].HasStealth || span[i].IsImmune || span[i].Untouchable)
+                        && (!(this is Minion attacker) || Campaigns.CampaignBlackrockEncounter.MoiraAllows(attacker, span[i])))
 						return true;
 				}
 
@@ -520,6 +521,9 @@ namespace SabberStoneCore.Model.Entities
 			if (source.Card.Type == CardType.HERO_POWER)
 				source.Controller.NumHeroPowerDamageThisGame = Actions.DamageArithmetic.Add(source.Controller.NumHeroPowerDamageThisGame, amount);
 
+            // The final Blackrock boss flies away between hits, as soon as one removes his armor.
+            if (hero != null && armor > 0 && hero.Armor == 0 && hero.Card.Id is "BRMA17_2" or "BRMA17_2H")
+                Campaigns.CampaignBlackrockEncounter.ResolvePhase(game);
 			return amount;
 		}
 

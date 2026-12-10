@@ -67,6 +67,7 @@ namespace SabberStoneCore.Actions
         {
             // An inactive clone's zone assignment must not detach or refresh the live power.
             if (power == null || power.Controller.Hero?.HeroPower != power) return;
+            Campaigns.CampaignBlackrockEncounter.DetachGaze(power);
             power.RevokeExtraUse();
             if (power.Card.Id == "JAIL_EVENT_101hp") { power.ActivatedTrigger?.Remove(); return; }
             if (power.Card.Id != "BE_004p") return;

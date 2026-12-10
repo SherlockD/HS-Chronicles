@@ -41,20 +41,20 @@ internal static partial class NativeCrafting
 
     private static bool CampaignEligible(string native, TAG_PREMIUM premium) => CampaignCrafting
         && (premium == TAG_PREMIUM.NORMAL || premium == TAG_PREMIUM.GOLDEN)
-        && CampaignProfile.Rules.TryGetCraftCost(NativeCampaignScreens.CampaignCollectionId(native), out _, premium == TAG_PREMIUM.GOLDEN);
+        && CampaignProfile.TryGetCraftCost(NativeCampaignScreens.CampaignCollectionId(native), out _, premium == TAG_PREMIUM.GOLDEN);
 
     private static bool CampaignPrice(string __0, TAG_PREMIUM __1, ref CardValueDbfRecord __2, ref NetCache.CardValue __result)
     {
         if (!CampaignCrafting) return true;
         __2 = null;
-        var rules = CampaignProfile.Rules;
+        var profile = CampaignProfile;
         string id = NativeCampaignScreens.CampaignCollectionId(__0);
         int buy = 0, sell = 0;
         bool priced = false;
         if (__1 == TAG_PREMIUM.NORMAL || __1 == TAG_PREMIUM.GOLDEN)
         {
-            priced = rules.TryGetCraftCost(id, out buy, __1 == TAG_PREMIUM.GOLDEN);
-            rules.TryGetDisenchantValue(id, out sell, __1 == TAG_PREMIUM.GOLDEN);
+            priced = profile.TryGetCraftCost(id, out buy, __1 == TAG_PREMIUM.GOLDEN);
+            profile.TryGetDisenchantValue(id, out sell, __1 == TAG_PREMIUM.GOLDEN);
         }
         __result = priced || __1 != TAG_PREMIUM.NORMAL
             ? new NetCache.CardValue { BaseBuyValue = buy, BaseSellValue = sell, OverrideEvent = EventTimingType.SPECIAL_EVENT_NEVER }
@@ -71,7 +71,7 @@ internal static partial class NativeCrafting
             __result = CraftingManager.CanCraftCardResult.TooManyCopies;
         else
         {
-            CampaignProfile.Rules.TryGetCraftCost(NativeCampaignScreens.CampaignCollectionId(native), out int cost, __1 == TAG_PREMIUM.GOLDEN);
+            CampaignProfile.TryGetCraftCost(NativeCampaignScreens.CampaignCollectionId(native), out int cost, __1 == TAG_PREMIUM.GOLDEN);
             __result = NetCache.Get().GetArcaneDustBalance() < cost ? CraftingManager.CanCraftCardResult.NotEnoughDust
                 : CraftingManager.CanCraftCardResult.CanCraft;
         }
@@ -99,7 +99,7 @@ internal static partial class NativeCrafting
         if (pending?.GetLastTransactionWasCrafting() == true) return true;
         return manager != null && manager.GetShownCardInfo(out EntityDef card, out TAG_PREMIUM premium)
             && CampaignEligible(card?.GetCardId(), premium)
-            && CampaignProfile.Rules.TryGetDisenchantValue(NativeCampaignScreens.CampaignCollectionId(card.GetCardId()), out _, premium == TAG_PREMIUM.GOLDEN);
+            && CampaignProfile.TryGetDisenchantValue(NativeCampaignScreens.CampaignCollectionId(card.GetCardId()), out _, premium == TAG_PREMIUM.GOLDEN);
     }
 
     private static bool CloseCampaignCard(CraftingManager __instance)
@@ -116,8 +116,8 @@ internal static partial class NativeCrafting
                 (goldenCount > 0 && !CampaignEligible(native, TAG_PREMIUM.GOLDEN)))
                 throw new InvalidOperationException("This campaign card cannot be crafted or disenchanted.");
             string id = NativeCampaignScreens.CampaignCollectionId(native);
-            if (disenchant && ((normalCount > 0 && !CampaignProfile.Rules.TryGetDisenchantValue(id, out _)) ||
-                (goldenCount > 0 && !CampaignProfile.Rules.TryGetDisenchantValue(id, out _, golden: true))))
+            if (disenchant && ((normalCount > 0 && !CampaignProfile.TryGetDisenchantValue(id, out _)) ||
+                (goldenCount > 0 && !CampaignProfile.TryGetDisenchantValue(id, out _, golden: true))))
                 throw new InvalidOperationException("This campaign card cannot be disenchanted.");
             CampaignProfile.ChangeCollection(id, normalCount, goldenCount, disenchant);
             saved = true;

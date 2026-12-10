@@ -26,9 +26,13 @@ namespace SabberStoneCore.Tasks.SimpleTasks
 		private readonly bool _removeSource = true;
 
 		public ReplaceHeroTask(Card cardHero, Card cardWeapon, Card cardPower)
+			: this(cardHero, cardWeapon, cardPower, true) { }
+
+		internal ReplaceHeroTask(Card cardHero, Card cardWeapon, Card cardPower, bool removeSource)
 		{
 			_heroCard = cardHero;
 			_weaponCard = cardWeapon;
+			_removeSource = removeSource;
 			_powerCard = cardPower;
 		}
 

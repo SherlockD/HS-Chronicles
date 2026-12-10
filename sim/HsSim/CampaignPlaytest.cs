@@ -12,7 +12,7 @@ internal static class CampaignPlaytest
     internal static int Run(string[] args)
     {
         if (args.Length is not (5 or 6))
-            throw new ArgumentException("campaign <era-id> <eras.xml> <cards.json> <rules.xml> <save.xml> [client-ids.json]");
+            throw new ArgumentException("campaign <era-id> <eras.xml|installed> <cards.json> <rules.xml> <save.xml> [client-ids.json]");
 
         Func<string, CardType, int> resolveClientId = null;
         if (args.Length == 6)
@@ -24,8 +24,8 @@ internal static class CampaignPlaytest
             resolveClientId = (id, _) => nativeIds.GetValueOrDefault(id);
         }
 
-        using var eraFile = File.OpenRead(args[1]);
-        var catalog = CampaignEraCatalog.Read(eraFile);
+        using var eraFile = args[1] == "installed" ? null : File.OpenRead(args[1]);
+        var catalog = eraFile == null ? CampaignEraCatalog.Installed : CampaignEraCatalog.Read(eraFile);
         var era = catalog.Find(args[0]);
         if (era?.Content == null) throw new InvalidDataException("This era has no declared campaign content.");
         using var rulesFile = File.OpenRead(args[3]);
@@ -63,6 +63,10 @@ internal static class CampaignPlaytest
 
         Console.WriteLine(era.Title);
         Console.WriteLine("Commands: balance, collection, buy [pack-id], open, craft <id>, disenchant <id>, duel, quit");
+        var nextEra = catalog.Next(era.Id);
+        if (CampaignRules.IsInstalled(nextEra)) Console.WriteLine($"Advance: advance (requires Legend; next era {nextEra.Id})");
+        if (rules.Encounters.Count != 0)
+            Console.WriteLine("Adventure: encounters, buy-wing <first-scenario>, encounter <scenario> [<hero-id> <card-id>...]");
         if (rules.PackOffers.Any(offer => offer.Id != null))
             Console.WriteLine("Pack offers: " + string.Join(", ", rules.PackOffers.Select(offer => $"{offer.Id} ({offer.Gold} gold)")));
         Console.WriteLine("Custom deck: duel <hero-id> <opponent-id> <card-id>... (one ID per copy)");
@@ -79,6 +83,29 @@ internal static class CampaignPlaytest
                     case []: break;
                     case ["balance"]:
                         Console.WriteLine($"Gold {run.Gold}, dust {run.Dust}, unopened packs {run.UnopenedPacks}");
+                        break;
+                    case ["advance"]:
+                        var next = nextEra == null ? null : InstalledRules(nextEra.Id);
+                        if (!run.CanAdvanceTo(next)) throw new InvalidOperationException("The next era requires Legend and its installed rules.");
+                        run.AdvanceTo(next, state => Save(state, save));
+                        Console.WriteLine($"Advanced to {next.EraId}. Reopen this save with its new era.");
+                        return 0;
+                    case ["encounters"]:
+                        foreach (var encounter in rules.Encounters)
+                            Console.WriteLine($"{encounter.ScenarioId} {encounter.WingTitle} {encounter.Mode} {encounter.Title ?? encounter.HeroId} " +
+                                (run.HasWonAdventure(encounter) ? "won" : run.IsAdventureUnlocked(encounter) ? "open" : "locked"));
+                        break;
+                    case ["buy-wing", var first] when int.TryParse(first, out int wing):
+                        var entry = rules.Encounters.SingleOrDefault(e => e.ScenarioId == wing && e.WingFirstScenario == wing);
+                        run.BuyWing(entry, state => Save(state, save));
+                        Console.WriteLine($"Wing unlocked. Gold {run.Gold}.");
+                        break;
+                    case ["encounter", var number, .. var loadout] when loadout.Length != 1 && int.TryParse(number, out int scenario):
+                        var fight = rules.Encounters.SingleOrDefault(e => e.ScenarioId == scenario)
+                            ?? throw new InvalidOperationException("Unknown adventure scenario.");
+                        var adventureDeck = run.DefaultDeck();
+                        if (loadout.Length > 0) adventureDeck = (loadout[0], CountCopies(loadout.Skip(1)));
+                        if (!Play(run, adventureDeck.HeroId, null, adventureDeck.Cards, save, fight)) return 0;
                         break;
                     case ["collection"]:
                         foreach (var row in run.Collection.OrderBy(row => row.Key, StringComparer.Ordinal))
@@ -109,8 +136,7 @@ internal static class CampaignPlaytest
                         if (!Play(run, defaultDeck.HeroId, null, defaultDeck.Cards, save)) return 0;
                         break;
                     case ["duel", var hero, var opponent, .. var deck] when deck.Length > 0:
-                        var counts = deck.GroupBy(id => id, StringComparer.Ordinal)
-                            .ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
+                        var counts = CountCopies(deck);
                         if (!Play(run, hero, opponent, counts, save)) return 0;
                         break;
                     default:
@@ -127,10 +153,12 @@ internal static class CampaignPlaytest
         return 0;
     }
 
-    private static bool Play(CampaignRun run, string hero, string opponent, IReadOnlyDictionary<string, int> deck, string save)
+    private static bool Play(CampaignRun run, string hero, string opponent, IReadOnlyDictionary<string, int> deck, string save,
+        CampaignEncounter encounter = null)
     {
         int seed = Random.Shared.Next();
-        Game game = opponent == null ? run.StartRankedMatch(hero, deck, seed) : run.StartMatch(hero, deck, opponent, seed);
+        Game game = encounter != null ? run.StartAdventure(hero, deck, encounter, seed) :
+            opponent == null ? run.StartRankedMatch(hero, deck, seed) : run.StartMatch(hero, deck, opponent, seed);
         Console.WriteLine("Opponent: " + game.Player2.Name);
         while (game.State == State.RUNNING)
         {
@@ -163,9 +191,10 @@ internal static class CampaignPlaytest
             if (!game.Process(moves[choice - 1])) throw new InvalidDataException("The engine refused a listed move.");
         }
 
-        var award = run.SettleMatchWithReward();
-        Save(run, save);
+        var award = run.SettleMatchWithReward(state => Save(state, save));
         Console.WriteLine($"{game.Player1.PlayState}. Gold earned: {award.Gold}. Dust earned: {award.Dust}.");
+        foreach (var reward in award.Cards) Console.WriteLine($"{reward.CardId} ×{reward.Copies}");
+        if (award.CardBackId > 0) Console.WriteLine($"Card back {award.CardBackId}");
         return true;
     }
 
@@ -175,6 +204,9 @@ internal static class CampaignPlaytest
     private static string CardLabel(Card card) => string.IsNullOrEmpty(card.Name) ? card.Id : card.Name;
 
     private static string[] Tokens(string line) => line.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    private static Dictionary<string, int> CountCopies(IEnumerable<string> cards) => cards.GroupBy(id => id, StringComparer.Ordinal)
+        .ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
 
     private static void Save(CampaignRun run, string path)
     {

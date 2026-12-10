@@ -182,6 +182,8 @@ site NativeBigCardWatchdog.ResolveAdmissionBindings | Field | HistoryManager.Run
 # NativeCosmeticCheck+<>c__DisplayClass28_0`1.<Asset>b__1
 
 # NativeCampaignAdventure.Patch
+row M AdventureClassChallenge OnNavigateBack () # return from the class challenge list
+row M AdventureClassChallenge Play () # start the selected fixed-deck encounter
 row M AdventureConfig IsMissionAvailable (System.Int32) # the campaign owns mission availability while its adventure route is open
 row M AdventureMissionDisplay ShowAdventureCompletePopup () # campaign rewards follow the local match settlement path
 row M AdventureProgressMgr CanPlayScenario (System.Int32,System.Boolean) # project the campaign's unlock order to the native screen

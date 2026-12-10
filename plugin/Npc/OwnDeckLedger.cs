@@ -168,7 +168,7 @@ internal sealed class OwnDeckLedger
             }
         }
         foreach (var fact in facts.OfType<HistoryCardFact>().Where(f => f.ControllerId == player.Id && f.DefinitionKnown))
-            Remember(fact.EntityId, Cards.FromAssetId(fact.DbfId).Id);
+            Remember(fact.EntityId, game.CardByAssetId(fact.DbfId).Id);
         // Snapshot-only callers can recover visible cards; absent observations stay unknown.
         foreach (var actor in player.HandZone.Concat(player.BoardZone.Slots).Concat(player.GraveyardZone))
             Remember(actor.Id, actor.Card.Id);
@@ -249,7 +249,7 @@ internal sealed class OwnDeckLedger
             {
                 // Envoy's public battlecry changes neutral slots, but never reveals their replacement identities.
                 for (int i = 0; i < bag.Count; i++)
-                    if (bag[i].Definition != null && bag[i].Definition != druidSlot && Cards.FromId(bag[i].Definition).Class == CardClass.NEUTRAL)
+                    if (bag[i].Definition != null && bag[i].Definition != druidSlot && game.CardById(bag[i].Definition).Class == CardClass.NEUTRAL)
                         bag[i] = new Slot(druidSlot, bag[i].Original);
                 continue;
             }
@@ -264,7 +264,7 @@ internal sealed class OwnDeckLedger
                     bool hiddenSource = previousResidence != null && previousResidence.ControllerId != player.Id
                         && (previousAppearance == null || previousAppearance.Sequence < previousResidence.Sequence);
                     string definition = moveDefinitions.TryGetValue(move.Sequence, out string addition) ? addition
-                        : !hiddenSource && previousAppearance != null ? Cards.FromAssetId(previousAppearance.DbfId).Id : null;
+                        : !hiddenSource && previousAppearance != null ? game.CardByAssetId(previousAppearance.DbfId).Id : null;
                     bag.Add(new Slot(definition, definition != null && Original(move.EntityId)));
                 }
                 continue;
@@ -276,7 +276,7 @@ internal sealed class OwnDeckLedger
                 || appearance != null && (destination == null || appearance.Sequence < destination.Sequence)
                 || destination == null && publicGraveyard.Contains(move.EntityId);
             string departure = moveDefinitions.TryGetValue(move.Sequence, out string frozenDeparture) ? frozenDeparture
-                : appearance != null && (destination == null || appearance.Sequence < destination.Sequence) ? Cards.FromAssetId(appearance.DbfId).Id : null;
+                : appearance != null && (destination == null || appearance.Sequence < destination.Sequence) ? game.CardByAssetId(appearance.DbfId).Id : null;
             bool departed = departure != null && Original(move.EntityId);
             if ((observed || moveDefinitions.ContainsKey(move.Sequence)) && departure != null
                 && (Remove(departure, departed) || bag.Any(s => s.Definition == druidSlot)

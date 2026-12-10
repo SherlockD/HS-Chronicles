@@ -154,13 +154,14 @@ internal static class NativeRewardUI
     }
 
     internal static bool BeginCampaignRewards(string id, EndGameScreen screen, int gold, int dust,
-        IEnumerable<CardRewardData> cards, Action<bool> done)
+        IEnumerable<CardRewardData> cards, Action<bool> done, int cardBackId = 0)
     {
         if (phase != LocalRewardPhase.Idle || screen == null) return false;
         var items = new List<RewardData>();
         if (gold > 0) items.Add(new GoldRewardData(gold));
         if (dust > 0) items.Add(new ArcaneDustRewardData(dust));
         items.AddRange(cards);
+        if (cardBackId > 0) items.Add(new CardBackRewardData(cardBackId));
         if (items.Count == 0) return false;
         campaignDone = done;
         campaignEndScreen = screen;

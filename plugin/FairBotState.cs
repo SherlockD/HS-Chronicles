@@ -1205,7 +1205,11 @@ public sealed class FairBotState
 #endif
     private static void ReplaceUnknown(EngineGame game, EngineController player, IPlayable old, string cardId)
     {
+#if ENGINE_SOURCE
+        var card = game.CampaignCards == null ? Cards.FromId(cardId) : game.CampaignCards.FromId(cardId);
+#else
         var card = Cards.FromId(cardId);
+#endif
         if (card == null || card.Type == CardType.INVALID) throw new ArgumentException("Unknown sampled card: " + cardId);
         var replacement = EngineEntity.FromCard(player, card, new Dictionary<GameTag, int> {
             [GameTag.CONTROLLER] = player.PlayerId, [GameTag.ZONE] = (int)old.Zone.Type,

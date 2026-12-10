@@ -30,10 +30,15 @@ namespace SabberStoneCore.Campaigns
             lock (_gate) return Cosmetics(kind).Contains(id);
         }
 
+        public bool IsAdventureCardBack(int id) => id > 0 && _eras.Eras.Any(era =>
+            era.Content != null && era.Adventures.Any(adventure => adventure.HeroicCardBack == id));
+
         public void BuyCosmetic(CampaignCosmeticKind kind, int id)
         {
             int cost = CosmeticPrice(kind);
             if (id < FirstPurchasableId(kind)) throw new ArgumentOutOfRangeException(nameof(id));
+            if (kind == CampaignCosmeticKind.CardBack && IsAdventureCardBack(id))
+                throw new InvalidOperationException("Earn this card back by completing the adventure on Heroic.");
             lock (_gate)
             {
                 if (_match != null) throw new InvalidOperationException("Settle the current match before buying cosmetics.");

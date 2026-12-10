@@ -295,7 +295,1092 @@
     </Adventure>
   </Era>
   <Era id="goblins-vs-gnomes" title="Гоблины и гномы" month="2014-12" />
-  <Era id="blackrock-mountain" title="Blackrock Mountain" month="2015-04" />
+  <Era id="blackrock-mountain" title="Черная гора" month="2015-04">
+    <Adventure id="blackrock-mountain" title="Черная гора" titleEn="Blackrock Mountain" clientAdventure="BRM" clientSaveKey="ADVENTURE_DATA_CLIENT_BRM" heroicCardBack="21" goldenRewards="true">
+      <Wing title="Глубины Черной горы" titleEn="Blackrock Depths" gold="700">
+        <Encounter scenario="319" version="1" mode="normal" board="7" title="«Угрюмый обжора»" titleEn="The Grim Guzzler" hero="BRMA01_1" power="BRMA01_2">
+          <Requires id="BRMA01_4t" />
+          <Card id="EX1_057" count="1" />
+          <Card id="EX1_249" count="1" />
+          <Card id="CS2_201" count="2" />
+          <Card id="BRM_008" count="2" />
+          <Card id="CS2_186" count="2" />
+          <Card id="CS2_221" count="1" />
+          <Card id="GVG_079" count="2" />
+          <Card id="GVG_112" count="1" />
+          <Card id="EX1_046" count="2" />
+          <Card id="PRO_001" count="1" />
+          <Card id="BRM_019" count="2" />
+          <Card id="EX1_306" count="1" />
+          <Card id="EX1_407" count="2" />
+          <Card id="EX1_607" count="2" />
+          <Card id="EX1_400" count="2" />
+          <Card id="CS2_108" count="2" />
+          <Card id="BRMA01_3" count="2" />
+          <Card id="BRMA01_4" count="2" />
+          <Reward id="BRM_019" count="2" />
+        </Encounter>
+        <Encounter scenario="320" version="1" mode="normal" board="7" title="Арена Черного Железа" titleEn="Dark Iron Arena" hero="BRMA02_1" power="BRMA02_2">
+          <Requires id="BRMA02_2t" />
+          <Card id="EX1_561" count="1" />
+          <Card id="EX1_249" count="1" />
+          <Card id="EX1_012" count="1" />
+          <Card id="EX1_110" count="1" />
+          <Card id="NEW1_030" count="1" />
+          <Card id="GVG_110" count="1" />
+          <Card id="BRM_028" count="1" />
+          <Card id="FP1_015" count="1" />
+          <Card id="GVG_113" count="1" />
+          <Card id="EX1_112" count="1" />
+          <Card id="NEW1_038" count="1" />
+          <Card id="NEW1_040" count="1" />
+          <Card id="EX1_614" count="1" />
+          <Card id="EX1_014" count="1" />
+          <Card id="EX1_100" count="1" />
+          <Card id="FP1_010" count="1" />
+          <Card id="NEW1_029" count="1" />
+          <Card id="GVG_112" count="1" />
+          <Card id="EX1_557" count="1" />
+          <Card id="EX1_560" count="1" />
+          <Card id="EX1_562" count="1" />
+          <Card id="GVG_114" count="1" />
+          <Card id="FP1_014" count="1" />
+          <Card id="EX1_016" count="1" />
+          <Card id="EX1_083" count="1" />
+          <Card id="GVG_115" count="1" />
+          <Card id="GVG_007" count="1" />
+          <Card id="GVG_014" count="1" />
+          <Card id="NEW1_010" count="1" />
+          <Card id="EX1_577" count="1" />
+          <Reward id="BRM_007" count="2" />
+        </Encounter>
+        <Encounter scenario="321" version="1" mode="normal" board="7" title="Император Тауриссан" titleEn="Emperor Thaurissan" hero="BRMA03_1" power="BRMA03_2">
+          <BossMinion id="BRMA03_3" />
+          <Card id="EX1_005" count="1" />
+          <Card id="EX1_046" count="2" />
+          <Card id="EX1_029" count="2" />
+          <Card id="EX1_096" count="2" />
+          <Card id="CS2_118" count="2" />
+          <Card id="GVG_067" count="2" />
+          <Card id="FP1_024" count="2" />
+          <Card id="CS2_186" count="2" />
+          <Card id="BRM_001" count="2" />
+          <Card id="EX1_334" count="2" />
+          <Card id="BRM_008" count="2" />
+          <Card id="EX1_319" count="2" />
+          <Card id="BRM_006" count="2" />
+          <Card id="BRM_016" count="2" />
+          <Card id="CS2_106" count="1" />
+          <Card id="BRMA_01" count="2" />
+          <Reward id="BRM_017" count="2" />
+        </Encounter>
+        <Encounter scenario="337" version="1" mode="heroic" board="7" title="«Угрюмый обжора»" titleEn="The Grim Guzzler" hero="BRMA01_1H" power="BRMA01_2H" armor="15" deckSize="36">
+          <Requires id="BRMA01_4t" />
+          <Card id="EX1_057" count="1" />
+          <Card id="EX1_249" count="1" />
+          <Card id="CS2_200" count="2" />
+          <Card id="CS2_201" count="2" />
+          <Card id="EX1_046" count="2" />
+          <Card id="PRO_001" count="1" />
+          <Card id="GVG_079" count="2" />
+          <Card id="BRM_019" count="2" />
+          <Card id="GVG_112" count="1" />
+          <Card id="CS2_161" count="2" />
+          <Card id="CS2_221" count="1" />
+          <Card id="CS2_222" count="2" />
+          <Card id="CS2_227" count="2" />
+          <Card id="CS2_186" count="2" />
+          <Card id="EX1_306" count="1" />
+          <Card id="EX1_407" count="2" />
+          <Card id="CS2_108" count="2" />
+          <Card id="EX1_607" count="2" />
+          <Card id="EX1_400" count="2" />
+          <Card id="BRMA01_3" count="2" />
+          <Card id="BRMA01_4" count="2" />
+        </Encounter>
+        <Encounter scenario="338" version="1" mode="heroic" board="7" title="Арена Черного Железа" titleEn="Dark Iron Arena" hero="BRMA02_1H" power="BRMA02_2H" armor="15">
+          <Requires id="BRMA02_2t" />
+          <Card id="EX1_561" count="1" />
+          <Card id="EX1_249" count="1" />
+          <Card id="EX1_012" count="1" />
+          <Card id="EX1_110" count="1" />
+          <Card id="NEW1_030" count="1" />
+          <Card id="GVG_110" count="1" />
+          <Card id="BRM_028" count="1" />
+          <Card id="FP1_015" count="1" />
+          <Card id="GVG_113" count="1" />
+          <Card id="EX1_112" count="1" />
+          <Card id="NEW1_038" count="1" />
+          <Card id="NEW1_040" count="1" />
+          <Card id="EX1_614" count="1" />
+          <Card id="EX1_014" count="1" />
+          <Card id="EX1_100" count="1" />
+          <Card id="FP1_010" count="1" />
+          <Card id="NEW1_029" count="1" />
+          <Card id="GVG_112" count="1" />
+          <Card id="EX1_557" count="1" />
+          <Card id="EX1_560" count="1" />
+          <Card id="EX1_562" count="1" />
+          <Card id="GVG_114" count="1" />
+          <Card id="FP1_014" count="1" />
+          <Card id="EX1_016" count="1" />
+          <Card id="EX1_083" count="1" />
+          <Card id="GVG_115" count="1" />
+          <Card id="GVG_007" count="1" />
+          <Card id="GVG_014" count="1" />
+          <Card id="NEW1_010" count="1" />
+          <Card id="EX1_577" count="1" />
+        </Encounter>
+        <Encounter scenario="339" version="1" mode="heroic" board="7" title="Император Тауриссан" titleEn="Emperor Thaurissan" hero="BRMA03_1H" power="BRMA03_2" armor="15">
+          <BossMinion id="BRMA03_3H" />
+          <Card id="EX1_097" count="2" />
+          <Card id="EX1_029" count="2" />
+          <Card id="EX1_096" count="2" />
+          <Card id="EX1_046" count="2" />
+          <Card id="FP1_024" count="2" />
+          <Card id="CS2_032" count="2" />
+          <Card id="BRM_008" count="2" />
+          <Card id="CS2_042" count="2" />
+          <Card id="EX1_319" count="2" />
+          <Card id="BRM_006" count="2" />
+          <Card id="CS2_106" count="2" />
+          <Card id="BRM_016" count="2" />
+          <Card id="FP1_021" count="2" />
+          <Card id="BRMA_01" count="4" />
+        </Encounter>
+        <Encounter scenario="355" version="1" mode="class" board="7" title="Охотник" titleEn="Hunter" hero="BRMA01_1" power="BRMA01_2" playerHero="HERO_05">
+          <Requires id="BRMA01_4t" />
+          <Card id="EX1_057" count="1" />
+          <Card id="EX1_249" count="1" />
+          <Card id="CS2_201" count="2" />
+          <Card id="BRM_008" count="2" />
+          <Card id="CS2_186" count="2" />
+          <Card id="CS2_221" count="1" />
+          <Card id="GVG_079" count="2" />
+          <Card id="GVG_112" count="1" />
+          <Card id="EX1_046" count="2" />
+          <Card id="PRO_001" count="1" />
+          <Card id="BRM_019" count="2" />
+          <Card id="EX1_306" count="1" />
+          <Card id="EX1_407" count="2" />
+          <Card id="EX1_607" count="2" />
+          <Card id="EX1_400" count="2" />
+          <Card id="CS2_108" count="2" />
+          <Card id="BRMA01_3" count="2" />
+          <Card id="BRMA01_4" count="2" />
+          <PlayerCard id="NEW1_031" count="2" />
+          <PlayerCard id="DS1_185" count="2" />
+          <PlayerCard id="BRM_014" count="2" />
+          <PlayerCard id="EX1_170" count="2" />
+          <PlayerCard id="EX1_537" count="2" />
+          <PlayerCard id="GVG_049" count="1" />
+          <PlayerCard id="FP1_002" count="2" />
+          <PlayerCard id="DS1_070" count="2" />
+          <PlayerCard id="EX1_543" count="1" />
+          <PlayerCard id="FP1_010" count="1" />
+          <PlayerCard id="BRM_013" count="2" />
+          <PlayerCard id="EX1_534" count="2" />
+          <PlayerCard id="EX1_531" count="2" />
+          <PlayerCard id="EX1_586" count="1" />
+          <PlayerCard id="EX1_028" count="2" />
+          <PlayerCard id="EX1_538" count="2" />
+          <PlayerCard id="FP1_011" count="2" />
+          <Reward id="BRM_013" count="2" />
+        </Encounter>
+        <Encounter scenario="360" version="1" mode="class" board="7" title="Маг" titleEn="Mage" hero="BRMA02_1" power="BRMA02_2" playerHero="HERO_08">
+          <Requires id="BRMA02_2t" />
+          <Card id="EX1_561" count="1" />
+          <Card id="EX1_249" count="1" />
+          <Card id="EX1_012" count="1" />
+          <Card id="EX1_110" count="1" />
+          <Card id="NEW1_030" count="1" />
+          <Card id="GVG_110" count="1" />
+          <Card id="BRM_028" count="1" />
+          <Card id="FP1_015" count="1" />
+          <Card id="GVG_113" count="1" />
+          <Card id="EX1_112" count="1" />
+          <Card id="NEW1_038" count="1" />
+          <Card id="NEW1_040" count="1" />
+          <Card id="EX1_614" count="1" />
+          <Card id="EX1_014" count="1" />
+          <Card id="EX1_100" count="1" />
+          <Card id="FP1_010" count="1" />
+          <Card id="NEW1_029" count="1" />
+          <Card id="GVG_112" count="1" />
+          <Card id="EX1_557" count="1" />
+          <Card id="EX1_560" count="1" />
+          <Card id="EX1_562" count="1" />
+          <Card id="GVG_114" count="1" />
+          <Card id="FP1_014" count="1" />
+          <Card id="EX1_016" count="1" />
+          <Card id="EX1_083" count="1" />
+          <Card id="GVG_115" count="1" />
+          <Card id="GVG_007" count="1" />
+          <Card id="GVG_014" count="1" />
+          <Card id="NEW1_010" count="1" />
+          <Card id="EX1_577" count="1" />
+          <PlayerCard id="GVG_003" count="30" />
+          <Reward id="BRM_003" count="2" />
+        </Encounter>
+        <Reward id="BRM_028" count="1" />
+      </Wing>
+      <Wing title="Огненные Недра" titleEn="Molten Core" gold="700">
+        <Encounter scenario="322" version="1" mode="normal" board="7" title="Гарр" titleEn="Garr" hero="BRMA04_1" power="BRMA04_2">
+          <BossMinion id="BRMA04_3" />
+          <BossMinion id="BRMA04_3" />
+          <BossMinion id="BRMA04_3" />
+          <BossMinion id="BRMA04_3" />
+          <BossMinion id="BRMA04_3" />
+          <BossMinion id="BRMA04_3" />
+          <BossMinion id="BRMA04_3" />
+          <Card id="CS2_201" count="2" />
+          <Card id="EX1_046" count="2" />
+          <Card id="GVG_090" count="2" />
+          <Card id="BRM_010" count="2" />
+          <Card id="CS2_009" count="2" />
+          <Card id="BRM_009" count="2" />
+          <Card id="BRM_002" count="1" />
+          <Card id="BRM_012" count="2" />
+          <Card id="CS2_046" count="2" />
+          <Card id="CS2_042" count="2" />
+          <Card id="BRM_011" count="2" />
+          <Card id="CS2_045" count="2" />
+          <Card id="EX1_258" count="2" />
+          <Card id="BRM_016" count="2" />
+          <Card id="BRMA04_4" count="3" />
+          <Reward id="BRM_010" count="2" />
+        </Encounter>
+        <Encounter scenario="323" version="1" mode="normal" board="7" title="Барон Геддон" titleEn="Baron Geddon" hero="BRMA05_1" power="BRMA05_2">
+          <Requires id="BRMA05_3e" />
+          <Card id="BRM_010" count="2" />
+          <Card id="CS2_042" count="2" />
+          <Card id="BRM_012" count="2" />
+          <Card id="EX1_241" count="2" />
+          <Card id="BRM_011" count="2" />
+          <Card id="EX1_319" count="3" />
+          <Card id="BRM_006" count="2" />
+          <Card id="CS2_062" count="2" />
+          <Card id="BRM_002" count="2" />
+          <Card id="CS2_118" count="2" />
+          <Card id="EX1_620" count="2" />
+          <Card id="BRMA_01" count="2" />
+          <Card id="BRMA05_3" count="5" />
+          <Reward id="BRM_033" count="2" />
+        </Encounter>
+        <Encounter scenario="324" version="1" mode="normal" board="7" title="Рагнарос Повелитель Огня" titleEn="Ragnaros the Firelord" hero="BRMA06_1" power="BRMA06_2">
+          <Requires id="BRMA06_3" />
+          <Requires id="BRMA06_4" />
+          <Requires id="BRM_027p" />
+          <Card id="CS2_201" count="2" />
+          <Card id="CS2_118" count="2" />
+          <Card id="EX1_620" count="10" />
+          <Card id="BRM_014" count="2" />
+          <Card id="CS2_029" count="2" />
+          <Card id="BRM_002" count="2" />
+          <Card id="BRM_012" count="2" />
+          <Card id="CS2_042" count="2" />
+          <Card id="EX1_241" count="2" />
+          <Card id="BRM_011" count="2" />
+          <Card id="EX1_319" count="2" />
+          <Reward id="BRM_006" count="2" />
+        </Encounter>
+        <Encounter scenario="340" version="1" mode="heroic" board="7" title="Гарр" titleEn="Garr" hero="BRMA04_1H" power="BRMA04_2">
+          <BossMinion id="BRMA04_3H" />
+          <BossMinion id="BRMA04_3H" />
+          <BossMinion id="BRMA04_3H" />
+          <BossMinion id="BRMA04_3H" />
+          <BossMinion id="BRMA04_3H" />
+          <BossMinion id="BRMA04_3H" />
+          <BossMinion id="BRMA04_3H" />
+          <Card id="EX1_046" count="2" />
+          <Card id="GVG_090" count="2" />
+          <Card id="BRM_010" count="2" />
+          <Card id="BRM_009" count="3" />
+          <Card id="CS2_046" count="2" />
+          <Card id="EX1_250" count="2" />
+          <Card id="CS2_042" count="2" />
+          <Card id="BRM_012" count="2" />
+          <Card id="BRM_011" count="2" />
+          <Card id="CS2_045" count="2" />
+          <Card id="EX1_258" count="2" />
+          <Card id="BRM_016" count="2" />
+          <Card id="BRMA04_4H" count="3" />
+          <Card id="CS2_009" count="2" />
+        </Encounter>
+        <Encounter scenario="341" version="1" mode="heroic" board="7" title="Барон Геддон" titleEn="Baron Geddon" hero="BRMA05_1H" power="BRMA05_2H" armor="50">
+          <Requires id="BRMA05_3He" />
+          <Card id="BRM_010" count="2" />
+          <Card id="CS2_042" count="2" />
+          <Card id="BRM_012" count="2" />
+          <Card id="EX1_241" count="2" />
+          <Card id="BRM_011" count="2" />
+          <Card id="EX1_319" count="3" />
+          <Card id="BRM_006" count="2" />
+          <Card id="CS2_062" count="2" />
+          <Card id="BRM_002" count="2" />
+          <Card id="CS2_118" count="2" />
+          <Card id="EX1_620" count="2" />
+          <Card id="BRMA_01" count="2" />
+          <Card id="BRMA05_3H" count="5" />
+        </Encounter>
+        <Encounter scenario="343" version="1" mode="heroic" board="7" title="Рагнарос Повелитель Огня" titleEn="Ragnaros the Firelord" hero="BRMA06_1H" power="BRMA06_2H" armor="15">
+          <Requires id="BRMA06_3H" />
+          <Requires id="BRMA06_4H" />
+          <Requires id="BRM_027pH" />
+          <Card id="CS2_201" count="2" />
+          <Card id="CS2_118" count="2" />
+          <Card id="EX1_620" count="10" />
+          <Card id="BRM_014" count="2" />
+          <Card id="CS2_029" count="2" />
+          <Card id="BRM_002" count="2" />
+          <Card id="BRM_012" count="2" />
+          <Card id="CS2_042" count="2" />
+          <Card id="EX1_241" count="2" />
+          <Card id="BRM_011" count="2" />
+          <Card id="EX1_319" count="2" />
+        </Encounter>
+        <Encounter scenario="354" version="1" mode="class" board="7" title="Воин" titleEn="Warrior" hero="BRMA04_1" power="BRMA04_2" playerHero="HERO_01">
+          <BossMinion id="BRMA04_3" />
+          <BossMinion id="BRMA04_3" />
+          <BossMinion id="BRMA04_3" />
+          <BossMinion id="BRMA04_3" />
+          <BossMinion id="BRMA04_3" />
+          <BossMinion id="BRMA04_3" />
+          <BossMinion id="BRMA04_3" />
+          <Card id="CS2_201" count="2" />
+          <Card id="EX1_046" count="2" />
+          <Card id="GVG_090" count="2" />
+          <Card id="BRM_010" count="2" />
+          <Card id="CS2_009" count="2" />
+          <Card id="BRM_009" count="2" />
+          <Card id="BRM_002" count="1" />
+          <Card id="BRM_012" count="2" />
+          <Card id="CS2_046" count="2" />
+          <Card id="CS2_042" count="2" />
+          <Card id="BRM_011" count="2" />
+          <Card id="CS2_045" count="2" />
+          <Card id="EX1_258" count="2" />
+          <Card id="BRM_016" count="2" />
+          <Card id="BRMA04_4" count="3" />
+          <PlayerCard id="EX1_402" count="2" />
+          <PlayerCard id="BRM_016" count="4" />
+          <PlayerCard id="EX1_603" count="2" />
+          <PlayerCard id="FP1_021" count="2" />
+          <PlayerCard id="CS2_108" count="2" />
+          <PlayerCard id="EX1_604" count="3" />
+          <PlayerCard id="CS2_104" count="3" />
+          <PlayerCard id="GVG_051" count="3" />
+          <PlayerCard id="EX1_007" count="2" />
+          <PlayerCard id="EX1_393" count="2" />
+          <PlayerCard id="BRM_022" count="3" />
+          <PlayerCard id="BRM_019" count="2" />
+          <Reward id="BRM_016" count="2" />
+        </Encounter>
+        <Encounter scenario="356" version="1" mode="class" board="7" title="Шаман" titleEn="Shaman" hero="BRMA05_1" power="BRMA05_2" playerHero="HERO_02">
+          <Requires id="BRMA05_3e" />
+          <Card id="BRM_010" count="2" />
+          <Card id="CS2_042" count="2" />
+          <Card id="BRM_012" count="2" />
+          <Card id="EX1_241" count="2" />
+          <Card id="BRM_011" count="2" />
+          <Card id="EX1_319" count="3" />
+          <Card id="BRM_006" count="2" />
+          <Card id="CS2_062" count="2" />
+          <Card id="BRM_002" count="2" />
+          <Card id="CS2_118" count="2" />
+          <Card id="EX1_620" count="2" />
+          <Card id="BRMA_01" count="2" />
+          <Card id="BRMA05_3" count="5" />
+          <PlayerCard id="NEW1_010" count="1" />
+          <PlayerCard id="EX1_243" count="2" />
+          <PlayerCard id="EX1_567" count="2" />
+          <PlayerCard id="EX1_250" count="2" />
+          <PlayerCard id="EX1_248" count="2" />
+          <PlayerCard id="BRM_012" count="2" />
+          <PlayerCard id="EX1_565" count="2" />
+          <PlayerCard id="EX1_246" count="2" />
+          <PlayerCard id="BRM_011" count="2" />
+          <PlayerCard id="EX1_238" count="2" />
+          <PlayerCard id="EX1_259" count="2" />
+          <PlayerCard id="EX1_575" count="2" />
+          <PlayerCard id="GVG_042" count="1" />
+          <PlayerCard id="CS2_045" count="2" />
+          <PlayerCard id="EX1_258" count="2" />
+          <PlayerCard id="GVG_037" count="2" />
+          <Reward id="BRM_011" count="2" />
+        </Encounter>
+        <Reward id="BRM_027" count="1" />
+      </Wing>
+      <Wing title="Пик Черной горы" titleEn="Blackrock Spire" gold="700">
+        <Encounter scenario="325" version="1" mode="normal" board="7" title="Вождь Омокк" titleEn="Highlord Omokk" hero="BRMA07_1" power="BRMA07_2">
+          <Card id="CS2_188" count="2" />
+          <Card id="CS2_200" count="2" />
+          <Card id="CS2_189" count="2" />
+          <Card id="EX1_096" count="2" />
+          <Card id="GVG_112" count="1" />
+          <Card id="GVG_065" count="3" />
+          <Card id="CS2_197" count="2" />
+          <Card id="GVG_088" count="2" />
+          <Card id="GVG_066" count="2" />
+          <Card id="CS2_103" count="2" />
+          <Card id="EX1_603" count="2" />
+          <Card id="GVG_054" count="2" />
+          <Card id="BRMA_01" count="3" />
+          <Card id="BRMA07_3" count="3" />
+          <Reward id="BRM_014" count="2" />
+        </Encounter>
+        <Encounter scenario="326" version="1" mode="normal" board="7" title="Генерал Драккисат" titleEn="General Drakkisath" hero="BRMA08_1" power="BRMA08_2">
+          <Card id="CS2_029" count="2" />
+          <Card id="CS2_032" count="2" />
+          <Card id="EX1_345" count="2" />
+          <Card id="EX1_312" count="2" />
+          <Card id="FP1_021" count="2" />
+          <Card id="EX1_407" count="1" />
+          <Card id="GVG_069" count="3" />
+          <Card id="EX1_116" count="1" />
+          <Card id="CS2_200" count="2" />
+          <Card id="BRM_024" count="2" />
+          <Card id="GVG_112" count="1" />
+          <Card id="EX1_577" count="1" />
+          <Card id="BRM_025" count="2" />
+          <Card id="CS2_201" count="2" />
+          <Card id="GVG_118" count="1" />
+          <Card id="CS2_186" count="2" />
+          <Card id="BRMA08_3" count="2" />
+          <Reward id="BRM_018" count="2" />
+        </Encounter>
+        <Encounter scenario="327" version="1" mode="normal" board="7" title="Ренд Чернорук" titleEn="Rend Blackhand" hero="BRMA09_1" power="BRMA09_2">
+          <Requires id="BRMA09_2t" />
+          <Requires id="BRMA09_3" />
+          <Requires id="BRMA09_3t" />
+          <Requires id="BRMA09_4" />
+          <Requires id="BRMA09_4t" />
+          <Requires id="BRMA09_5" />
+          <Requires id="BRMA09_5t" />
+          <Card id="BRM_003" count="2" />
+          <Card id="BRM_018" count="2" />
+          <Card id="BRM_004" count="2" />
+          <Card id="EX1_408" count="2" />
+          <Card id="CS2_104" count="2" />
+          <Card id="BRM_015" count="2" />
+          <Card id="EX1_284" count="2" />
+          <Card id="BRM_034" count="2" />
+          <Card id="BRM_033" count="2" />
+          <Card id="BRM_022" count="2" />
+          <Card id="EX1_562" count="1" />
+          <Card id="EX1_577" count="1" />
+          <Card id="BRM_024" count="2" />
+          <Card id="EX1_043" count="2" />
+          <Card id="BRM_025" count="2" />
+          <Card id="BRMA09_6" count="2" />
+          <Reward id="BRM_022" count="2" />
+        </Encounter>
+        <Encounter scenario="344" version="1" mode="heroic" board="7" title="Вождь Омокк" titleEn="Highlord Omokk" hero="BRMA07_1H" power="BRMA07_2H" armor="15">
+          <Card id="CS2_188" count="2" />
+          <Card id="CS2_200" count="2" />
+          <Card id="CS2_189" count="2" />
+          <Card id="EX1_096" count="2" />
+          <Card id="GVG_112" count="1" />
+          <Card id="GVG_065" count="3" />
+          <Card id="CS2_197" count="2" />
+          <Card id="GVG_088" count="2" />
+          <Card id="GVG_066" count="2" />
+          <Card id="CS2_103" count="2" />
+          <Card id="EX1_603" count="2" />
+          <Card id="GVG_054" count="2" />
+          <Card id="BRMA_01" count="3" />
+          <Card id="BRMA07_3" count="3" />
+        </Encounter>
+        <Encounter scenario="345" version="1" mode="heroic" board="7" title="Генерал Драккисат" titleEn="General Drakkisath" hero="BRMA08_1H" power="BRMA08_2H" armor="30">
+          <Requires id="CS2_077" />
+          <Card id="CS2_032" count="2" />
+          <Card id="EX1_345" count="2" />
+          <Card id="NEW1_005" count="2" />
+          <Card id="GVG_088" count="2" />
+          <Card id="CS2_077" count="2" />
+          <Card id="EX1_312" count="2" />
+          <Card id="CS2_200" count="2" />
+          <Card id="CS2_201" count="2" />
+          <Card id="BRM_024" count="2" />
+          <Card id="GVG_079" count="2" />
+          <Card id="BRM_026" count="2" />
+          <Card id="CS2_162" count="2" />
+          <Card id="EX1_577" count="1" />
+          <Card id="GVG_118" count="1" />
+          <Card id="CS2_186" count="2" />
+          <Card id="BRMA08_3" count="2" />
+        </Encounter>
+        <Encounter scenario="361" version="1" mode="heroic" board="7" title="Ренд Чернорук" titleEn="Rend Blackhand" hero="BRMA09_1H" power="BRMA09_2H" armor="15">
+          <Requires id="BRMA09_2Ht" />
+          <Requires id="BRMA09_3H" />
+          <Requires id="BRMA09_3Ht" />
+          <Requires id="BRMA09_4H" />
+          <Requires id="BRMA09_4Ht" />
+          <Requires id="BRMA09_5H" />
+          <Requires id="BRMA09_5Ht" />
+          <Card id="BRM_003" count="2" />
+          <Card id="BRM_018" count="2" />
+          <Card id="BRM_004" count="2" />
+          <Card id="EX1_408" count="2" />
+          <Card id="CS2_104" count="2" />
+          <Card id="BRM_015" count="2" />
+          <Card id="EX1_284" count="2" />
+          <Card id="BRM_034" count="2" />
+          <Card id="BRM_033" count="2" />
+          <Card id="BRM_022" count="2" />
+          <Card id="EX1_562" count="1" />
+          <Card id="EX1_577" count="1" />
+          <Card id="BRM_024" count="2" />
+          <Card id="EX1_043" count="2" />
+          <Card id="BRM_025" count="2" />
+          <Card id="BRMA09_6" count="2" />
+        </Encounter>
+        <Encounter scenario="336" version="1" mode="class" board="7" title="Жрец" titleEn="Priest" hero="BRMA08_1" power="BRMA08_2" playerHero="HERO_09">
+          <Card id="CS2_029" count="2" />
+          <Card id="CS2_032" count="2" />
+          <Card id="EX1_345" count="2" />
+          <Card id="EX1_312" count="2" />
+          <Card id="FP1_021" count="2" />
+          <Card id="EX1_407" count="1" />
+          <Card id="GVG_069" count="3" />
+          <Card id="EX1_116" count="1" />
+          <Card id="CS2_200" count="2" />
+          <Card id="BRM_024" count="2" />
+          <Card id="GVG_112" count="1" />
+          <Card id="EX1_577" count="1" />
+          <Card id="BRM_025" count="2" />
+          <Card id="CS2_201" count="2" />
+          <Card id="GVG_118" count="1" />
+          <Card id="CS2_186" count="2" />
+          <Card id="BRMA08_3" count="2" />
+          <PlayerCard id="BRM_017" count="3" />
+          <PlayerCard id="EX1_622" count="2" />
+          <PlayerCard id="EX1_284" count="2" />
+          <PlayerCard id="GVG_014" count="1" />
+          <PlayerCard id="EX1_624" count="2" />
+          <PlayerCard id="GVG_008" count="2" />
+          <PlayerCard id="FP1_010" count="1" />
+          <PlayerCard id="GVG_112" count="1" />
+          <PlayerCard id="EX1_623" count="2" />
+          <PlayerCard id="GVG_110" count="1" />
+          <PlayerCard id="GVG_118" count="1" />
+          <PlayerCard id="BRM_031" count="1" />
+          <PlayerCard id="GVG_079" count="2" />
+          <PlayerCard id="NEW1_038" count="1" />
+          <PlayerCard id="FP1_013" count="1" />
+          <PlayerCard id="GVG_114" count="1" />
+          <PlayerCard id="EX1_561" count="1" />
+          <PlayerCard id="EX1_563" count="1" />
+          <PlayerCard id="GVG_116" count="1" />
+          <PlayerCard id="EX1_562" count="1" />
+          <PlayerCard id="EX1_572" count="1" />
+          <PlayerCard id="NEW1_030" count="1" />
+          <Reward id="BRM_004" count="2" />
+        </Encounter>
+        <Encounter scenario="357" version="1" mode="class" board="7" title="Друид" titleEn="Druid" hero="BRMA09_1" power="BRMA09_2" playerHero="HERO_06">
+          <Requires id="BRMA09_2t" />
+          <Requires id="BRMA09_3" />
+          <Requires id="BRMA09_3t" />
+          <Requires id="BRMA09_4" />
+          <Requires id="BRMA09_4t" />
+          <Requires id="BRMA09_5" />
+          <Requires id="BRMA09_5t" />
+          <Card id="BRM_003" count="2" />
+          <Card id="BRM_018" count="2" />
+          <Card id="BRM_004" count="2" />
+          <Card id="EX1_408" count="2" />
+          <Card id="CS2_104" count="2" />
+          <Card id="BRM_015" count="2" />
+          <Card id="EX1_284" count="2" />
+          <Card id="BRM_034" count="2" />
+          <Card id="BRM_033" count="2" />
+          <Card id="BRM_022" count="2" />
+          <Card id="EX1_562" count="1" />
+          <Card id="EX1_577" count="1" />
+          <Card id="BRM_024" count="2" />
+          <Card id="EX1_043" count="2" />
+          <Card id="BRM_025" count="2" />
+          <Card id="BRMA09_6" count="2" />
+          <PlayerCard id="GVG_041" count="2" />
+          <PlayerCard id="BRM_010" count="3" />
+          <PlayerCard id="EX1_169" count="2" />
+          <PlayerCard id="EX1_160" count="2" />
+          <PlayerCard id="CS2_011" count="2" />
+          <PlayerCard id="BRM_009" count="4" />
+          <PlayerCard id="EX1_005" count="1" />
+          <PlayerCard id="EX1_093" count="3" />
+          <PlayerCard id="FP1_003" count="3" />
+          <PlayerCard id="FP1_002" count="3" />
+          <PlayerCard id="CS2_196" count="2" />
+          <PlayerCard id="BRM_025" count="3" />
+          <Reward id="BRM_009" count="2" />
+        </Encounter>
+        <Reward id="BRM_029" count="1" />
+      </Wing>
+      <Wing title="Логово Крыла Тьмы" titleEn="Blackwing Lair" gold="700">
+        <Encounter scenario="328" version="1" mode="normal" board="7" title="Бритвосмерт" titleEn="Razorgore" hero="BRMA10_1" power="BRMA10_3">
+          <BossMinion id="BRMA10_4" />
+          <Requires id="BRMA10_3e" />
+          <Requires id="BRMA10_5" />
+          <Card id="EX1_284" count="1" />
+          <Card id="BRM_034" count="2" />
+          <Card id="BRM_033" count="2" />
+          <Card id="BRM_024" count="2" />
+          <Card id="NEW1_023" count="2" />
+          <Card id="CS2_121" count="2" />
+          <Card id="BRM_026" count="2" />
+          <Card id="BRM_025" count="2" />
+          <Card id="CS2_124" count="2" />
+          <Card id="BRM_003" count="2" />
+          <Card id="BRM_018" count="1" />
+          <Card id="BRM_004" count="2" />
+          <Card id="CS2_046" count="2" />
+          <Card id="CS2_063" count="2" />
+          <Card id="EX1_603" count="2" />
+          <Card id="BRMA_01" count="2" />
+          <Reward id="BRM_015" count="2" />
+        </Encounter>
+        <Encounter scenario="329" version="1" mode="normal" board="7" title="Валестраз" titleEn="Vaelastrasz" hero="BRMA11_1" power="BRMA11_2">
+          <Card id="GVG_095" count="2" />
+          <Card id="EX1_043" count="2" />
+          <Card id="BRM_025" count="2" />
+          <Card id="EX1_620" count="2" />
+          <Card id="GVG_121" count="2" />
+          <Card id="EX1_161" count="2" />
+          <Card id="EX1_277" count="2" />
+          <Card id="BRM_003" count="2" />
+          <Card id="BRM_007" count="2" />
+          <Card id="EX1_319" count="2" />
+          <Card id="CS2_063" count="2" />
+          <Card id="GVG_045" count="2" />
+          <Card id="EX1_607" count="2" />
+          <Card id="BRMA11_3" count="4" />
+          <Reward id="BRM_002" count="2" />
+        </Encounter>
+        <Encounter scenario="330" version="1" mode="normal" board="7" title="Хромаггус" titleEn="Chromaggus" hero="BRMA12_1" power="BRMA12_2">
+          <Requires id="BRMA12_3" />
+          <Requires id="BRMA12_4" />
+          <Requires id="BRMA12_5" />
+          <Requires id="BRMA12_6" />
+          <Requires id="BRMA12_7" />
+          <Card id="EX1_570" count="2" />
+          <Card id="CS2_005" count="2" />
+          <Card id="EX1_578" count="2" />
+          <Card id="CS2_012" count="2" />
+          <Card id="BRM_003" count="2" />
+          <Card id="BRM_018" count="2" />
+          <Card id="BRM_033" count="2" />
+          <Card id="BRM_024" count="2" />
+          <Card id="NEW1_023" count="2" />
+          <Card id="BRM_026" count="2" />
+          <Card id="EX1_043" count="2" />
+          <Card id="NEW1_020" count="2" />
+          <Card id="BRMA12_8t" count="4" />
+          <Card id="BRMA_01" count="2" />
+          <Reward id="BRM_026" count="2" />
+        </Encounter>
+        <Encounter scenario="331" version="1" mode="normal" board="7" title="Лорд Виктор Нефарий" titleEn="Lord Victor Nefarius" hero="BRMA13_1" power="BRMA13_2">
+          <Requires id="BRMA13_3" />
+          <Requires id="BRMA13_4" />
+          <Requires id="BRMA13_5" />
+          <Requires id="BRMA13_6" />
+          <Requires id="BRMA13_7" />
+          <Requires id="BRMA13_8" />
+          <Card id="BRM_034" count="2" />
+          <Card id="BRM_033" count="2" />
+          <Card id="BRM_020" count="2" />
+          <Card id="BRM_024" count="2" />
+          <Card id="NEW1_023" count="2" />
+          <Card id="BRM_026" count="2" />
+          <Card id="EX1_043" count="2" />
+          <Card id="BRM_025" count="2" />
+          <Card id="EX1_570" count="2" />
+          <Card id="CS2_005" count="2" />
+          <Card id="BRM_003" count="2" />
+          <Card id="BRM_018" count="2" />
+          <Card id="BRM_004" count="2" />
+          <Card id="CS2_114" count="2" />
+          <Card id="BRM_030t" count="2" />
+          <Reward id="BRM_012" count="2" />
+        </Encounter>
+        <Encounter scenario="346" version="1" mode="heroic" board="7" title="Бритвосмерт" titleEn="Razorgore" hero="BRMA10_1H" power="BRMA10_3H" armor="15">
+          <BossMinion id="BRMA10_4H" />
+          <Requires id="BRMA10_3e" />
+          <Requires id="BRMA10_5H" />
+          <Card id="EX1_284" count="1" />
+          <Card id="BRM_034" count="2" />
+          <Card id="BRM_033" count="2" />
+          <Card id="BRM_024" count="2" />
+          <Card id="NEW1_023" count="2" />
+          <Card id="CS2_121" count="2" />
+          <Card id="BRM_026" count="2" />
+          <Card id="BRM_025" count="2" />
+          <Card id="CS2_124" count="2" />
+          <Card id="BRM_003" count="2" />
+          <Card id="BRM_018" count="1" />
+          <Card id="BRM_004" count="2" />
+          <Card id="CS2_046" count="2" />
+          <Card id="CS2_063" count="2" />
+          <Card id="EX1_603" count="2" />
+          <Card id="BRMA_01" count="2" />
+        </Encounter>
+        <Encounter scenario="347" version="1" mode="heroic" board="7" title="Валестраз" titleEn="Vaelastrasz" hero="BRMA11_1H" power="BRMA11_2H" armor="15">
+          <Card id="GVG_095" count="2" />
+          <Card id="EX1_043" count="2" />
+          <Card id="BRM_025" count="2" />
+          <Card id="EX1_620" count="2" />
+          <Card id="GVG_121" count="2" />
+          <Card id="EX1_161" count="2" />
+          <Card id="EX1_277" count="2" />
+          <Card id="BRM_003" count="2" />
+          <Card id="BRM_007" count="2" />
+          <Card id="EX1_319" count="2" />
+          <Card id="CS2_063" count="2" />
+          <Card id="GVG_045" count="2" />
+          <Card id="EX1_607" count="2" />
+          <Card id="BRMA11_3" count="4" />
+        </Encounter>
+        <Encounter scenario="348" version="1" mode="heroic" board="7" title="Хромаггус" titleEn="Chromaggus" hero="BRMA12_1H" power="BRMA12_2H">
+          <Requires id="BRMA12_3H" />
+          <Requires id="BRMA12_4H" />
+          <Requires id="BRMA12_5H" />
+          <Requires id="BRMA12_6H" />
+          <Requires id="BRMA12_7H" />
+          <Card id="EX1_570" count="2" />
+          <Card id="CS2_005" count="2" />
+          <Card id="CS2_012" count="2" />
+          <Card id="CS2_032" count="2" />
+          <Card id="BRM_018" count="2" />
+          <Card id="BRM_033" count="2" />
+          <Card id="BRM_024" count="2" />
+          <Card id="NEW1_023" count="2" />
+          <Card id="BRM_026" count="2" />
+          <Card id="EX1_043" count="2" />
+          <Card id="EX1_561" count="1" />
+          <Card id="EX1_562" count="1" />
+          <Card id="EX1_560" count="1" />
+          <Card id="BRMA12_8t" count="4" />
+          <Card id="BRMA_01" count="3" />
+        </Encounter>
+        <Encounter scenario="349" version="1" mode="heroic" board="7" title="Лорд Виктор Нефарий" titleEn="Lord Victor Nefarius" hero="BRMA13_1H" power="BRMA13_2H">
+          <Requires id="BRMA13_3H" />
+          <Requires id="BRMA13_4H" />
+          <Requires id="BRMA13_5" />
+          <Requires id="BRMA13_6" />
+          <Requires id="BRMA13_7" />
+          <Requires id="BRMA13_8" />
+          <Card id="BRM_034" count="2" />
+          <Card id="BRM_033" count="2" />
+          <Card id="BRM_024" count="2" />
+          <Card id="NEW1_023" count="2" />
+          <Card id="BRM_026" count="2" />
+          <Card id="EX1_043" count="2" />
+          <Card id="BRM_025" count="2" />
+          <Card id="EX1_570" count="2" />
+          <Card id="CS2_005" count="2" />
+          <Card id="BRM_003" count="2" />
+          <Card id="CS2_032" count="2" />
+          <Card id="BRM_018" count="2" />
+          <Card id="BRM_004" count="2" />
+          <Card id="CS2_114" count="2" />
+          <Card id="BRM_030t" count="2" />
+        </Encounter>
+        <Encounter scenario="359" version="1" mode="class" board="7" title="Чернокнижник" titleEn="Warlock" hero="BRMA10_1" power="BRMA10_3" playerHero="HERO_07">
+          <BossMinion id="BRMA10_4" />
+          <Requires id="BRMA10_3e" />
+          <Requires id="BRMA10_5" />
+          <Card id="EX1_284" count="1" />
+          <Card id="BRM_034" count="2" />
+          <Card id="BRM_033" count="2" />
+          <Card id="BRM_024" count="2" />
+          <Card id="NEW1_023" count="2" />
+          <Card id="CS2_121" count="2" />
+          <Card id="BRM_026" count="2" />
+          <Card id="BRM_025" count="2" />
+          <Card id="CS2_124" count="2" />
+          <Card id="BRM_003" count="2" />
+          <Card id="BRM_018" count="1" />
+          <Card id="BRM_004" count="2" />
+          <Card id="CS2_046" count="2" />
+          <Card id="CS2_063" count="2" />
+          <Card id="EX1_603" count="2" />
+          <Card id="BRMA_01" count="2" />
+          <PlayerCard id="EX1_596" count="2" />
+          <PlayerCard id="GVG_019" count="2" />
+          <PlayerCard id="BRM_005" count="3" />
+          <PlayerCard id="EX1_319" count="2" />
+          <PlayerCard id="GVG_100" count="2" />
+          <PlayerCard id="BRM_006" count="3" />
+          <PlayerCard id="EX1_323" count="1" />
+          <PlayerCard id="GVG_021" count="1" />
+          <PlayerCard id="GVG_018" count="2" />
+          <PlayerCard id="EX1_304" count="3" />
+          <PlayerCard id="FP1_022" count="2" />
+          <PlayerCard id="CS2_065" count="2" />
+          <PlayerCard id="CS2_188" count="1" />
+          <PlayerCard id="EX1_093" count="1" />
+          <PlayerCard id="EX1_162" count="3" />
+          <Reward id="BRM_005" count="2" />
+        </Encounter>
+        <Encounter scenario="358" version="1" mode="class" board="7" title="Разбойник" titleEn="Rogue" hero="BRMA11_1" power="BRMA11_2" playerHero="HERO_03">
+          <Card id="GVG_095" count="2" />
+          <Card id="EX1_043" count="2" />
+          <Card id="BRM_025" count="2" />
+          <Card id="EX1_620" count="2" />
+          <Card id="GVG_121" count="2" />
+          <Card id="EX1_161" count="2" />
+          <Card id="EX1_277" count="2" />
+          <Card id="BRM_003" count="2" />
+          <Card id="BRM_007" count="2" />
+          <Card id="EX1_319" count="2" />
+          <Card id="CS2_063" count="2" />
+          <Card id="GVG_045" count="2" />
+          <Card id="EX1_607" count="2" />
+          <Card id="BRMA11_3" count="4" />
+          <PlayerCard id="CS2_076" count="2" />
+          <PlayerCard id="CS2_072" count="4" />
+          <PlayerCard id="BRM_008" count="2" />
+          <PlayerCard id="CS2_074" count="2" />
+          <PlayerCard id="EX1_613" count="1" />
+          <PlayerCard id="EX1_124" count="2" />
+          <PlayerCard id="BRM_007" count="4" />
+          <PlayerCard id="EX1_145" count="6" />
+          <PlayerCard id="EX1_581" count="3" />
+          <PlayerCard id="CS2_075" count="2" />
+          <PlayerCard id="NEW1_004" count="2" />
+          <Reward id="BRM_008" count="2" />
+        </Encounter>
+        <Reward id="BRM_031" count="1" />
+      </Wing>
+      <Wing title="Тайная лаборатория" titleEn="The Hidden Laboratory" gold="700">
+        <Encounter scenario="332" version="1" mode="normal" board="7" title="«Омнитрон»" titleEn="Omnotron" hero="BRMA14_1" power="BRMA14_2">
+          <Requires id="BRMA14_3" />
+          <Requires id="BRMA14_4" />
+          <Requires id="BRMA14_5" />
+          <Requires id="BRMA14_6" />
+          <Requires id="BRMA14_7" />
+          <Requires id="BRMA14_8" />
+          <Requires id="BRMA14_9" />
+          <Requires id="BRMA14_10" />
+          <Card id="EX1_277" count="1" />
+          <Card id="GVG_001" count="2" />
+          <Card id="GVG_027" count="2" />
+          <Card id="EX1_245" count="2" />
+          <Card id="GVG_069" count="2" />
+          <Card id="EX1_089" count="2" />
+          <Card id="GVG_091" count="2" />
+          <Card id="GVG_082" count="2" />
+          <Card id="GVG_013" count="2" />
+          <Card id="EX1_025" count="2" />
+          <Card id="GVG_107" count="2" />
+          <Card id="GVG_006" count="2" />
+          <Card id="GVG_103" count="2" />
+          <Card id="GVG_102" count="2" />
+          <Card id="BRMA14_11" count="2" />
+          <Card id="BRMA14_12" count="1" />
+          <Reward id="BRM_025" count="2" />
+        </Encounter>
+        <Encounter scenario="333" version="1" mode="normal" board="7" title="Малориак" titleEn="Maloriak" hero="BRMA15_1" power="BRMA15_2">
+          <Requires id="BRMA15_4" />
+          <Requires id="EX1_059e" />
+          <Card id="EX1_287" count="2" />
+          <Card id="FP1_018" count="2" />
+          <Card id="NEW1_012" count="2" />
+          <Card id="CS2_022" count="2" />
+          <Card id="CS2_061" count="2" />
+          <Card id="GVG_045" count="2" />
+          <Card id="CS2_065" count="2" />
+          <Card id="EX1_066" count="2" />
+          <Card id="EX1_059" count="2" />
+          <Card id="BRM_024" count="2" />
+          <Card id="EX1_564" count="2" />
+          <Card id="tt_004" count="2" />
+          <Card id="FP1_004" count="2" />
+          <Card id="FP1_012" count="2" />
+          <Card id="BRMA15_3" count="2" />
+          <Reward id="BRM_034" count="2" />
+        </Encounter>
+        <Encounter scenario="334" version="1" mode="normal" board="7" title="Атрамед" titleEn="Atramedes" hero="BRMA16_1" power="BRMA16_2">
+          <Requires id="BRMA16_3e" />
+          <Requires id="BRMA16_5" />
+          <Requires id="BRMA16_5e" />
+          <Requires id="BRMA16_4" />
+          <Card id="BRM_003" count="2" />
+          <Card id="BRM_001" count="2" />
+          <Card id="BRM_004" count="2" />
+          <Card id="EX1_284" count="2" />
+          <Card id="EX1_059" count="2" />
+          <Card id="BRM_033" count="2" />
+          <Card id="EX1_046" count="2" />
+          <Card id="BRM_024" count="2" />
+          <Card id="BRM_022" count="2" />
+          <Card id="BRM_028" count="1" />
+          <Card id="NEW1_023" count="1" />
+          <Card id="FP1_002" count="2" />
+          <Card id="EX1_562" count="1" />
+          <Card id="EX1_043" count="2" />
+          <Card id="BRM_025" count="2" />
+          <Card id="BRMA14_12" count="1" />
+          <Card id="BRMA16_3" count="2" />
+          <Reward id="BRM_024" count="2" />
+        </Encounter>
+        <Encounter scenario="335" version="1" mode="normal" board="7" title="Нефариан" titleEn="Nefarian" hero="BRMA17_2" power="BRMA17_5" armor="10">
+          <Requires id="BRMA17_3" />
+          <Requires id="BRMA17_6" />
+          <Requires id="BRMA17_8" />
+          <Requires id="BRMA17_9" />
+          <Card id="BRM_003" count="2" />
+          <Card id="BRM_004" count="2" />
+          <Card id="EX1_316" count="2" />
+          <Card id="EX1_303" count="2" />
+          <Card id="EX1_308" count="2" />
+          <Card id="BRM_033" count="3" />
+          <Card id="BRM_031" count="1" />
+          <Card id="BRM_022" count="2" />
+          <Card id="BRM_020" count="2" />
+          <Card id="BRM_024" count="2" />
+          <Card id="FP1_007" count="2" />
+          <Card id="EX1_043" count="2" />
+          <Card id="BRM_025" count="2" />
+          <Card id="BRMA17_4" count="2" />
+          <Card id="BRM_030t" count="2" />
+          <Reward id="BRM_020" count="2" />
+        </Encounter>
+        <Encounter scenario="350" version="1" mode="heroic" board="7" title="«Омнитрон»" titleEn="Omnotron" hero="BRMA14_1H" power="BRMA14_2H" armor="15">
+          <Requires id="BRMA14_3" />
+          <Requires id="BRMA14_4H" />
+          <Requires id="BRMA14_5H" />
+          <Requires id="BRMA14_6H" />
+          <Requires id="BRMA14_7H" />
+          <Requires id="BRMA14_8H" />
+          <Requires id="BRMA14_9H" />
+          <Requires id="BRMA14_10H" />
+          <Card id="EX1_277" count="1" />
+          <Card id="GVG_001" count="2" />
+          <Card id="GVG_027" count="2" />
+          <Card id="EX1_245" count="2" />
+          <Card id="GVG_069" count="2" />
+          <Card id="EX1_089" count="2" />
+          <Card id="GVG_091" count="2" />
+          <Card id="GVG_082" count="2" />
+          <Card id="GVG_013" count="2" />
+          <Card id="EX1_025" count="2" />
+          <Card id="GVG_107" count="2" />
+          <Card id="GVG_006" count="2" />
+          <Card id="GVG_103" count="2" />
+          <Card id="GVG_102" count="2" />
+          <Card id="BRMA14_11" count="2" />
+          <Card id="BRMA14_12" count="1" />
+        </Encounter>
+        <Encounter scenario="351" version="1" mode="heroic" board="7" title="Малориак" titleEn="Maloriak" hero="BRMA15_1H" power="BRMA15_2H" armor="15">
+          <Requires id="BRMA15_4" />
+          <Requires id="BRMA15_2He" />
+          <Requires id="EX1_059e" />
+          <Card id="EX1_287" count="2" />
+          <Card id="FP1_018" count="2" />
+          <Card id="NEW1_012" count="2" />
+          <Card id="CS2_022" count="2" />
+          <Card id="CS2_061" count="2" />
+          <Card id="GVG_045" count="2" />
+          <Card id="CS2_065" count="2" />
+          <Card id="EX1_066" count="2" />
+          <Card id="EX1_059" count="2" />
+          <Card id="BRM_024" count="2" />
+          <Card id="EX1_564" count="2" />
+          <Card id="tt_004" count="2" />
+          <Card id="FP1_004" count="2" />
+          <Card id="FP1_012" count="2" />
+          <Card id="BRMA15_3" count="2" />
+        </Encounter>
+        <Encounter scenario="352" version="1" mode="heroic" board="7" title="Атрамед" titleEn="Atramedes" hero="BRMA16_1H" power="BRMA16_2H" armor="15">
+          <Requires id="BRMA16_3e" />
+          <Requires id="BRMA16_5" />
+          <Requires id="BRMA16_5e" />
+          <Card id="BRM_003" count="2" />
+          <Card id="BRM_001" count="2" />
+          <Card id="BRM_004" count="2" />
+          <Card id="EX1_284" count="2" />
+          <Card id="EX1_059" count="2" />
+          <Card id="BRM_033" count="2" />
+          <Card id="EX1_046" count="2" />
+          <Card id="BRM_024" count="2" />
+          <Card id="BRM_022" count="2" />
+          <Card id="BRM_028" count="1" />
+          <Card id="NEW1_023" count="1" />
+          <Card id="FP1_002" count="2" />
+          <Card id="EX1_562" count="1" />
+          <Card id="EX1_043" count="2" />
+          <Card id="BRM_025" count="2" />
+          <Card id="BRMA14_12" count="1" />
+          <Card id="BRMA16_3" count="2" />
+        </Encounter>
+        <Encounter scenario="362" version="1" mode="heroic" board="7" title="Нефариан" titleEn="Nefarian" hero="BRMA17_2H" power="BRMA17_5H" armor="30">
+          <Requires id="BRMA17_3H" />
+          <Requires id="BRMA17_6H" />
+          <Requires id="BRMA17_8H" />
+          <Requires id="BRMA17_9" />
+          <Card id="BRM_003" count="2" />
+          <Card id="BRM_004" count="2" />
+          <Card id="EX1_316" count="2" />
+          <Card id="EX1_303" count="2" />
+          <Card id="EX1_308" count="2" />
+          <Card id="BRM_033" count="3" />
+          <Card id="BRM_031" count="1" />
+          <Card id="BRM_022" count="2" />
+          <Card id="BRM_020" count="2" />
+          <Card id="BRM_024" count="2" />
+          <Card id="FP1_007" count="2" />
+          <Card id="EX1_043" count="2" />
+          <Card id="BRM_025" count="2" />
+          <Card id="BRMA17_4" count="2" />
+          <Card id="BRM_030t" count="2" />
+        </Encounter>
+        <Encounter scenario="353" version="1" mode="class" board="7" title="Паладин" titleEn="Paladin" hero="BRMA14_1" power="BRMA14_2" playerHero="HERO_04">
+          <Requires id="BRMA14_3" />
+          <Requires id="BRMA14_4" />
+          <Requires id="BRMA14_5" />
+          <Requires id="BRMA14_6" />
+          <Requires id="BRMA14_7" />
+          <Requires id="BRMA14_8" />
+          <Requires id="BRMA14_9" />
+          <Requires id="BRMA14_10" />
+          <Card id="EX1_277" count="1" />
+          <Card id="GVG_001" count="2" />
+          <Card id="GVG_027" count="2" />
+          <Card id="EX1_245" count="2" />
+          <Card id="GVG_069" count="2" />
+          <Card id="EX1_089" count="2" />
+          <Card id="GVG_091" count="2" />
+          <Card id="GVG_082" count="2" />
+          <Card id="GVG_013" count="2" />
+          <Card id="EX1_025" count="2" />
+          <Card id="GVG_107" count="2" />
+          <Card id="GVG_006" count="2" />
+          <Card id="GVG_103" count="2" />
+          <Card id="GVG_102" count="2" />
+          <Card id="BRMA14_11" count="2" />
+          <Card id="BRMA14_12" count="1" />
+          <PlayerCard id="EX1_382" count="2" />
+          <PlayerCard id="EX1_355" count="1" />
+          <PlayerCard id="CS2_092" count="3" />
+          <PlayerCard id="CS2_087" count="1" />
+          <PlayerCard id="EX1_363" count="2" />
+          <PlayerCard id="GVG_059" count="2" />
+          <PlayerCard id="CS2_093" count="2" />
+          <PlayerCard id="BRM_018" count="2" />
+          <PlayerCard id="EX1_371" count="1" />
+          <PlayerCard id="EX1_354" count="1" />
+          <PlayerCard id="GVG_058" count="2" />
+          <PlayerCard id="EX1_284" count="2" />
+          <PlayerCard id="BRM_033" count="3" />
+          <PlayerCard id="BRM_031" count="1" />
+          <PlayerCard id="BRM_020" count="5" />
+          <Reward id="BRM_001" count="2" />
+        </Encounter>
+        <Reward id="BRM_030" count="1" />
+      </Wing>
+    </Adventure>
+  </Era>
   <Era id="the-grand-tournament" title="The Grand Tournament" month="2015-08" />
   <Era id="the-league-of-explorers" title="The League of Explorers" month="2015-11" />
   <Era id="whispers-of-the-old-gods" title="Whispers of the Old Gods" month="2016-04" />

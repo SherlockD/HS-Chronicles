@@ -9,7 +9,7 @@ using SabberStoneCore.Campaigns;
 
 internal sealed class NativeCampaignMenu : IDisposable
 {
-    private enum Screen { Profiles, Hub, Campaign, Quests, Roadmaps, Roadmap, RoadmapThemes, Recipes, Recipe, Adventures, Wings, Bosses }
+    private enum Screen { Profiles, Hub, Campaign, Quests, Roadmaps, Roadmap, RoadmapThemes, Recipes, Recipe, Adventures, AdventureModes, Wings, Bosses, AdventureDecks }
     private const int PageSize = 5;
     private readonly CampaignRules startingRules;
     private readonly IReadOnlyDictionary<string, CampaignRules> installedRules;
@@ -22,6 +22,8 @@ internal sealed class NativeCampaignMenu : IDisposable
     private int themeLevel;
     private CampaignMetaDeck recipe;
     private Screen wingsBack;
+    private CampaignEncounterMode encounterMode;
+    private CampaignEncounter deckEncounter;
     private IGrouping<(string AdventureId, string WingTitle), CampaignEncounter> wing;
 
     internal sealed class Row
@@ -58,8 +60,9 @@ internal sealed class NativeCampaignMenu : IDisposable
         Screen.Recipes => NativeCampaignText.Local("Рецепты колод", "Deck Recipes"),
         Screen.Recipe => NativeCampaignText.Local("Недостающие карты", "Missing Cards"),
         Screen.Adventures => NativeCampaignText.Adventures,
-        Screen.Wings => AdventureTitle(adventureId),
-        Screen.Bosses => wing.Key.WingTitle,
+        Screen.Wings or Screen.AdventureModes => AdventureTitle(adventureId),
+        Screen.Bosses => NativeCampaignText.Local(wing.Key.WingTitle, wing.First().EnglishWingTitle),
+        Screen.AdventureDecks => NativeCampaignText.Local("Выберите колоду", "Choose a Deck"),
         _ => NativeCampaignText.Campaign
     };
 
@@ -107,8 +110,10 @@ internal sealed class NativeCampaignMenu : IDisposable
 
     internal bool Back()
     {
-        if (screen == Screen.Bosses) Open(Screen.Wings);
-        else if (screen == Screen.Wings) Open(wingsBack);
+        if (screen == Screen.AdventureDecks) Open(Screen.Bosses);
+        else if (screen == Screen.Bosses) Open(Screen.Wings);
+        else if (screen == Screen.Wings) Open(WingParent);
+        else if (screen == Screen.AdventureModes) Open(wingsBack);
         else if (screen == Screen.Roadmap) Open(Screen.Roadmaps);
         else if (screen == Screen.RoadmapThemes) OpenRoadmap(roadmapEra);
         else if (screen == Screen.Recipe) Open(Screen.Recipes);
@@ -131,9 +136,29 @@ internal sealed class NativeCampaignMenu : IDisposable
 
     private void OpenAdventure(string id, Screen back)
     {
-        if (NativeCampaignAdventure.TryOpen(profile, id, StartAdventure)) CloseToHub();
-        else { adventureId = id; wingsBack = back; Open(Screen.Wings); }
+        adventureId = id;
+        wingsBack = back;
+        if (Rules.Encounters.Any(e => e.AdventureId == id && e.Mode != CampaignEncounterMode.Normal))
+            Open(Screen.AdventureModes);
+        else OpenAdventureMode(CampaignEncounterMode.Normal);
     }
+
+    private void OpenAdventureMode(CampaignEncounterMode mode)
+    {
+        encounterMode = mode;
+        if (NativeCampaignAdventure.TryOpen(profile, adventureId, StartAdventure, mode)) CloseToHub();
+        else Open(Screen.Wings);
+    }
+
+    private Screen WingParent => Rules.Encounters.Any(e => e.AdventureId == adventureId &&
+        e.Mode != CampaignEncounterMode.Normal) ? Screen.AdventureModes : wingsBack;
+
+    private static string ModeTitle(CampaignEncounterMode mode) => mode switch
+    {
+        CampaignEncounterMode.ClassChallenge => NativeCampaignText.Local("Классовые испытания", "Class Challenges"),
+        CampaignEncounterMode.Heroic => NativeCampaignText.Local("Героический режим", "Heroic"),
+        _ => NativeCampaignText.Local("Обычный режим", "Normal")
+    };
 
     private void OpenRoadmap(string era)
     {
@@ -285,28 +310,44 @@ internal sealed class NativeCampaignMenu : IDisposable
                     yield return new Row("adventure." + id, AdventureTitle(id), () => OpenAdventure(id, Screen.Adventures));
                 yield return Navigate("back", NativeCampaignText.Back, Screen.Campaign);
                 break;
+            case Screen.AdventureModes:
+                foreach (var mode in Rules.Encounters.Where(e => e.AdventureId == adventureId).Select(e => e.Mode).Distinct())
+                    yield return new Row("adventure.mode." + mode, ModeTitle(mode), () => OpenAdventureMode(mode));
+                yield return Navigate("back", NativeCampaignText.Back, wingsBack);
+                break;
             case Screen.Wings:
                 foreach (var group in Rules.Encounters.Where(encounter => encounter.AdventureId == adventureId)
                     .GroupBy(encounter => (encounter.AdventureId, encounter.WingTitle)))
                 {
                     var first = group.First();
-                    bool unlocked = profile.IsAdventureUnlocked(first);
-                    string label = group.Key.WingTitle + State(group.All(profile.HasWonAdventure), unlocked);
+                    var inMode = group.Where(e => e.Mode == encounterMode).ToArray();
+                    if (inMode.Length == 0) continue;
+                    bool unlocked = inMode.Any(profile.IsAdventureUnlocked);
+                    bool forSale = first.WingGold > 0 && !profile.IsAdventureUnlocked(first) && encounterMode == CampaignEncounterMode.Normal;
+                    string label = NativeCampaignText.Local(group.Key.WingTitle, first.EnglishWingTitle) + (forSale ? NativeCampaignText.Local($" · {first.WingGold} золота", $" · {first.WingGold} gold")
+                        : State(inMode.All(profile.HasWonAdventure), unlocked));
                     yield return new Row("wing." + first.ScenarioId, label,
-                        unlocked ? () => { wing = group; Open(Screen.Bosses); } : null);
+                        unlocked ? () => { wing = group; Open(Screen.Bosses); }
+                        : forSale && profile.CanBuyWing(first) ? () => NativeCampaignAdventure.ConfirmWing(profile, first, () => Open(Screen.Wings)) : null);
                 }
-                yield return Navigate("back", NativeCampaignText.Back, wingsBack);
+                yield return Navigate("back", NativeCampaignText.Back, WingParent);
                 break;
             case Screen.Bosses:
                 bool hasDeck = profile.HasCompleteAdventureDeck;
-                foreach (var encounter in wing)
+                foreach (var encounter in wing.Where(e => e.Mode == encounterMode))
                 {
                     bool unlocked = profile.IsAdventureUnlocked(encounter);
-                    string label = (encounter.Title ?? CardName(encounter.HeroId)) + State(profile.HasWonAdventure(encounter), unlocked);
+                    string label = (encounter.Title == null ? CardName(encounter.HeroId) : NativeCampaignText.Local(encounter.Title, encounter.EnglishTitle)) +
+                        State(profile.HasWonAdventure(encounter), unlocked);
                     yield return new Row("encounter." + encounter.ScenarioId, label,
-                        unlocked && hasDeck ? () => StartAdventure(encounter) : null);
+                        unlocked && (hasDeck || encounter.PlayerHeroId != null) ? () => ChooseBoss(encounter) : null);
                 }
                 yield return Navigate("back", NativeCampaignText.Back, Screen.Wings);
+                break;
+            case Screen.AdventureDecks:
+                foreach (var row in Pages(profile.AdventureDeckChoices().Select(deck => new Row("adventure.deck." + deck.Id,
+                    deck.Name + " · " + CardName(deck.Hero), () => StartAdventure(deckEncounter, deck))))) yield return row;
+                yield return Navigate("back", NativeCampaignText.Back, Screen.Bosses);
                 break;
         }
     }
@@ -405,9 +446,21 @@ internal sealed class NativeCampaignMenu : IDisposable
         Playing = true;
     }
 
-    private void StartAdventure(CampaignEncounter encounter)
+    private void ChooseBoss(CampaignEncounter encounter)
     {
-        ClientBridge.StartCampaignAdventure(profile, encounter, CardName(encounter.HeroId), NewSeed(), ReturnFromMatch);
+        if (NativeCampaignAdventure.UsesDeckPicker(encounter))
+        {
+            deckEncounter = encounter;
+            Open(Screen.AdventureDecks);
+        }
+        else StartAdventure(encounter, null);
+    }
+
+    private void StartAdventure(CampaignEncounter encounter, NativeCampaignProfile.SavedDeck deck)
+    {
+        if (encounter.PlayerHeroId == null && !NativeCampaignAdventure.UsesDeckPicker(encounter))
+            deck = profile.ResolveAdventureDeck(Options.Get().GetLong(global::Option.LAST_CUSTOM_DECK_CHOSEN, 0));
+        ClientBridge.StartCampaignAdventure(profile, encounter, CardName(encounter.HeroId), NewSeed(), ReturnFromMatch, deck);
         Playing = true;
     }
 

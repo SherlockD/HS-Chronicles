@@ -76,7 +76,8 @@ internal static class WildY0bM1AProof
         WildSetsProof.Case("BRM_005", (g, p, id) => {
             var friend = Summon(p, "CS2_182"); var enemy = Summon(p.Opponent, "CS2_182");
             var raider = Summon(p.Opponent, "CS2_168"); var imp = Summon(p, "CS2_065"); var theirDemon = Summon(p.Opponent, "CS2_065");
-            var dualId = new[] { "DINO_132", "TTN_866", "EDR_421", "CFM_637" }.Select(cardId => WildSetsProof.AllCards.FirstOrDefault(card => card.Id == cardId))
+            // Dual-tribe minions did not exist in 8311. Compare a second native Demon in that catalog.
+            var dualId = WildSetsProof.UsesBlackrockLaunchRules ? "BRM_006" : new[] { "DINO_132", "TTN_866", "EDR_421", "CFM_637" }.Select(cardId => WildSetsProof.AllCards.FirstOrDefault(card => card.Id == cardId))
                 .First(card => card != null && card.Implemented && card.IsRace(Race.DEMON) && card.Races.Count > 1).Id;
             var dual = Summon(p.Opponent, dualId);
             Core2026Proof.Check(dual.Card.IsRace(Race.DEMON), "dual-race fixture is a Demon");
@@ -233,7 +234,9 @@ internal static class WildY0bM1AProof
             Core2026Proof.Check(p.Opponent.OverloadOwed == 1 && p.OverloadOwed == 6 && ((Minion)theirs).AttackDamage >= 4, "opponent Fireguard owes its own Overload");
         });
         WildSetsProof.Case("BRM_014", (g, p, id) => {
-            Core2026Proof.Check(WildSetsProof.CardById(id).Races.Contains(Race.BEAST) && WildSetsProof.CardById(id).Races.Contains(Race.ELEMENTAL), "Core Rager is an Elemental Beast");
+            var card = WildSetsProof.CardById(id);
+            Core2026Proof.Check(card.IsRace(Race.BEAST) && card.IsRace(Race.ELEMENTAL) == !WildSetsProof.UsesBlackrockLaunchRules,
+                "Core Rager uses its printed tribes for this version");
             var rager = (Minion)Play(g, p, id);
             Core2026Proof.Check(rager.AttackDamage == 7 && rager.Health == 7, "empty hand: +3/+3");
             Add(p, "CS2_182");
@@ -279,9 +282,10 @@ internal static class WildY0bM1AProof
         });
         WildSetsProof.Case("BRM_017", (g, p, id) => {
             var held = Add(p, id);
-            Core2026Proof.Check(!p.Options().Any(t => t.PlayerTaskType == PlayerTaskType.PLAY_CARD && t.Source?.Id == held.Id), "no legal play before a friendly minion has died");
+            bool canCastEmpty = WildSetsProof.UsesBlackrockLaunchRules;
+            Core2026Proof.Check(p.Options().Any(t => t.PlayerTaskType == PlayerTaskType.PLAY_CARD && t.Source?.Id == held.Id) == canCastEmpty, "empty graveyard follows the versioned play requirement");
             Kill(g, Summon(p.Opponent, "CS1_042"));
-            Core2026Proof.Check(!p.Options().Any(t => t.PlayerTaskType == PlayerTaskType.PLAY_CARD && t.Source?.Id == held.Id), "an enemy death does not count");
+            Core2026Proof.Check(p.Options().Any(t => t.PlayerTaskType == PlayerTaskType.PLAY_CARD && t.Source?.Id == held.Id) == canCastEmpty, "an enemy death does not alter availability");
             var buffed = Summon(p, "CS2_179"); buffed.Damage = 1; Play(g, p, "CS2_104", buffed); buffed.Silence(); Kill(g, buffed);
             Core2026Proof.Check(p.Options().Any(t => t.PlayerTaskType == PlayerTaskType.PLAY_CARD && t.Source?.Id == held.Id), "a friendly death makes it playable");
             Twin(g, p, held, null, "Resurrect");

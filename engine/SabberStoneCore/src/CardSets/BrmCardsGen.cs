@@ -11,6 +11,7 @@
 // MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 // GNU Affero General Public License for more details.
 #endregion
+using System;
 using System.Collections.Generic;
 using SabberStoneCore.Auras;
 using SabberStoneCore.Enchants;
@@ -67,7 +68,7 @@ namespace SabberStoneCore.CardSets
 
 		}
 
-		private static void Druid(IDictionary<string, CardDef> cards)
+		private static void Druid(IDictionary<string, CardDef> cards, Func<string, Card> resolve)
 		{
 			// ----------------------------------------- MINION - DRUID
 			// [BRM_009] Volcanic Lumberer - COST:9 [ATK:7/HP:8]
@@ -95,12 +96,12 @@ namespace SabberStoneCore.CardSets
 			// --------------------------------------------------------
 			cards.Add("BRM_010", new CardDef(new Power
 			{
-				PowerTask = new TransformTask("OG_044b", EntityType.SOURCE)
+				PowerTask = new TransformTask(resolve("OG_044b"), EntityType.SOURCE)
 			}));
 
 		}
 
-		private static void DruidNonCollect(IDictionary<string, CardDef> cards)
+		private static void DruidNonCollect(IDictionary<string, CardDef> cards, Func<string, Card> resolve)
 		{
 			// ----------------------------------------- MINION - DRUID
 			// [BRM_010t] Druid of the Flame (*) - COST:3 [ATK:5/HP:2]
@@ -128,7 +129,7 @@ namespace SabberStoneCore.CardSets
 			// --------------------------------------------------------
 			cards.Add("BRM_010a", new CardDef(new Power
 			{
-				PowerTask = new TransformTask("BRM_010t", EntityType.SOURCE)
+				PowerTask = new TransformTask(resolve("BRM_010t"), EntityType.SOURCE)
 			}));
 
 			// ------------------------------------------ SPELL - DRUID
@@ -139,12 +140,12 @@ namespace SabberStoneCore.CardSets
 			// --------------------------------------------------------
 			cards.Add("BRM_010b", new CardDef(new Power
 			{
-				PowerTask = new TransformTask("BRM_010t2", EntityType.SOURCE)
+				PowerTask = new TransformTask(resolve("BRM_010t2"), EntityType.SOURCE)
 			}));
 
 		}
 
-		private static void Hunter(IDictionary<string, CardDef> cards)
+		private static void Hunter(IDictionary<string, CardDef> cards, Func<string, Card> resolve)
 		{
 			// ---------------------------------------- MINION - HUNTER
 			// [BRM_014] Core Rager - COST:4 [ATK:4/HP:4]
@@ -159,7 +160,7 @@ namespace SabberStoneCore.CardSets
 			{
 				PowerTask = ComplexTask.Create(
 						new ConditionTask(EntityType.SOURCE, SelfCondition.IsHandEmpty),
-						new FlagTask(true, new AddEnchantmentTask("BRM_014e", EntityType.SOURCE))),
+						new FlagTask(true, new AddEnchantmentTask(resolve("BRM_014e"), EntityType.SOURCE))),
 			}));
 
 			// ----------------------------------------- SPELL - HUNTER
@@ -185,7 +186,7 @@ namespace SabberStoneCore.CardSets
 
 		}
 
-		private static void HunterNonCollect(IDictionary<string, CardDef> cards)
+		private static void HunterNonCollect(IDictionary<string, CardDef> cards, Func<string, Enchant> enchant)
 		{
 			// ----------------------------------- ENCHANTMENT - HUNTER
 			// [BRM_014e] Power Rager (*) - COST:0
@@ -195,7 +196,7 @@ namespace SabberStoneCore.CardSets
 			// --------------------------------------------------------
 			cards.Add("BRM_014e", new CardDef(new Power
 			{
-				Enchant = Enchants.Enchants.GetAutoEnchantFromText("BRM_014e")
+				Enchant = enchant("BRM_014e")
 			}));
 
 		}
@@ -240,7 +241,7 @@ namespace SabberStoneCore.CardSets
 
 		//}
 
-		private static void Paladin(IDictionary<string, CardDef> cards)
+		private static void Paladin(IDictionary<string, CardDef> cards, Func<string, Card> resolve)
 		{
 			// --------------------------------------- MINION - PALADIN
 			// [BRM_018] Dragon Consort - COST:5 [ATK:5/HP:5]
@@ -253,7 +254,7 @@ namespace SabberStoneCore.CardSets
 			// --------------------------------------------------------
 			cards.Add("BRM_018", new CardDef(new Power
 			{
-				PowerTask = new AddEnchantmentTask("BRM_018e", EntityType.SOURCE)
+				PowerTask = new AddEnchantmentTask(resolve("BRM_018e"), EntityType.SOURCE)
 			}));
 
 			// ---------------------------------------- SPELL - PALADIN
@@ -288,7 +289,7 @@ namespace SabberStoneCore.CardSets
 			}));
 		}
 
-		private static void Priest(IDictionary<string, CardDef> cards)
+		private static void Priest(IDictionary<string, CardDef> cards, Func<string, Card> resolve)
 		{
 			// ---------------------------------------- MINION - PRIEST
 			// [BRM_004] Twilight Whelp - COST:1 [ATK:2/HP:1]
@@ -303,7 +304,7 @@ namespace SabberStoneCore.CardSets
 			{
 				PowerTask = ComplexTask.Create(
 						new ConditionTask(EntityType.SOURCE, SelfCondition.IsDragonInHand),
-						new FlagTask(true, new AddEnchantmentTask("BRM_004e", EntityType.SOURCE)))
+						new FlagTask(true, new AddEnchantmentTask(resolve("BRM_004e"), EntityType.SOURCE)))
 			}) { Configure = card => card.PoweredUpWhen(SabberStoneCore.Model.LegacyPoweredUpRules.HoldingDragon) });
 
 			// ----------------------------------------- SPELL - PRIEST
@@ -362,7 +363,7 @@ namespace SabberStoneCore.CardSets
 			}));
 		}
 
-		private static void Shaman(IDictionary<string, CardDef> cards)
+		private static void Shaman(IDictionary<string, CardDef> cards, Func<string, Card> resolve)
 		{
 			// ---------------------------------------- MINION - SHAMAN
 			// [BRM_012] Fireguard Destroyer - COST:4 [ATK:3/HP:6]
@@ -379,7 +380,7 @@ namespace SabberStoneCore.CardSets
 			{
 				PowerTask = ComplexTask.Create(
 					new MathRandTask(1, 4),
-					new AddEnchantmentTask("BRM_012e", EntityType.SOURCE, true))
+					new AddEnchantmentTask(resolve("BRM_012e"), EntityType.SOURCE, true))
 			}));
 
 			// ----------------------------------------- SPELL - SHAMAN
@@ -410,7 +411,7 @@ namespace SabberStoneCore.CardSets
 
 		//}
 
-		private static void Warlock(IDictionary<string, CardDef> cards)
+		private static void Warlock(IDictionary<string, CardDef> cards, Func<string, Card> resolve)
 		{
 			// --------------------------------------- MINION - WARLOCK
 			// [BRM_006] Imp Gang Boss - COST:3 [ATK:2/HP:4]
@@ -423,7 +424,7 @@ namespace SabberStoneCore.CardSets
 				Trigger = new Trigger(TriggerType.TAKE_DAMAGE)
 				{
 					TriggerSource = TriggerSource.SELF,
-					SingleTask = new SummonTask("BRM_006t", SummonSide.RIGHT)
+					SingleTask = new SummonTask(SummonSide.RIGHT, resolve("BRM_006t"))
 				}
 			}));
 
@@ -489,7 +490,7 @@ namespace SabberStoneCore.CardSets
 
 		}
 
-		private static void Neutral(IDictionary<string, CardDef> cards)
+		private static void Neutral(IDictionary<string, CardDef> cards, Func<string, Card> resolve)
 		{
 			// --------------------------------------- MINION - NEUTRAL
 			// [BRM_019] Grim Patron - COST:5 [ATK:3/HP:3]
@@ -503,7 +504,7 @@ namespace SabberStoneCore.CardSets
 				{
 					TriggerSource = TriggerSource.SELF,
 					Condition = SelfCondition.IsNotDead,
-					SingleTask = new SummonTask("BRM_019", SummonSide.RIGHT),
+					SingleTask = new SummonTask(SummonSide.RIGHT, resolve("BRM_019")),
 				}
 			}));
 
@@ -518,7 +519,7 @@ namespace SabberStoneCore.CardSets
 				Trigger = new Trigger(TriggerType.CAST_SPELL)
 				{
 					TriggerSource = TriggerSource.FRIENDLY_SPELL_CASTED_ON_THE_OWNER,
-					SingleTask = new AddEnchantmentTask("BRM_020e", EntityType.SOURCE)
+					SingleTask = new AddEnchantmentTask(resolve("BRM_020e"), EntityType.SOURCE)
 				}
 			}));
 
@@ -533,7 +534,7 @@ namespace SabberStoneCore.CardSets
 				Trigger = new Trigger(TriggerType.TAKE_DAMAGE)
 				{
 					TriggerSource = TriggerSource.SELF,
-					SingleTask = new SummonTask("BRM_004t", SummonSide.RIGHT)
+					SingleTask = new SummonTask(SummonSide.RIGHT, resolve("BRM_004t"))
 				}
 			}));
 
@@ -550,7 +551,7 @@ namespace SabberStoneCore.CardSets
 			{
 				PowerTask = ComplexTask.Create(
 					new ConditionTask(EntityType.OP_HERO, SelfCondition.IsHealth(15, RelaSign.LEQ)),
-					new FlagTask(true, new AddEnchantmentTask("BRM_024e", EntityType.SOURCE))),
+					new FlagTask(true, new AddEnchantmentTask(resolve("BRM_024e"), EntityType.SOURCE))),
 			}));
 
 			// --------------------------------------- MINION - NEUTRAL
@@ -592,7 +593,7 @@ namespace SabberStoneCore.CardSets
 			// --------------------------------------------------------
 			cards.Add("BRM_027", new CardDef(new Power
 			{
-				DeathrattleTask = new ReplaceHeroTask("BRM_027h", "BRM_027p", removeSource: false),
+				DeathrattleTask = new ReplaceHeroTask(resolve("BRM_027h"), null, resolve("BRM_027p"), removeSource: false),
 			}));
 
 			// --------------------------------------- MINION - NEUTRAL
@@ -608,7 +609,7 @@ namespace SabberStoneCore.CardSets
 			{
 				Trigger = new Trigger(TriggerType.TURN_END)
 				{
-					SingleTask = new AddEnchantmentTask("BRM_028e", EntityType.HAND)
+					SingleTask = new AddEnchantmentTask(resolve("BRM_028e"), EntityType.HAND)
 				}
 			}));
 
@@ -680,7 +681,7 @@ namespace SabberStoneCore.CardSets
 			{
 				PowerTask = ComplexTask.Create(
 					new ConditionTask(EntityType.SOURCE, SelfCondition.IsDragonInHand),
-					new FlagTask(true, new AddEnchantmentTask("BRM_033e", EntityType.SOURCE)))
+					new FlagTask(true, new AddEnchantmentTask(resolve("BRM_033e"), EntityType.SOURCE)))
 			}));
 
 			// --------------------------------------- MINION - NEUTRAL
@@ -704,7 +705,7 @@ namespace SabberStoneCore.CardSets
 
 		}
 
-		private static void NeutralNonCollect(IDictionary<string, CardDef> cards)
+		private static void NeutralNonCollect(IDictionary<string, CardDef> cards, Func<string, Enchant> enchant)
 		{
 			// ---------------------------------- ENCHANTMENT - NEUTRAL
 			// [BRM_004e] Twilight Endurance (*) - COST:0
@@ -747,7 +748,7 @@ namespace SabberStoneCore.CardSets
 			// --------------------------------------------------------
 			cards.Add("BRM_024e", new CardDef(new Power
 			{
-				Enchant = Enchants.Enchants.GetAutoEnchantFromText("BRM_024e")
+				Enchant = enchant("BRM_024e")
 			}));
 
 			// ---------------------------------- ENCHANTMENT - NEUTRAL
@@ -769,7 +770,7 @@ namespace SabberStoneCore.CardSets
 			// --------------------------------------------------------
 			cards.Add("BRM_033e", new CardDef(new Power
 			{
-				Enchant = Enchants.Enchants.GetAutoEnchantFromText("BRM_033e")
+				Enchant = enchant("BRM_033e")
 			}));
 
 			// --------------------------------------- MINION - NEUTRAL
@@ -800,28 +801,31 @@ namespace SabberStoneCore.CardSets
 
 		}
 
-		public static void AddAll(Dictionary<string, CardDef> cards)
+		public static void AddAll(Dictionary<string, CardDef> cards) =>
+			AddAll(cards, Cards.FromId, Enchants.Enchants.GetAutoEnchantFromText);
+
+		internal static void AddAll(Dictionary<string, CardDef> cards, Func<string, Card> resolve, Func<string, Enchant> enchant)
 		{
 			Heroes(cards);
 			HeroPowers(cards);
-			Druid(cards);
-			DruidNonCollect(cards);
-			Hunter(cards);
-			HunterNonCollect(cards);
+			Druid(cards, resolve);
+			DruidNonCollect(cards, resolve);
+			Hunter(cards, resolve);
+			HunterNonCollect(cards, enchant);
 			Mage(cards);
 			//MageNonCollect(cards);
-			Paladin(cards);
+			Paladin(cards, resolve);
 			PaladinNonCollect(cards);
-			Priest(cards);
+			Priest(cards, resolve);
 			//PriestNonCollect(cards);
 			Rogue(cards);
-			Shaman(cards);
+			Shaman(cards, resolve);
 			//ShamanNonCollect(cards);
-			Warlock(cards);
+			Warlock(cards, resolve);
 			WarlockNonCollect(cards);
 			Warrior(cards);
-			Neutral(cards);
-			NeutralNonCollect(cards);
+			Neutral(cards, resolve);
+			NeutralNonCollect(cards, enchant);
 		}
 	}
 }

@@ -16,6 +16,8 @@ Run either suite using `python tests/run.py --suite campaign-preview` or `--suit
 With the client libraries installed, `--suite campaign-packets` starts a Classic match, completes the mulligan and
 plays Coldlight Oracle through native options. It checks R7 on the serialized packets, the opposing overdraw and the
 privacy of the opposing deck. It also checks the byte representation and order of normalized burn rows.
+The same suite builds with preview resources, starts all 43 Blackrock scenarios through the native packet path,
+checks the mulligan and legal options, and plays the pre-nerf Grim Patron combo through a face attack by the new copy.
 
 ## Wild scenarios by campaign catalog
 

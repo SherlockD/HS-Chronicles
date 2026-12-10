@@ -800,6 +800,7 @@ namespace SabberStoneCore.Model
         internal void CheckDeadHeroes()
         {
             Actions.CorpseRules.ResurrectHeroes(this);
+            Campaigns.CampaignBlackrockEncounter.ResolvePhase(this);
 			// check dead heroes here again (TODO)
 			if (State != State.COMPLETE)
 			{
@@ -918,6 +919,7 @@ namespace SabberStoneCore.Model
 			}
 
 			// set next step
+            Campaigns.CampaignBlackrockEncounter.AfterShuffle(this);
 			NextStep = Step.BEGIN_DRAW;
 		}
 
@@ -1104,6 +1106,7 @@ namespace SabberStoneCore.Model
 		{
             if (!Actions.ObjectiveRules.Start(CurrentPlayer)) return;
 			Actions.HandTimelineRules.ControllerStart(CurrentPlayer);
+            Campaigns.CampaignBlackrockEncounter.TurnStart(this);
 			//CurrentPlayer.TurnStart = true;
 
 			//Game.TaskQueue.StartEvent();
@@ -1483,6 +1486,7 @@ namespace SabberStoneCore.Model
 			}
 
             Actions.CorpseRules.ResurrectHeroes(this);
+            Campaigns.CampaignBlackrockEncounter.ResolvePhase(this);
 
 			if (Player1.Hero.ToBeDestroyed)
 			{
@@ -1550,6 +1554,7 @@ namespace SabberStoneCore.Model
 			for (int i = auras.Count - 1; i >= 0; i--)
 				auras[i].Update();
 
+            Campaigns.CampaignBlackrockEncounter.HatchEggs(this);
             Actions.Generic.RefreshRetainedSpells(this);
             CardSets.Client.Sets.Isiset.Refresh(this);
             Actions.DormantRules.CheckConditions(this);

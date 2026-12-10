@@ -54,7 +54,9 @@ namespace SabberStoneCore.Actions
 			=> delegate (Controller c, int amount)
 			{
 				// Patch 29.0: temporary Mana may go above maximum Mana (The Coin at 10/10 gives 11/10).
-				c.TemporaryMana += amount;
+				if (Campaigns.CampaignBlackrockEncounter.IntenseGaze(c.Game))
+                    amount = Math.Min(amount, Math.Max(0, c[GameTag.MAXRESOURCES] - c.RemainingMana));
+                c.TemporaryMana += amount;
 				return true;
 			};
 

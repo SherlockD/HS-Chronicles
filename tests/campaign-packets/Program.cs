@@ -7,6 +7,7 @@ using EngineEntity = SabberStoneCore.Model.Entities.Entity;
 using EngineZone = SabberStoneCore.Enums.Zone;
 
 BurnTransitionChecks.Run();
+BlackrockPacketProof.Run();
 
 const int seed = 17;
 var ids = new Dictionary<string, int>();

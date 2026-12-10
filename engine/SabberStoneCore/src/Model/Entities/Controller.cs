@@ -328,6 +328,7 @@ namespace SabberStoneCore.Model.Entities
 			Hero previousHero = Hero;
 			if  (Hero != null)
 			{
+                Campaigns.CampaignBlackrockEncounter.DetachGaze(Hero.HeroPower);
 				SetasideZone.MoveTo(Hero, SetasideZone.Count);
 				SetasideZone.MoveTo(Hero.HeroPower, SetasideZone.Count);
 				//Hero[GameTag.EXHAUSTED] = 0;
@@ -496,7 +497,8 @@ namespace SabberStoneCore.Model.Entities
 				GenerateAttackTargets();
 
 				for (int i = 0; i < attackTargets.Length; i++)
-					allOptions.Add(MinionAttackTask.Any(this, minion, attackTargets[i], skipPrePhase));
+					if (Campaigns.CampaignBlackrockEncounter.MoiraAllows(minion, attackTargets[i]))
+                        allOptions.Add(MinionAttackTask.Any(this, minion, attackTargets[i], skipPrePhase));
 
 				if (isOpHeroValidAttackTarget && !(minion.CantAttackHeroes || minion.AttackableByRush))
 					allOptions.Add(MinionAttackTask.Any(this, minion, Opponent.Hero, skipPrePhase));

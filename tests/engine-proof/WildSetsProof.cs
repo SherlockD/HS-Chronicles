@@ -18,7 +18,8 @@ internal static class WildSetsProof
     private static bool inventoryOnly;
 
     internal static bool RunsLegacyChecks => !inventoryOnly && campaign == null;
-    internal static bool UsesGvgLaunchRules => campaign?.Id == "goblins-vs-gnomes";
+    internal static bool UsesBlackrockLaunchRules => campaign?.Id == "blackrock-mountain";
+    internal static bool UsesGvgLaunchRules => campaign?.Id == "goblins-vs-gnomes" || UsesBlackrockLaunchRules;
 
     internal static bool Includes(string id) => !inventoryOnly && (selectedIds == null || selectedIds.Contains(id));
 

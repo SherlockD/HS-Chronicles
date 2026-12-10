@@ -1,0 +1,6 @@
+<Content cards="blackrock-mountain" rules="blackrock-mountain-local" heroes="blackrock-mountain-local-heroes" collection="blackrock-mountain-local-starter" economy="blackrock-mountain-local-economy" opponents="blackrock-mountain-local-opponents" ladder="goblins-vs-gnomes" metaDeckGroup="2" classicMissions="true" adventureMissions="true">
+  <Pack offer="classic" clientBooster="CLASSIC" />
+  <Pack offer="gvg" clientBooster="GOBLINS_VS_GNOMES" reward="true" />
+  <Adventure id="blackrock-mountain" />
+  <MetaDeck id="brm-patron-warrior" />
+</Content>

@@ -27,6 +27,7 @@ namespace SabberStoneCore.Loader
 			public string EffectId;
 			public string HeroPowerId;
 			public string ClientId;
+			public CardType? ClientType;
 		}
 
 		internal sealed class Document
@@ -155,6 +156,7 @@ namespace SabberStoneCore.Loader
 						case "textHash": SkipString(); break; // For the client drift check only.
 						case "effect" when _campaign: entity.EffectId = Str(); break;
 						case "heroPower" when _campaign: entity.HeroPowerId = Str(); break;
+						case "clientType" when _campaign: entity.ClientType = (CardType)Int(); break;
 						case "clientId" when _campaign: entity.ClientId = Str(); break;
 						case "tags": tags = Pairs(); break;
 						case "refs": entity.ReferencedTags = Pairs(); break;

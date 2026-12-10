@@ -40,12 +40,12 @@ internal static class PublicHandKnowledge
                 known.Remove(residence.EntityId); appearances.Remove(residence.EntityId);
             }
             if (fact is HistoryCardFact actor && publicCards.TryGetValue(fact.Sequence, out var visible)) {
-                var definition = Cards.FromAssetId(visible.DbfId);
+                var definition = game.CardByAssetId(visible.DbfId);
                 // Casting/playing a Secret is face down. Summons and non-Secret plays are public.
                 if (!definition.IsSecret && (visible is CardPlayedFact || visible is MinionSummonedFact || visible is MinionDiedFact))
                     appearances[actor.EntityId] = definition.Id;
             }
-            if (fact is MinionFormChangedFact form) appearances[form.NewEntityId] = Cards.FromAssetId(form.NewDefinition.DbfId).Id;
+            if (fact is MinionFormChangedFact form) appearances[form.NewEntityId] = game.CardByAssetId(form.NewDefinition.DbfId).Id;
             if (!(fact is HandEnteredFact hand) || hand.ControllerId != enemy.Id) continue;
             known.Remove(hand.EntityId);
             string id = null, opaqueQuest = null;
@@ -62,13 +62,13 @@ internal static class PublicHandKnowledge
                 && appearances.TryGetValue(hand.SourceId, out string creator)) {
                 // A fixed public generator (Mukla, etc.) reveals the product by its rules, unlike Discover/random draws.
                 // shortcut: custom generator recipes need explicit public observations before their products become known.
-                var task = Cards.FromId(creator).Power?.PowerTask as AddCardTo;
+                var task = game.CardById(creator).Power?.PowerTask as AddCardTo;
                 if (task != null) id = ((SabberStoneCore.Model.Card)generatedCard.GetValue(task)).Id;
             }
             if (id == null) continue;
-            int cost = Cards.FromId(id).Cost;
+            int cost = game.CardById(id).Cost;
             if (hand.FromZone == EngineZone.PLAY && appearances.TryGetValue(hand.SourceId, out string source)) {
-                var match = discount.Match((Cards.FromId(source).Text ?? "").Replace('_', ' '));
+                var match = discount.Match((game.CardById(source).Text ?? "").Replace('_', ' '));
                 if (match.Success) cost = Math.Max(0, cost + int.Parse(match.Groups[1].Value)
                     * (match.Groups[2].Value.Equals("less", StringComparison.OrdinalIgnoreCase) ? -1 : 1));
             }
@@ -120,7 +120,7 @@ internal static class PublicHandKnowledge
                 || !full.Entity.Tags.TryGetValue(GameTag.CONTROLLER, out int controller) || controller != enemy.PlayerId
                 || !full.Entity.Tags.TryGetValue(GameTag.ZONE, out int zone) || zone != (int)EngineZone.HAND) continue;
             var promise = pending.Dequeue(); string id = promise.Reward;
-            result[full.Entity.Id] = new Card { Id = id, Cost = Cards.FromId(id).Cost, OpaqueQuest = id == "ICC_828t" ? promise.Quest : null };
+            result[full.Entity.Id] = new Card { Id = id, Cost = game.CardById(id).Cost, OpaqueQuest = id == "ICC_828t" ? promise.Quest : null };
             // The public halves automatically combine when both are held; no Discover selection is inspected.
             string other = id == "TLC_817t3" ? "TLC_817t4" : id == "TLC_817t4" ? "TLC_817t3" : null;
             if (other != null && result.Values.Any(c => c.Id == other)) pending.Enqueue(("TLC_817t5", promise.Quest));

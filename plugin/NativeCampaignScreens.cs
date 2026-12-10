@@ -31,6 +31,7 @@ internal static class NativeCampaignScreens
     private static Dictionary<int, int> boosters = new Dictionary<int, int>();
     private static (List<NetCache.BoosterCard> Cards, int Count, bool Delivered) boosterResponse;
     private static bool publishing, openingPack, tournamentInitialized;
+    private static bool adventureDecksPublished;
     internal static bool OpeningPack => PackScene && openingPack;
 
     private static NativeCampaignProfile Profile => NativeCampaignHub.Profile;
@@ -113,7 +114,11 @@ internal static class NativeCampaignScreens
         // The crafting dialog adds its pending transactions to this settled balance.
         // Match rewards can change it without changing the profile or its rules.
         Publish(new NetCache.NetCacheArcaneDustBalance { Balance = Profile.Dust });
-        if (projectedProfile == Profile && projectedRules == Profile.Rules) return;
+        if (projectedProfile == Profile && projectedRules == Profile.Rules)
+        {
+            if (adventureDecksPublished) PublishDecks();
+            return;
+        }
         var rules = Profile.Rules;
         campaignByNative = rules.Cards.All.Where(card => card.Collectible)
             .GroupBy(card => CollectionCardId(card.Id)).ToDictionary(group => group.Key,
@@ -237,13 +242,20 @@ internal static class NativeCampaignScreens
         log.LogInfo("CAMPAIGN_NATIVE tournament decks=" + Profile.SavedDecks.Count);
     }
 
-    internal static void PublishDecks()
+    internal static void PublishDecks() => PublishDecks(Profile.SavedDecks, FormatType.FT_STANDARD);
+
+    internal static void PublishAdventureDecks(IReadOnlyList<NativeCampaignProfile.SavedDeck> choices) =>
+        PublishDecks(choices, FormatType.FT_WILD);
+
+    private static void PublishDecks(IReadOnlyList<NativeCampaignProfile.SavedDeck> decks, FormatType format)
     {
         var headers = new NetCache.NetCacheDecks();
         var contents = new List<PegasusUtil.DeckContents>();
-        foreach (var saved in Profile.SavedDecks)
+        foreach (var saved in decks)
         {
-            headers.Decks.Add(DeckHeader(saved));
+            var header = DeckHeader(saved);
+            header.FormatType = format;
+            headers.Decks.Add(header);
             var deck = new PegasusUtil.DeckContents { DeckId = saved.Id, Success = true };
             foreach (var row in CardStacks(saved.Cards, saved.GoldenCards))
                 deck.Cards.Add(new DeckCardData
@@ -254,10 +266,11 @@ internal static class NativeCampaignScreens
             contents.Add(deck);
         }
         var manager = CollectionManager.Get();
-        foreach (long id in manager.GetDecks().Keys.Except(Profile.SavedDecks.Select(deck => deck.Id)).ToArray())
+        foreach (long id in manager.GetDecks().Keys.Except(decks.Select(deck => deck.Id)).ToArray())
             manager.OnDeckDeletedWhileOffline(id);
         Publish(headers);
         manager.OnInitialClientStateDeckContents(headers, contents);
+        adventureDecksPublished = format == FormatType.FT_WILD;
     }
 
     private static NetCache.DeckHeader DeckHeader(NativeCampaignProfile.SavedDeck deck) => new NetCache.DeckHeader
@@ -387,6 +400,11 @@ internal static class NativeCampaignScreens
 
     private static bool Play(DeckPickerTrayDisplay __instance)
     {
+        if (NativeCampaignAdventure.PickerDecks != null)
+        {
+            NativeCampaignAdventure.PlaySelectedDeck(__instance);
+            return false;
+        }
         if (!TournamentScene) return true;
         long id = __instance.GetSelectedDeckID();
         var deck = Profile.SavedDecks.FirstOrDefault(saved => saved.Id == id);
@@ -409,9 +427,10 @@ internal static class NativeCampaignScreens
 
     private static bool DecksReady(CollectionManager __instance, ref bool __result)
     {
-        if (!EraDeckScene) return true;
+        var choices = NativeCampaignAdventure.PickerDecks;
+        if (!EraDeckScene && choices == null) return true;
         // Retail checks startup rewards first. Campaign deck headers and contents are delivered together locally.
-        __result = projectedProfile == Profile && Profile.SavedDecks.All(deck => __instance.GetDeck(deck.Id)?.NetworkContentsLoaded() == true);
+        __result = projectedProfile == Profile && (choices ?? Profile.SavedDecks).All(deck => __instance.GetDeck(deck.Id)?.NetworkContentsLoaded() == true);
         return false;
     }
 
@@ -433,7 +452,7 @@ internal static class NativeCampaignScreens
 
     private static bool EraCardFormat(FormatType __0, string __1, ref bool __result)
     {
-        if (!EraDeckScene || __0 != FormatType.FT_STANDARD) return true;
+        if (!(EraDeckScene && __0 == FormatType.FT_STANDARD) && !(NativeCampaignAdventure.PickerDecks != null && __0 == FormatType.FT_WILD)) return true;
         __result = pool.Contains(__1);
         return false;
     }

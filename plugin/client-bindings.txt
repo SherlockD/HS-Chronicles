@@ -204,6 +204,7 @@ F	Assembly-CSharp	AbsDeckPickerTrayDisplay	m_heroPowerContainer	*
 F	Assembly-CSharp	AbsDeckPickerTrayDisplay	m_playButton	*
 F	Assembly-CSharp	AdjustBuyingAmount	m_decrementClickable	*
 F	Assembly-CSharp	AdjustBuyingAmount	m_incrementClickable	*
+F	Assembly-CSharp	AdventureClassChallenge	m_SelectedScenario	*
 F	Assembly-CSharp	AlertPopup	m_alertText	*
 F	Assembly-CSharp	AlertPopup	m_body	NineSliceElement
 F	Assembly-CSharp	AlertPopup	m_buttonContainer	MultiSliceElement
@@ -803,6 +804,8 @@ M	Assembly-CSharp	Actor	IsShown	System.Boolean()
 M	Assembly-CSharp	Actor	SetPortraitMaterial	System.Void(UnityEngine.Material,System.Int32)
 M	Assembly-CSharp	Actor	SetPortraitTexture	System.Void(UnityEngine.Texture)
 M	Assembly-CSharp	AdjustBuyingAmount	RefreshQuantity	()
+M	Assembly-CSharp	AdventureClassChallenge	OnNavigateBack	()
+M	Assembly-CSharp	AdventureClassChallenge	Play	()
 M	Assembly-CSharp	AdventureConfig	ChangeSubSceneToSelectedAdventure	System.Void()
 M	Assembly-CSharp	AdventureConfig	Get	AdventureConfig()
 M	Assembly-CSharp	AdventureConfig	GetMission	ScenarioDbId()
@@ -843,6 +846,7 @@ M	Assembly-CSharp	AdventureProgressMgr	OnAdventureProgress	()
 M	Assembly-CSharp	AdventureProgressMgr	OnAdventureProgress	*
 M	Assembly-CSharp	AdventureProgressMgr	SetWingAck	(System.Int32,System.Int32)
 M	Assembly-CSharp	AdventureProgressMgr	SetWingAck	*
+M	Assembly-CSharp	AdventureWing	GetWingId	WingDbId()
 M	Assembly-CSharp	AdventureWingDef	GetAdventureId	AdventureDbId()
 M	Assembly-CSharp	AdventureWingDef	GetWingId	WingDbId()
 M	Assembly-CSharp	AlertPopup	ButtonPress	*
@@ -3391,6 +3395,7 @@ T	Assembly-CSharp	AchievementCategoryDbfRecord
 T	Assembly-CSharp	AchievementSubcategoryDbfRecord		
 T	Assembly-CSharp	Actor		
 T	Assembly-CSharp	AdjustBuyingAmount		
+T	Assembly-CSharp	AdventureClassChallenge		
 T	Assembly-CSharp	AdventureConfig		
 T	Assembly-CSharp	AdventureDbId		
 T	Assembly-CSharp	AdventureMissionDbfRecord		

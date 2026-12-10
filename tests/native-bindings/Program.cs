@@ -339,6 +339,16 @@ var hooks = new[] {
     ("RewardTrackItemClaimListener", "ClaimReward", "NativeCampaignRewardTrack", "Claim")
 };
 var failures = new List<string>();
+foreach (var (owner, method, calledOwner, called) in new[] {
+    ("NativeCampaignAdventure", "ChooseBoss", "NativeCampaignScreens", "PublishAdventureDecks"),
+    ("NativeCampaignAdventure", "FindGame", "NativeCampaignAdventure", "PlaySelectedDeck"),
+    ("NativeCampaignScreens", "Play", "NativeCampaignAdventure", "PlaySelectedDeck"),
+    ("NativeCampaignAdventure", "PlaySelectedDeck", "AbsDeckPickerTrayDisplay", "GetSelectedDeckID"),
+    ("NativeCampaignMenu", "StartAdventure", "ClientBridge", "StartCampaignAdventure") })
+    if (!Calls(plugin, pluginMetadata, Method(pluginMetadata, owner, method)).Contains((calledOwner, called)))
+        failures.Add(owner + "." + method + ": adventure deck selection must reach " + calledOwner + "." + called);
+if (Calls(plugin, pluginMetadata, Method(pluginMetadata, "ClientBridge", "StartCampaignAdventure")).Contains(("Options", "GetLong")))
+    failures.Add("Starting a boss with an explicit deck must preserve the choice from the picker.");
 if (!Calls(plugin, pluginMetadata, Method(pluginMetadata, "NativeCampaignScreens", "Initialize"))
     .Contains(("NativeCampaignScreens", "InstallDeckDeletionTransport")))
     failures.Add("Campaign screen startup must install the deck deletion transport prefix.");

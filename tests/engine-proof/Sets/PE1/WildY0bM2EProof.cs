@@ -575,7 +575,9 @@ internal static class WildY0bM2EProof
             Play(f, f.Player1, id, y);
             var m = f.Player1.BoardZone.First(x => x.Card.Id != id);
             Check(m.Card.Cost == 4 && m.Card.Type == CardType.MINION && m.Card.Collectible, "a collectible 4-cost minion: " + m.Card.Id);
-            Check(m.Damage == 0 && m.AttackDamage == m.Card.ATK, "damage and buffs are gone: " + m.Card.Id);
+            // Lightspawn immediately sets its Attack to its own Health after transformation.
+            int expectedAttack = m.Card.Id == "EX1_335" ? m.Health : m.Card.ATK;
+            Check(m.Damage == 0 && m.AttackDamage == expectedAttack, "damage and buffs are gone: " + m.Card.Id);
             seen.Add(m.Card.Id); if (m.Card.Id == "CS2_182") same++;
         }
         Check(seen.Count >= 8, "a wide pool of 4-cost minions: " + seen.Count);

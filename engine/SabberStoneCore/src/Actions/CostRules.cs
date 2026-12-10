@@ -267,6 +267,7 @@ namespace SabberStoneCore.Actions
 
         internal static int AdjustCost(Playable source, int numericCost)
         {
+            if (source.Zone?.Type == Zone.HAND && Campaigns.CampaignBlackrockEncounter.IntenseGaze(source.Game)) return 1;
             int amount = Math.Max(0, numericCost - CthunRules.CostReduction(source));
             foreach (var rule in source.Game.CostState.Rules)
                 if (Matches(rule, source, amount))

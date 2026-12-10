@@ -219,6 +219,7 @@ internal static class NativeCampaignShop
             string name, description;
             if (product.CardBack is int cardBack && product.Kind == "CardBack")
             {
+                if (Profile.IsAdventureCardBack(cardBack)) continue;
                 var record = GameDbf.CardBack.GetRecord(cardBack);
                 if (record == null || !record.Enabled || record.IsRandomCardBack) continue;
                 kind = CampaignCosmeticKind.CardBack;

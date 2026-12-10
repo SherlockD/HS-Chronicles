@@ -6,18 +6,22 @@ internal static class CampaignPackageProof
     internal static void Run()
     {
         CheckPackagedUpdate();
-        string[] eras = { "classic-2014", "curse-of-naxxramas", "goblins-vs-gnomes" };
+        var eras = new List<string> { "classic-2014", "curse-of-naxxramas", "goblins-vs-gnomes" };
         var resources = new List<string>
         {
             "PlayErrors.xml", "CampaignEras.xml", "Facts.curse-of-naxxramas.encounters.json"
         };
+#if CAMPAIGN_PREVIEW
+        eras.Add("blackrock-mountain");
+        resources.Add("Facts.blackrock-mountain.encounters.json");
+#endif
         foreach (var era in eras)
         {
             resources.Add("CampaignContent." + era + ".xml");
             resources.Add("CampaignRules." + era + "-local.xml");
             resources.Add("Facts." + era + ".json");
             resources.Add("CampaignStats." + era + "-stats.xml");
-            resources.Add("CampaignLadder." + era + ".xml");
+            if (era != "blackrock-mountain") resources.Add("CampaignLadder." + era + ".xml");
         }
 
         const string prefix = "SabberStoneCore.Resources.";

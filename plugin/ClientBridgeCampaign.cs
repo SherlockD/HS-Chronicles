@@ -53,12 +53,11 @@ internal static partial class ClientBridge
     }
 
     internal static void StartCampaignAdventure(NativeCampaignProfile profile, CampaignEncounter encounter, string opponentName,
-        int seed, Action<string, bool> onReturn)
+        int seed, Action<string, bool> onReturn, NativeCampaignProfile.SavedDeck deck)
     {
         if (!profile.IsAdventureUnlocked(encounter))
             throw new InvalidOperationException("The encounter is unavailable in this era.");
-        var deck = profile.ResolveAdventureDeck(Options.Get().GetLong(global::Option.LAST_CUSTOM_DECK_CHOSEN, 0));
-        StartCampaignGame(profile, deck != null, seed, () => profile.StartAdventure(encounter, seed, deck, opponentName), onReturn, encounter,
+        StartCampaignGame(profile, deck != null || encounter.PlayerHeroId != null, seed, () => profile.StartAdventure(encounter, seed, deck, opponentName), onReturn, encounter,
             goldenCards: deck?.GoldenCards);
     }
 
@@ -136,6 +135,8 @@ internal static partial class ClientBridge
         if (reward.Gold > 0) lines.Add(NativeCampaignText.Local($"Золото ×{reward.Gold}", $"Gold ×{reward.Gold}"));
         if (reward.Dust > 0) lines.Add(NativeCampaignText.Local($"Чародейская пыль ×{reward.Dust}", $"Arcane Dust ×{reward.Dust}"));
         lines.AddRange(reward.Cards.Select(card => CampaignRewardLabel(session.Profile.Rules, card)));
+        if (reward.CardBackId > 0) lines.Add(GameDbf.CardBack.GetRecord(reward.CardBackId)?.Name?.GetString()
+            ?? NativeCampaignText.Local("Рубашка карт", "Card back"));
         return lines.Count == 0 ? null : string.Join("\n", lines);
     }
 
@@ -214,7 +215,7 @@ internal static partial class ClientBridge
                     NativeMatch.TransportCardId(session.Profile.Rules.Cards.ClientIdFor(card.CardId) ?? card.CardId),
                     TAG_PREMIUM.NORMAL, card.Copies));
                 if (NativeRewardUI.BeginCampaignRewards(session.Native.MatchId, screen, reward.Gold, reward.Dust, cards,
-                    opened => { if (ReferenceEquals(campaign, session)) EndCampaignMatch(opened ? null : CampaignRewardSummary(session)); }))
+                    opened => { if (ReferenceEquals(campaign, session)) EndCampaignMatch(opened ? null : CampaignRewardSummary(session)); }, reward.CardBackId))
                     return false;
             }
             catch (Exception error) { log.LogWarning("CAMPAIGN_REWARD_PRESENTATION " + error); }

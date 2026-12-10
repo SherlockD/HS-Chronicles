@@ -38,8 +38,7 @@ namespace SabberStoneCore.Campaigns
         public CampaignLadder LadderOpponents { get; }
         public IReadOnlyList<CampaignMetaDeck> MetaDecks { get; }
         public IReadOnlyList<CampaignEncounter> Encounters { get; }
-        private readonly Dictionary<CampaignEncounter, CampaignEncounter> _previousEncounters =
-            new Dictionary<CampaignEncounter, CampaignEncounter>();
+        private readonly HashSet<CampaignEncounter> _encounterSet;
 
         private CampaignRules(CampaignEra era, CampaignEraContent content, CampaignCardCatalog cards, XElement root,
             Func<string, CampaignRules> previousRevision)
@@ -150,31 +149,21 @@ namespace SabberStoneCore.Campaigns
                 .SelectMany(adventure => adventure.Encounters).ToArray());
             if (Encounters.Select(encounter => encounter.ScenarioId).Distinct().Count() != Encounters.Count)
                 throw Invalid("Duplicate encounter scenario in " + EraId);
-            foreach (var adventure in Encounters.GroupBy(encounter => encounter.AdventureId))
-            {
-                CampaignEncounter previous = null;
-                foreach (var encounter in adventure)
-                {
-                    _previousEncounters.Add(encounter, previous);
-                    ResolveEncounter(encounter);
-                    previous = encounter;
-                }
-            }
+            _encounterSet = Encounters.ToHashSet();
+            foreach (var encounter in Encounters) ResolveEncounter(encounter);
         }
 
-        internal bool CanStartEncounter(CampaignEncounter encounter, Func<CampaignEncounter, bool> hasWon) =>
-            encounter != null && _previousEncounters.TryGetValue(encounter, out var previous) &&
-            (previous == null || hasWon(previous));
+        internal bool HasEncounter(CampaignEncounter encounter) => encounter != null && _encounterSet.Contains(encounter);
 
         internal (Card Hero, IReadOnlyList<Card> Deck) ResolveEncounter(CampaignEncounter encounter)
         {
-            if (encounter == null || !_previousEncounters.ContainsKey(encounter))
+            if (!HasEncounter(encounter))
                 throw new InvalidOperationException("The encounter is unavailable in " + EraId);
             var hero = Cards.FromId(encounter.HeroId);
             var power = Cards.FromId(encounter.HeroPowerId);
             if (hero?.Type != CardType.HERO || hero.Health <= 0 || HeroIds.Contains(hero.Id) ||
                 power?.Type != CardType.HERO_POWER || hero[GameTag.HERO_POWER] != power.AssetId ||
-                (power.HideStat ? power.Power?.Trigger == null : power.Power?.PowerTask == null))
+                (power.HideStat ? power.Power?.Trigger == null && power.Power?.Aura == null : power.Power?.PowerTask == null))
                 throw Invalid("Invalid boss or hero power for scenario " + encounter.ScenarioId);
             int bossDeckSize = encounter.BossDeckSize ?? DeckSize;
             if (encounter.Deck.Values.Sum(count => (long)count) != bossDeckSize ||
@@ -183,13 +172,12 @@ namespace SabberStoneCore.Campaigns
                 encounter.PlayerBoard.Count > 7 || encounter.BossBoard.Count > 7 ||
                 encounter.PlayerBoard.Concat(encounter.BossBoard).Any(id => Cards.FromId(id)?.Type != CardType.MINION))
                 throw Invalid("Incomplete deck or dependencies for scenario " + encounter.ScenarioId);
-            var deck = new List<Card>(bossDeckSize);
-            foreach (var row in encounter.Deck)
+            var deck = ScenarioDeck(encounter.Deck);
+            if (encounter.Mode == CampaignEncounterMode.ClassChallenge)
             {
-                var card = Cards.FromId(row.Key);
-                if (card?.Implemented != true || !(card.Type is CardType.MINION or CardType.SPELL or CardType.WEAPON))
-                    throw Invalid("Invalid boss deck card " + row.Key);
-                deck.AddRange(Enumerable.Repeat(card, row.Value));
+                if (!HeroIds.Contains(encounter.PlayerHeroId) || encounter.PlayerDeck.Values.Sum(count => (long)count) != DeckSize)
+                    throw Invalid("Invalid class challenge deck for scenario " + encounter.ScenarioId);
+                ScenarioDeck(encounter.PlayerDeck);
             }
             foreach (var reward in encounter.Rewards)
             {
@@ -198,6 +186,19 @@ namespace SabberStoneCore.Campaigns
                     throw Invalid("Invalid reward " + reward.CardId + " for scenario " + encounter.ScenarioId);
             }
             return (hero, deck.AsReadOnly());
+        }
+
+        internal List<Card> ScenarioDeck(IReadOnlyDictionary<string, int> counts)
+        {
+            var deck = new List<Card>();
+            foreach (var row in counts)
+            {
+                var card = Cards.FromId(row.Key);
+                if (card?.Implemented != true || !(card.Type is CardType.MINION or CardType.SPELL or CardType.WEAPON))
+                    throw Invalid("Invalid scenario deck card " + row.Key);
+                deck.AddRange(Enumerable.Repeat(card, row.Value));
+            }
+            return deck;
         }
 
         private static string ResourceName(CampaignEraContent content) => "SabberStoneCore.Resources.CampaignRules." + content.RulesId + ".xml";
@@ -263,18 +264,20 @@ namespace SabberStoneCore.Campaigns
             price = default;
             if (id == null || !_craft.TryGetValue(id, out price)) return false;
             if (!golden) return true;
-            int cost = Cards.FromId(id).Rarity switch
-            {
-                Rarity.COMMON => 400,
-                Rarity.RARE => 800,
-                Rarity.EPIC => 1600,
-                Rarity.LEGENDARY => 3200,
-                _ => 0
-            };
+            int cost = GoldenCraftCost(Cards.FromId(id).Rarity);
             // Campaign crafting refunds half the price. Preserve any era restriction on selling the card.
             price = new CraftPrice(cost, price.Refund == 0 ? 0 : cost / 2);
             return cost > 0;
         }
+
+        internal static int GoldenCraftCost(Rarity rarity) => rarity switch
+        {
+            Rarity.COMMON => 400,
+            Rarity.RARE => 800,
+            Rarity.EPIC => 1600,
+            Rarity.LEGENDARY => 3200,
+            _ => 0
+        };
 
         public static CampaignRules Read(CampaignEra era, CampaignCardCatalog cards, Stream stream) =>
             Read(era, cards, stream, null);
@@ -338,8 +341,6 @@ namespace SabberStoneCore.Campaigns
             ? hero : throw new InvalidOperationException("Hero is unavailable in this era: " + id);
         internal Opponent OpponentById(string id) => id != null && _opponents.TryGetValue(id, out var opponent)
             ? opponent : throw new InvalidOperationException("Opponent is unavailable in this era: " + id);
-        internal CraftPrice Price(string id, bool golden) => TryPrice(id, golden, out var price)
-            ? price : throw new InvalidOperationException("Crafting is unavailable for " + id);
 
         internal List<Card> ResolveDeck(string heroId, IReadOnlyDictionary<string, int> rows, bool requireComplete = true)
         {

@@ -97,8 +97,15 @@ VerifyClassicTargetingAndForms();
 ClassicRulesProof.Run();
 NaxxCampaignCardsProof.Run();
 GvgCampaignProof.Run();
+#if CAMPAIGN_PREVIEW
+BlackrockCardsProof.VerifyPreview();
+BlackrockEncounterDataProof.Run();
+#endif
 GvgMissionProof.Run();
 NaxxAdventureProof.Run();
+#if CAMPAIGN_PREVIEW
+BlackrockEncounterProof.Run();
+#endif
 Console.WriteLine("Completed Classic profile and progression, rules revisions, Naxxramas cards and encounters, GvG cards, missions and packs.");
 Console.WriteLine("Campaign engine checks passed.");
 
