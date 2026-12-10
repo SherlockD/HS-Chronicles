@@ -1,7 +1,7 @@
 <CampaignLadder schemaVersion="1">
   <!-- Base lists reuse Classic training decks with the Goblins vs Gnomes rules. Budget and shop lists are campaign builds. -->
   <!-- Strength is the pilot score over 36 games per list against a shared nine-deck field. -->
-  <Deck id="gvg-basic-1" name="Воин с оружием" hero="HERO_01" plan="Warrior" group="0" firstStar="0" strength="0.3611" keepCards="CS2_106 CS2_189 CS2_172" sequence="CS2_106 CS2_105" window="Weapon">
+  <Deck id="gvg-basic-1" name="Воин с оружием" hero="HERO_01" plan="Warrior" group="0" firstStar="0" strength="0.2778" keepCards="CS2_106 CS2_189 CS2_172" sequence="CS2_106 CS2_105" window="Weapon">
     <Card id="CS2_106" count="2" />
     <Card id="CS2_105" count="2" />
     <Card id="CS2_108" count="2" />
@@ -18,7 +18,7 @@
     <Card id="CS2_179" count="2" />
     <Card id="CS2_200" count="2" />
   </Deck>
-  <Deck id="gvg-basic-2" name="Шаман с тотемами" hero="HERO_02" plan="Shaman" group="0" firstStar="0" strength="0.3889" keepCards="CS2_189 CS2_172 CS2_045" sequence="CS2_189 EX1_565" window="Board">
+  <Deck id="gvg-basic-2" name="Шаман с тотемами" hero="HERO_02" plan="Shaman" group="0" firstStar="0" strength="0.3333" keepCards="CS2_189 CS2_172 CS2_045" sequence="CS2_189 EX1_565" window="Board">
     <Card id="CS2_045" count="2" />
     <Card id="EX1_565" count="2" />
     <Card id="EX1_246" count="2" />
@@ -35,7 +35,7 @@
     <Card id="CS2_179" count="2" />
     <Card id="CS2_200" count="2" />
   </Deck>
-  <Deck id="gvg-basic-3" name="Темпо-разбойник" hero="HERO_03" plan="Tempo" group="0" firstStar="0" strength="0.3333" keepCards="CS2_072 CS2_074 CS2_189" sequence="CS2_080 CS2_074" window="Weapon">
+  <Deck id="gvg-basic-3" name="Темпо-разбойник" hero="HERO_03" plan="Tempo" group="0" firstStar="0" strength="0.3611" keepCards="CS2_072 CS2_074 CS2_189" sequence="CS2_080 CS2_074" window="Weapon">
     <Card id="CS2_072" count="2" />
     <Card id="CS2_074" count="2" />
     <Card id="CS2_075" count="2" />
@@ -69,7 +69,7 @@
     <Card id="CS2_179" count="2" />
     <Card id="CS2_200" count="2" />
   </Deck>
-  <Deck id="gvg-basic-5" name="Охотник на зверях" hero="HERO_05" plan="BeastHunter" group="0" firstStar="0" strength="0.4167" keepCards="DS1_185 DS1_175 NEW1_031" sequence="DS1_175 EX1_539" window="Pressure">
+  <Deck id="gvg-basic-5" name="Охотник на зверях" hero="HERO_05" plan="BeastHunter" group="0" firstStar="0" strength="0.3889" keepCards="DS1_185 DS1_175 NEW1_031" sequence="DS1_175 EX1_539" window="Pressure">
     <Card id="DS1_185" count="2" />
     <Card id="NEW1_031" count="2" />
     <Card id="EX1_539" count="2" />
@@ -86,7 +86,7 @@
     <Card id="CS2_179" count="2" />
     <Card id="CS2_200" count="2" />
   </Deck>
-  <Deck id="gvg-basic-6" name="Друид с ускорением" hero="HERO_06" plan="Ramp" group="0" firstStar="0" strength="0.3611" keepCards="EX1_169 CS2_013 CS2_120" sequence="EX1_169 CS2_182" window="Ramp">
+  <Deck id="gvg-basic-6" name="Друид с ускорением" hero="HERO_06" plan="Ramp" group="0" firstStar="0" strength="0.3056" keepCards="EX1_169 CS2_013 CS2_120" sequence="EX1_169 CS2_182" window="Ramp">
     <Card id="EX1_169" count="2" />
     <Card id="CS2_013" count="2" />
     <Card id="CS2_005" count="2" />
@@ -103,7 +103,7 @@
     <Card id="CS2_179" count="2" />
     <Card id="CS2_200" count="2" />
   </Deck>
-  <Deck id="gvg-basic-7" name="Чернокнижник со стола" hero="HERO_07" plan="Zoo" group="0" firstStar="0" strength="0.3611" keepCards="CS2_065 EX1_306 CS2_189" sequence="CS2_065 EX1_019" window="Board">
+  <Deck id="gvg-basic-7" name="Чернокнижник со стола" hero="HERO_07" plan="Zoo" group="0" firstStar="0" strength="0.3056" keepCards="CS2_065 EX1_306 CS2_189" sequence="CS2_065 EX1_019" window="Board">
     <Card id="EX1_308" count="2" />
     <Card id="EX1_302" count="2" />
     <Card id="CS2_065" count="2" />
@@ -120,7 +120,7 @@
     <Card id="CS2_179" count="2" />
     <Card id="CS2_200" count="2" />
   </Deck>
-  <Deck id="gvg-basic-8" name="Темпо-маг" hero="HERO_08" plan="Tempo" group="0" firstStar="0" strength="0.3611" keepCards="EX1_277 CS2_024 CS2_189" sequence="CS2_024 CS2_029" window="Pressure">
+  <Deck id="gvg-basic-8" name="Темпо-маг" hero="HERO_08" plan="Tempo" group="0" firstStar="0" strength="0.3333" keepCards="EX1_277 CS2_024 CS2_189" sequence="CS2_024 CS2_029" window="Pressure">
     <Card id="EX1_277" count="2" />
     <Card id="CS2_024" count="2" />
     <Card id="CS2_023" count="2" />
@@ -137,7 +137,7 @@
     <Card id="CS2_179" count="2" />
     <Card id="CS2_200" count="2" />
   </Deck>
-  <Deck id="gvg-basic-9" name="Жрец с лечением" hero="HERO_09" plan="Priest" group="0" firstStar="0" strength="0.5556" keepCards="CS2_235 CS2_189 CS1_130" sequence="CS2_235 CS1_112" window="Heal">
+  <Deck id="gvg-basic-9" name="Жрец с лечением" hero="HERO_09" plan="Priest" group="0" firstStar="0" strength="0.5000" keepCards="CS2_235 CS2_189 CS1_130" sequence="CS2_235 CS1_112" window="Heal">
     <Card id="CS2_235" count="2" />
     <Card id="CS2_004" count="2" />
     <Card id="CS1_130" count="2" />
@@ -171,7 +171,7 @@
     <Card id="CS2_112" count="2" />
     <Card id="FP1_012" count="2" />
   </Deck>
-  <Deck id="gvg-budget-2" name="Шаман с перегрузкой и треском" hero="HERO_02" plan="Shaman" group="1" firstStar="0" strength="0.4722" keepCards="GVG_037 EX1_245 EX1_238" sequence="GVG_037 EX1_565" window="Board">
+  <Deck id="gvg-budget-2" name="Шаман с перегрузкой и треском" hero="HERO_02" plan="Shaman" group="1" firstStar="0" strength="0.4444" keepCards="GVG_037 EX1_245 EX1_238" sequence="GVG_037 EX1_565" window="Board">
     <Card id="EX1_245" count="2" />
     <Card id="EX1_238" count="2" />
     <Card id="CS2_045" count="2" />
@@ -188,7 +188,7 @@
     <Card id="GVG_078" count="2" />
     <Card id="CS2_042" count="2" />
   </Deck>
-  <Deck id="gvg-budget-3" name="Разбойник с клинками" hero="HERO_03" plan="Backspace" group="1" firstStar="0" strength="0.3611" keepCards="CS2_072 CS2_074 GVG_023" sequence="GVG_023 GVG_022" window="Weapon">
+  <Deck id="gvg-budget-3" name="Разбойник с клинками" hero="HERO_03" plan="Backspace" group="1" firstStar="0" strength="0.3333" keepCards="CS2_072 CS2_074 GVG_023" sequence="GVG_023 GVG_022" window="Weapon">
     <Card id="CS2_072" count="2" />
     <Card id="CS2_074" count="2" />
     <Card id="GVG_023" count="2" />
@@ -205,7 +205,7 @@
     <Card id="CS2_124" count="2" />
     <Card id="EX1_278" count="2" />
   </Deck>
-  <Deck id="gvg-budget-4" name="Агро-паладин с механизмами" hero="HERO_04" plan="Shockadin" group="1" firstStar="0" strength="0.4167" keepCards="EX1_008 GVG_058 GVG_085" sequence="GVG_058 CS2_087" window="Board">
+  <Deck id="gvg-budget-4" name="Агро-паладин с механизмами" hero="HERO_04" plan="Shockadin" group="1" firstStar="0" strength="0.4444" keepCards="EX1_008 GVG_058 GVG_085" sequence="GVG_058 CS2_087" window="Board">
     <Card id="EX1_008" count="2" />
     <Card id="CS2_087" count="2" />
     <Card id="GVG_013" count="2" />
@@ -239,7 +239,7 @@
     <Card id="GVG_073" count="2" />
     <Card id="EX1_534" count="2" />
   </Deck>
-  <Deck id="gvg-budget-6" name="Друид с ускорением и механизмами" hero="HERO_06" plan="Ramp" group="1" firstStar="0" strength="0.4167" keepCards="EX1_169 CS2_013 GVG_030" sequence="EX1_169 GVG_078" window="Ramp">
+  <Deck id="gvg-budget-6" name="Друид с ускорением и механизмами" hero="HERO_06" plan="Ramp" group="1" firstStar="0" strength="0.3611" keepCards="EX1_169 CS2_013 GVG_030" sequence="EX1_169 GVG_078" window="Ramp">
     <Card id="EX1_169" count="2" />
     <Card id="CS2_013" count="2" />
     <Card id="GVG_030" count="2" />
@@ -256,7 +256,7 @@
     <Card id="CS2_200" count="2" />
     <Card id="GVG_079" count="2" />
   </Deck>
-  <Deck id="gvg-budget-7" name="Чернокнижник с тёмными бомбами" hero="HERO_07" plan="Zoo" group="1" firstStar="0" strength="0.4167" keepCards="CS2_065 EX1_319 GVG_015" sequence="FP1_007 EX1_046" window="Board">
+  <Deck id="gvg-budget-7" name="Чернокнижник с тёмными бомбами" hero="HERO_07" plan="Zoo" group="1" firstStar="0" strength="0.5833" keepCards="CS2_065 EX1_319 GVG_015" sequence="FP1_007 EX1_046" window="Board">
     <Card id="EX1_302" count="2" />
     <Card id="CS2_065" count="2" />
     <Card id="EX1_319" count="2" />
@@ -290,7 +290,7 @@
     <Card id="CS2_022" count="2" />
     <Card id="CS2_032" count="2" />
   </Deck>
-  <Deck id="gvg-budget-9" name="Жрец с избранниками Велена" hero="HERO_09" plan="Priest" group="1" firstStar="0" strength="0.4167" keepCards="CS2_235 CS2_004 GVG_011" sequence="FP1_001 GVG_010" window="Board">
+  <Deck id="gvg-budget-9" name="Жрец с избранниками Велена" hero="HERO_09" plan="Priest" group="1" firstStar="0" strength="0.5000" keepCards="CS2_235 CS2_004 GVG_011" sequence="FP1_001 GVG_010" window="Board">
     <Card id="CS2_235" count="2" />
     <Card id="CS2_004" count="2" />
     <Card id="CS1_130" count="2" />
@@ -308,7 +308,7 @@
     <Card id="FP1_023" count="2" />
   </Deck>
   <!-- The original preview recipes keep their positions because native shop product IDs use the recipe index. -->
-  <Deck id="gvg-mech-mage" name="Механизмы мага" hero="HERO_08" plan="Tempo" group="2" firstStar="60" strength="0.7222" keepCards="GVG_006 GVG_082 GVG_002" sequence="GVG_002 GVG_004" window="Removal" style="Board">
+  <Deck id="gvg-mech-mage" name="Механизмы мага" hero="HERO_08" plan="Tempo" group="2" firstStar="60" strength="0.6944" keepCards="GVG_006 GVG_082 GVG_002" sequence="GVG_002 GVG_004" window="Removal" style="Board">
     <Card id="GVG_001" count="2" />
     <Card id="GVG_002" count="2" />
     <Card id="GVG_004" count="2" />
@@ -325,7 +325,7 @@
     <Card id="CS2_029" count="2" />
     <Card id="CS2_032" count="2" />
   </Deck>
-  <Deck id="gvg-recruit-paladin" name="Серебряная Длань" hero="HERO_04" plan="Paladin" group="2" firstStar="60" strength="0.2500" keepCards="GVG_058 GVG_061 GVG_082" sequence="GVG_061 GVG_060" window="Board" style="Board">
+  <Deck id="gvg-recruit-paladin" name="Серебряная Длань" hero="HERO_04" plan="Paladin" group="2" firstStar="60" strength="0.4167" keepCards="GVG_058 GVG_061 GVG_082" sequence="GVG_061 GVG_060" window="Board" style="Board">
     <Card id="GVG_058" count="2" />
     <Card id="GVG_059" count="2" />
     <Card id="GVG_060" count="2" />
@@ -381,7 +381,7 @@
     <Card id="CS2_042" count="1" />
     <Card id="GVG_085" count="1" />
   </Deck>
-  <Deck id="gvg-oil-rogue" name="Ойл-разбойник" hero="HERO_03" plan="Miracle" group="2" firstStar="60" strength="0.2222" keepCards="CS2_072 CS2_074 GVG_023 EX1_134" sequence="GVG_022 CS2_233" window="Removal" style="Tempo">
+  <Deck id="gvg-oil-rogue" name="Ойл-разбойник" hero="HERO_03" plan="Miracle" group="2" firstStar="60" strength="0.2778" keepCards="CS2_072 CS2_074 GVG_023 EX1_134" sequence="GVG_022 CS2_233" window="Removal" style="Tempo">
     <Card id="CS2_072" count="2" />
     <Card id="CS2_074" count="2" />
     <Card id="EX1_145" count="2" />
@@ -399,7 +399,7 @@
     <Card id="FP1_030" count="1" />
     <Card id="GVG_023" count="2" />
   </Deck>
-  <Deck id="gvg-deathrattle-hunter" name="Охотник на предсмертных хрипах" hero="HERO_05" plan="BeastHunter" group="2" firstStar="60" strength="0.7222" keepCards="FP1_028 FP1_011 FP1_002" sequence="FP1_028 FP1_011" window="Board">
+  <Deck id="gvg-deathrattle-hunter" name="Охотник на предсмертных хрипах" hero="HERO_05" plan="BeastHunter" group="2" firstStar="60" strength="0.7500" keepCards="FP1_028 FP1_011 FP1_002" sequence="FP1_028 FP1_011" window="Board">
     <Card id="FP1_028" count="2" />
     <Card id="FP1_011" count="2" />
     <Card id="FP1_002" count="2" />
@@ -417,7 +417,7 @@
     <Card id="FP1_030" count="1" />
     <Card id="DS1_185" count="1" />
   </Deck>
-  <Deck id="gvg-face-hunter" name="Агро-охотник с базукой" hero="HERO_05" plan="FaceHunter" group="2" firstStar="60" strength="0.5000" keepCards="EX1_029 GVG_043 FP1_028" sequence="GVG_043 EX1_539" window="Pressure">
+  <Deck id="gvg-face-hunter" name="Агро-охотник с базукой" hero="HERO_05" plan="FaceHunter" group="2" firstStar="60" strength="0.4722" keepCards="EX1_029 GVG_043 FP1_028" sequence="GVG_043 EX1_539" window="Pressure">
     <Card id="EX1_029" count="2" />
     <Card id="EX1_010" count="2" />
     <Card id="CS2_171" count="2" />
@@ -434,7 +434,7 @@
     <Card id="EX1_089" count="2" />
     <Card id="GVG_073" count="2" />
   </Deck>
-  <Deck id="gvg-combo-druid" name="Комбо-друид с ускорением" hero="HERO_06" plan="Ramp" group="2" firstStar="60" strength="0.5278" keepCards="EX1_169 CS2_013 EX1_154" sequence="EX1_571 CS2_011" window="Finish">
+  <Deck id="gvg-combo-druid" name="Комбо-друид с ускорением" hero="HERO_06" plan="Ramp" group="2" firstStar="60" strength="0.5000" keepCards="EX1_169 CS2_013 EX1_154" sequence="EX1_571 CS2_011" window="Finish">
     <Card id="EX1_169" count="2" />
     <Card id="CS2_013" count="2" />
     <Card id="EX1_154" count="2" />
@@ -453,7 +453,7 @@
     <Card id="FP1_030" count="1" />
     <Card id="GVG_034" count="1" />
   </Deck>
-  <Deck id="gvg-demon-zoo" name="Зоо-чернокнижник на демонах" hero="HERO_07" plan="Zoo" group="2" firstStar="60" strength="0.4722" keepCards="EX1_319 CS2_065 FP1_002" sequence="FP1_007 EX1_316" window="Board">
+  <Deck id="gvg-demon-zoo" name="Зоо-чернокнижник на демонах" hero="HERO_07" plan="Zoo" group="2" firstStar="60" strength="0.4444" keepCards="EX1_319 CS2_065 FP1_002" sequence="FP1_007 EX1_316" window="Board">
     <Card id="CS2_065" count="2" />
     <Card id="EX1_319" count="2" />
     <Card id="CS2_188" count="2" />
@@ -470,7 +470,7 @@
     <Card id="FP1_028" count="2" />
     <Card id="EX1_046" count="2" />
   </Deck>
-  <Deck id="gvg-control-priest" name="Контроль-жрец с уменьшением атаки" hero="HERO_09" plan="Priest" group="2" firstStar="60" strength="0.5000" keepCards="CS2_235 FP1_001 CS2_004" sequence="GVG_011 EX1_091" window="Removal">
+  <Deck id="gvg-control-priest" name="Контроль-жрец с уменьшением атаки" hero="HERO_09" plan="Priest" group="2" firstStar="60" strength="0.6111" keepCards="CS2_235 FP1_001 CS2_004" sequence="GVG_011 EX1_091" window="Removal">
     <Card id="CS2_235" count="2" />
     <Card id="FP1_001" count="2" />
     <Card id="CS2_004" count="2" />

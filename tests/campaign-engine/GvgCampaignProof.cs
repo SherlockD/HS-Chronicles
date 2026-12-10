@@ -23,6 +23,7 @@ internal static class GvgCampaignProof
 
         var naxx = CampaignRules.Load(eras.Find("curse-of-naxxramas"), Resolve);
         var gvg = CampaignRules.Load(gvgEra, Resolve);
+        CampaignTacticsProof.CheckGvgDecisions(gvg);
         VerifyLadderAndRecipes(gvg);
         CampaignEconomyBalanceProof.RunGvg(gvg);
         var collectible = gvg.Cards.All.Where(card => card.Set == CardSet.GVG && card.Collectible).ToArray();

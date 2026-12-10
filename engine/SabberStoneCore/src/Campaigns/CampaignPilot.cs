@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using SabberStoneCore.Actions;
+using SabberStoneCore.Conditions;
 using SabberStoneCore.Enums;
 using SabberStoneCore.Model;
 using SabberStoneCore.Model.Entities;
@@ -166,8 +167,11 @@ namespace SabberStoneCore.Campaigns
                             && !enemy.Any(card => card.HasTaunt && !card.HasStealth) && board.Length <= 4 && readyAttack + 14 + board.Count(card => card.CanAttack) * 2 >= theirLife
                                 ? 120 : enemy.Length >= 2 && danger ? 4 : -3,
                         "CS2_056" => Tap(plan, own, hand.Length, danger),
+                        "CS2_083b" when own.Hero.Weapon == null && CanFollowWith("GVG_023", source.Cost) => 4.5,
                         "CS2_083b" => own.Hero.Weapon == null ? 1.6 : .2 - own.Hero.Weapon.Durability,
                         "CS2_102" or "CS2_017" => danger ? 1.5 : .55,
+                        "CS2_101" when own.BoardZone.FreeSpace >= 2 && !board.Any(SelfCondition.IsSilverHandRecruit.Eval)
+                            && CanFollowWith("GVG_060", source.Cost) => 5.5,
                         "CS2_101" or "CS2_049" => board.Length >= 6 ? -.4 : 1.2,
                         "CS1h_001" or "EX1_011" or "CS2_117" or "CS2_089" => board.Any(card => card.Card.Id == "EX1_591")
                             ? minion != null && !friendly ? Hit(minion, 2) : -4
@@ -223,6 +227,16 @@ namespace SabberStoneCore.Campaigns
                         "EX1_002" or "EX1_246" or "EX1_622" or "CS2_022" or "CS2_108" or "EX1_005" or "CS2_076" or "CS2_234" or "EX1_309" or "EX1_581" or "CS2_063" =>
                             minion != null && !friendly ? Worth(minion) * .9 - 1.5 : -6,
                         "EX1_371" when minion?.HasDivineShield == true => -8,
+                        "GVG_010" when friendly && minion != null => 3.5 + (minion.CanAttack ? 1.5 : 0),
+                        "PART_007" when friendly && minion != null => minion.CanAttack ? 2.8 : 1.1,
+                        "PART_001" when friendly && minion != null => 1.1 + (minion.HasTaunt ||
+                            enemy.Any(attacker => attacker.AttackDamage == minion.Health) ? 1.4 : 0),
+                        "GVG_010" or "PART_001" or "PART_007" => -8,
+                        "GVG_011" when minion != null => friendly ? -Math.Min(2, minion.AttackDamage) :
+                            Math.Min(2, minion.AttackDamage),
+                        "GVG_015" when !danger && minion != null && !friendly => -.6 * Math.Max(0, damage - minion.Health),
+                        "GVG_045" when minion != null && !friendly && !minion.HasDivineShield && !minion.IsImmune =>
+                            Math.Min(damage, own.BoardZone.FreeSpace),
                         "NAX11_04" or "CS2_087" or "CS2_009" or "CS2_092" or "CS2_188" or "EX1_019" or "EX1_046" or "CS2_004" or "EX1_316" or "EX1_371" or "CS2_073" or "CS2_039" or "EX1_587" =>
                             minion != null && friendly ? 2 + (minion[GameTag.EXHAUSTED] != 0 ? 0 : 1.3) : -8,
                         "EX1_538" => Math.Min(enemy.Length, 7 - board.Length) * (plan == CampaignDeckPlan.FaceHunter ? 1.55 : 1.3)
@@ -252,6 +266,13 @@ namespace SabberStoneCore.Campaigns
                         "CS2_084" => minion != null && !friendly && minion.Health > 1 && (readyAttack > 0 || board.Length > 0 || own.Hero.Weapon != null)
                             ? minion.Health * .46 + .25 : -4,
                         "CS2_074" => own.Hero.Weapon != null ? Math.Min(4, own.Hero.Weapon.Durability * 1.4) : -8,
+                        "GVG_022" => (own.Hero.Weapon == null ? 0 : 1.8 * Math.Min(3, own.Hero.Weapon.Durability)
+                            + (own.Hero.CanAttack ? 2 : 0)) +
+                            (own.IsComboActive && board.Length > 0 ? 2.5 : 0),
+                        "GVG_060" => 2 * board.Count(SelfCondition.IsSilverHandRecruit.Eval),
+                        "GVG_061" => 1.3 * Math.Min(3, own.BoardZone.FreeSpace) +
+                            (own.Hero.Weapon == null ? 1 : -.7 * own.Hero.Weapon.AttackDamage * own.Hero.Weapon.Durability) +
+                            (own.BoardZone.FreeSpace >= 2 && CanFollowWith("GVG_060", source.Cost) ? 3 : 0),
                         "CS2_233" => own.Hero.Weapon != null
                             ? Clear(board, enemy, own.Hero.Weapon.AttackDamage + spellPower, false) + own.Hero.Weapon.AttackDamage * face -
                                 own.Hero.Weapon.Durability * 1.3 + (theirLife <= own.Hero.Weapon.AttackDamage + spellPower ? 120 : 0)
@@ -305,6 +326,10 @@ namespace SabberStoneCore.Campaigns
 
             bool SafeTarget(PlayerTask task) => task.Target != own.Hero ||
                 !CampaignTactics.HarmsOwnHero(view.Value, own, task);
+
+            bool CanFollowWith(string cardId, int setupCost) => legal.Any(option =>
+                option.PlayerTaskType == PlayerTaskType.PLAY_CARD && option.Source.Card.Id == cardId &&
+                setupCost + option.Source.Cost <= own.RemainingMana);
         }
 
         private static PlayerTask Finish(Controller own, IReadOnlyList<PlayerTask> legal, IPlayable[] hand,
@@ -352,7 +377,7 @@ namespace SabberStoneCore.Campaigns
         internal static bool CanBurn(string id) => HitsHero(id) ||
             id is "CS2_029" or "CS2_024" or "EX1_279" or "CS2_031" or "EX1_124" or "EX1_308" or
                 "DS1_185" or "EX1_539" or "CS2_012" or "EX1_238" or "EX1_241" or "CS1_130" or
-                "EX1_624" or "CS2_094" or "EX1_278";
+                "EX1_624" or "CS2_094" or "EX1_278" or "GVG_015" or "GVG_038";
 
         private static bool IsAttack(PlayerTask task) =>
             task.PlayerTaskType is PlayerTaskType.HERO_ATTACK or PlayerTaskType.MINION_ATTACK;
@@ -443,6 +468,8 @@ namespace SabberStoneCore.Campaigns
                 "CS2_072" => 2, "CS2_075" => 3, "EX1_124" => own.NumCardsPlayedThisTurn > 0 ? 4 : 2,
                 "EX1_302" => 1, "EX1_308" => 4, "EX1_278" => 1, "EX1_320" => 2,
                 "NAX7_03" => 3,
+                // Use the guaranteed damage when a GvG spell rolls its amount.
+                "GVG_015" or "GVG_038" or "GVG_073" => 3, "GVG_045" => 2,
                 "DS1_185" => 2, "EX1_539" => own.BoardZone.AnyInteractable(card => card.Card.IsRace(Race.BEAST)) ? 5 : 3,
                 "CS2_012" or "CS2_057" => 4, "EX1_238" => 3, "EX1_241" => 5, "EX1_245" => 1,
                 "CS1_130" => 2, "EX1_624" => 5, "EX1_410" => own.Hero.Armor,

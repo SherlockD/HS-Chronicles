@@ -240,6 +240,87 @@ internal static class CampaignTacticsProof
             "a hidden deck recruit cannot certify lethal against either hidden deck");
     }
 
+    internal static void CheckGvgDecisions(CampaignRules rules)
+    {
+        PlayerTask Next(Game game, string deckId)
+        {
+            var deck = rules.LadderOpponents.Decks.Single(candidate => candidate.Id == deckId);
+            return CampaignPilot.Choose(deck, game.CurrentPlayer, game.CurrentPlayer.Options());
+        }
+
+        foreach (string buff in new[] { "GVG_010", "PART_001", "PART_007" })
+        {
+            var game = Start(rules.Cards, CardClass.PRIEST, rules.Cards.FromId(buff).Cost, 30);
+            var bot = game.CurrentPlayer;
+            AddHand(bot, buff);
+            AddMinion(bot.Opponent, "CS2_182");
+            AddMinion(bot, "CS2_172");
+            var ally = bot.BoardZone.Single();
+            ally.IsExhausted = true;
+            var action = Next(game, "gvg-budget-9");
+            Check(action.Source?.Card.Id == buff && action.Target == ally && game.Process(action),
+                buff + " uses spare mana to buff a friendly minion");
+        }
+
+        var paladin = Start(rules.Cards, CardClass.PALADIN, 7, 30);
+        AddHand(paladin.CurrentPlayer, "GVG_060");
+        var recruit = Next(paladin, "gvg-recruit-paladin");
+        Check(recruit.PlayerTaskType == PlayerTaskType.HERO_POWER && paladin.Process(recruit),
+            "summon the recruit before Quartermaster");
+        var quartermaster = Next(paladin, "gvg-recruit-paladin");
+        Check(quartermaster.Source?.Card.Id == "GVG_060" && paladin.Process(quartermaster) &&
+            paladin.CurrentPlayer.BoardZone.Single(card => card.Card.Id == "CS2_101t").AttackDamage == 3,
+            "the recruit receives the battlecry");
+
+        var rogue = Start(rules.Cards, CardClass.ROGUE, 4, 30);
+        var player = rogue.CurrentPlayer;
+        AddHand(player, "GVG_023");
+        var dagger = Next(rogue, "gvg-oil-rogue");
+        Check(dagger.PlayerTaskType == PlayerTaskType.HERO_POWER && rogue.Process(dagger),
+            "equip a dagger before Auto-Barber when both fit");
+        var barber = Next(rogue, "gvg-oil-rogue");
+        Check(barber.Source?.Card.Id == "GVG_023" && rogue.Process(barber) && player.Hero.Weapon.AttackDamage == 2,
+            "Auto-Barber buffs the equipped dagger");
+        var lastSwing = Start(rules.Cards, CardClass.ROGUE, 6, 30);
+        var attacker = lastSwing.CurrentPlayer;
+        Check(lastSwing.Process(HeroPowerTask.Any(attacker)), "equip the test dagger");
+        attacker.Hero.Weapon.Durability = 1;
+        AddHand(attacker, "GVG_022");
+        var oil = Next(lastSwing, "gvg-oil-rogue");
+        Check(oil.Source?.Card.Id == "GVG_022" && lastSwing.Process(oil) && attacker.Hero.Weapon.AttackDamage == 4,
+            "Oil buffs the weapon before its final swing");
+
+        foreach (var (spell, deckId, hero) in new[] { ("GVG_015", "gvg-budget-7", CardClass.WARLOCK),
+            ("GVG_038", "gvg-budget-2", CardClass.SHAMAN), ("GVG_045", "gvg-demon-zoo", CardClass.WARLOCK),
+            ("GVG_073", "gvg-face-hunter", CardClass.HUNTER) })
+        {
+            var game = Start(rules.Cards, hero, rules.Cards.FromId(spell).Cost, 30);
+            AddHand(game.CurrentPlayer, spell);
+            AddMinion(game.CurrentPlayer.Opponent, "CS2_172");
+            var victim = game.CurrentPlayer.Opponent.BoardZone.Single();
+            var removal = Next(game, deckId);
+            Check(removal.Source?.Card.Id == spell && removal.Target == victim && game.Process(removal) &&
+                victim.Zone == game.CurrentPlayer.Opponent.GraveyardZone, spell + " removes a two-health attacker");
+        }
+
+        var opening = Start(rules.Cards, CardClass.WARLOCK, 2, 30);
+        AddHand(opening.CurrentPlayer, "EX1_162", "FP1_007", "EX1_162", "FP1_022", "GVG_015");
+        AddMinion(opening.CurrentPlayer.Opponent, "CS2_189");
+        var development = Next(opening, "gvg-demon-zoo");
+        Check(development.PlayerTaskType == PlayerTaskType.PLAY_CARD &&
+            development.Source.Card.Type == CardType.MINION && opening.Process(development),
+            "Zoo develops its empty board and saves Darkbomb against a lone 1/1");
+
+        var hunter = Start(rules.Cards, CardClass.HUNTER, 5, 30);
+        AddHand(hunter.CurrentPlayer, "FP1_002", "EX1_538", "EX1_534", "GVG_073");
+        AddMinion(hunter.CurrentPlayer, "DS1_175");
+        hunter.CurrentPlayer.BoardZone.Single().IsExhausted = true;
+        AddMinion(hunter.CurrentPlayer.Opponent, "CS2_182");
+        var hunt = Next(hunter, "gvg-budget-5");
+        Check(hunt.Source?.Card.Id == "FP1_002" && hunter.Process(hunt),
+            "develop the board when Cobra Shot would leave the opposing Yeti alive");
+    }
+
     private static Game Start(CampaignCardCatalog cards, CardClass cardClass, int mana, int health, int seat = 1,
         string enemyDeck = "CS2_182")
     {
