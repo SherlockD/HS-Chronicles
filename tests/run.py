@@ -207,7 +207,7 @@ SUITES += [
     Suite('transport-invariants', 'dotnet', 'engine-to-client transport: invariants over recorded and random games (long)',
           'tests/transport-invariants/TransportInvariants.csproj', args=['--strict'], needs_client=True, needs_local=(CARDDB,)),
 ]
-SUITES.append(Suite('campaign-engine', 'dotnet', 'empty engine and match-scoped catalogs using original test cards',
+SUITES.append(Suite('campaign-engine', 'dotnet', 'release era resources, campaign progression and historical match scenarios',
                     'tests/campaign-engine/CampaignEngineTests.csproj', args=['--release'], props=['-p:CampaignPreview=false']))
 SUITES.append(Suite('campaign-preview', 'dotnet', 'installed era resources, campaign profiles and historical match scenarios',
                     'tests/campaign-engine/CampaignEngineTests.csproj', args=['--preview'], props=['-p:CampaignPreview=true'],
@@ -226,7 +226,7 @@ SUITES.append(Suite('campaign-arena', 'dotnet', 'Arena opponent skill and draft 
                     'tests/npc-world/NpcWorldTests.csproj', args=['--arena-campaign'], artifacts='campaign-arena'))
 BY_NAME = {suite.name: suite for suite in SUITES}
 
-# These suites exercise reusable code and the empty campaign. The previous
+# These suites exercise reusable code and the historical campaign. The previous
 # release's card-dependent proofs are reproducible at the archived revision.
 CAMPAIGN_SUITES = frozenset({
     'campaign-engine', 'campaign-preview', 'campaign-launcher', 'campaign-wild', 'campaign-arena', 'ladder-rules', 'tier-presentation', 'fire-fx-scene',

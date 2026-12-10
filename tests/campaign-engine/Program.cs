@@ -14,25 +14,17 @@ const string copy = "fixture_copy";
 const string transform = "fixture_transform";
 
 #if CAMPAIGN_PREVIEW
-const bool builtForPreview = true;
+const string buildMode = "--preview";
 #else
-const bool builtForPreview = false;
+const string buildMode = "--release";
 #endif
-bool preview = args switch
-{
-    [] => builtForPreview,
-    ["--preview"] => true,
-    ["--release"] => false,
-    _ => throw new ArgumentException("Expected --preview or --release.")
-};
-CampaignPackageProof.Run(preview);
+if (args.Length > 1 || (args.Length == 1 && args[0] != buildMode))
+    throw new ArgumentException($"This build expects {buildMode}.");
+CampaignPackageProof.Run();
 CampaignProgressProof.Run();
 CampaignCardContextProof.Run();
-if (preview)
-{
-    CampaignProfileFileProof.Run();
-    CampaignRevisionProof.Run();
-}
+CampaignProfileFileProof.Run();
+CampaignRevisionProof.Run();
 
 Check(Cards.Count == 0 && !Cards.All.Any() && !Cards.AllStandard.Any(), "engine initializes without embedded current cards");
 Check(!CampaignCardCatalog.IsInstalled("fixture-not-installed"), "catalog availability checks do not load missing resources");
@@ -103,14 +95,11 @@ VerifyClassicBattlecries();
 VerifyClassicCombo();
 VerifyClassicTargetingAndForms();
 ClassicRulesProof.Run();
-if (preview)
-{
-    NaxxCampaignCardsProof.Run();
-    GvgCampaignProof.Run();
-    GvgMissionProof.Run();
-    NaxxAdventureProof.Run();
-    Console.WriteLine("Completed preview groups: Classic profile and progression, rules revisions, Naxxramas cards and encounters, GvG cards, missions and packs.");
-}
+NaxxCampaignCardsProof.Run();
+GvgCampaignProof.Run();
+GvgMissionProof.Run();
+NaxxAdventureProof.Run();
+Console.WriteLine("Completed Classic profile and progression, rules revisions, Naxxramas cards and encounters, GvG cards, missions and packs.");
 Console.WriteLine("Campaign engine checks passed.");
 
 static void VerifyAdditionalEffects()

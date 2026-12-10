@@ -10,8 +10,8 @@ active suites. Use Git revision `e24aa018e0ecc0c87736beab5be1e3d8759e7cdf` to ru
 original card resources. The catalog-dependent entries below document that release.
 
 The CI runner builds `campaign-engine` with release resources and `campaign-preview` in a separate
-output directory with preview resources. Both verify the exact embedded campaign inventory. The preview
-suite also plays the historical card and adventure scenarios and reopens profiles across rules revisions.
+output directory with preview resources. Both verify the exact embedded campaign inventory, play the
+historical card and adventure scenarios, and reopen profiles across rules revisions.
 Run either suite using `python tests/run.py --suite campaign-preview` or `--suite campaign-engine`.
 With the client libraries installed, `--suite campaign-packets` starts a Classic match, completes the mulligan and
 plays Coldlight Oracle through native options. It checks R7 on the serialized packets, the opposing overdraw and the
@@ -25,7 +25,7 @@ Run the engine proof executable from the repository root with the catalog ID and
 dotnet run --project tests/engine-proof/EngineProof.csproj -- --wild-campaign <catalog-id> <catalog.json> [card-id...]
 ```
 
-For catalogs backed by the installed client, pass `--client-ids <client-ids.json>` before the card IDs. Use `-p:CampaignPreview=true` before `--` for Goblins vs Gnomes so the test loads the historical stats snapshot.
+For catalogs backed by the installed client, pass `--client-ids <client-ids.json>` before the card IDs. The default build includes the historical stats snapshots through Goblins vs Gnomes.
 
 Choose card IDs to run specific scenarios. Without IDs, the runner selects registered scenarios whose cards exist in the catalog.
 Each selected scenario uses that catalog for the match and its snapshot. A missing dependency or a different result fails the scenario.
