@@ -9,7 +9,7 @@ internal static class BlackrockPacketProof
     internal static void Run()
     {
         var era = CampaignEraCatalog.Installed.Find("blackrock-mountain");
-        if (!CampaignRules.IsInstalled(era)) throw new InvalidDataException("Build the campaign packet suite with CampaignPreview=true.");
+        if (!CampaignRules.IsInstalled(era)) throw new InvalidDataException("Blackrock Mountain is missing from the release campaign.");
         var ids = new Dictionary<string, int>();
         var rules = CampaignRules.Load(era, (id, _) => ids.TryGetValue(id, out int value) ? value : ids[id] = ids.Count + 1);
         VerifyPatron(rules.Cards);

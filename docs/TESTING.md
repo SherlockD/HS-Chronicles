@@ -16,7 +16,7 @@ Run either suite using `python tests/run.py --suite campaign-preview` or `--suit
 With the client libraries installed, `--suite campaign-packets` starts a Classic match, completes the mulligan and
 plays Coldlight Oracle through native options. It checks R7 on the serialized packets, the opposing overdraw and the
 privacy of the opposing deck. It also checks the byte representation and order of normalized burn rows.
-The same suite builds with preview resources, starts all 43 Blackrock scenarios through the native packet path,
+The same suite uses the default campaign package, starts all 43 Blackrock scenarios through the native packet path,
 checks the mulligan and legal options, and plays the pre-nerf Grim Patron combo through a face attack by the new copy.
 
 ## Wild scenarios by campaign catalog
@@ -27,7 +27,7 @@ Run the engine proof executable from the repository root with the catalog ID and
 dotnet run --project tests/engine-proof/EngineProof.csproj -- --wild-campaign <catalog-id> <catalog.json> [card-id...]
 ```
 
-For catalogs backed by the installed client, pass `--client-ids <client-ids.json>` before the card IDs. The default build includes the historical stats snapshots through Goblins vs Gnomes.
+For catalogs backed by the installed client, pass `--client-ids <client-ids.json>` before the card IDs. The default build includes the historical stats snapshots through Blackrock Mountain.
 
 Choose card IDs to run specific scenarios. Without IDs, the runner selects registered scenarios whose cards exist in the catalog.
 Each selected scenario uses that catalog for the match and its snapshot. A missing dependency or a different result fails the scenario.

@@ -1,5 +1,5 @@
 <Project>
-  <!-- The release campaign progresses from Classic through Naxxramas to Goblins vs Gnomes. -->
+  <!-- The release campaign progresses from Classic through Blackrock Mountain. -->
   <ItemGroup>
     <CampaignResource Include="$(MSBuildThisFileDirectory)classic-2014-ladder.xml" LogicalName="SabberStoneCore.Resources.CampaignLadder.classic-2014.xml" />
     <CampaignResource Include="$(MSBuildThisFileDirectory)classic-2014-stats.xml" LogicalName="SabberStoneCore.Resources.CampaignStats.classic-2014-stats.xml" />
@@ -19,8 +19,7 @@
     <CampaignResource Include="$(MSBuildThisFileDirectory)goblins-vs-gnomes-rules.xml" LogicalName="SabberStoneCore.Resources.CampaignRules.goblins-vs-gnomes-local.xml" />
     <CampaignResource Include="$(MSBuildThisFileDirectory)goblins-vs-gnomes-stats.xml" LogicalName="SabberStoneCore.Resources.CampaignStats.goblins-vs-gnomes-stats.xml" />
     <EngineFacts Include="$(MSBuildThisFileDirectory)../../facts/goblins-vs-gnomes.json" />
-  </ItemGroup>
-  <ItemGroup Condition="'$(CampaignPreview)' == 'true'">
+
     <CampaignResource Include="$(MSBuildThisFileDirectory)blackrock-mountain-content.xml" LogicalName="SabberStoneCore.Resources.CampaignContent.blackrock-mountain.xml" />
     <CampaignResource Include="$(MSBuildThisFileDirectory)blackrock-mountain-rules.xml" LogicalName="SabberStoneCore.Resources.CampaignRules.blackrock-mountain-local.xml" />
     <CampaignResource Include="$(MSBuildThisFileDirectory)blackrock-mountain-stats.xml" LogicalName="SabberStoneCore.Resources.CampaignStats.blackrock-mountain-stats.xml" />

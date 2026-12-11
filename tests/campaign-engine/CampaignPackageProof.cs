@@ -6,15 +6,11 @@ internal static class CampaignPackageProof
     internal static void Run()
     {
         CheckPackagedUpdate();
-        var eras = new List<string> { "classic-2014", "curse-of-naxxramas", "goblins-vs-gnomes" };
+        string[] eras = { "classic-2014", "curse-of-naxxramas", "goblins-vs-gnomes", "blackrock-mountain" };
         var resources = new List<string>
         {
-            "PlayErrors.xml", "CampaignEras.xml", "Facts.curse-of-naxxramas.encounters.json"
+            "PlayErrors.xml", "CampaignEras.xml", "Facts.curse-of-naxxramas.encounters.json", "Facts.blackrock-mountain.encounters.json"
         };
-#if CAMPAIGN_PREVIEW
-        eras.Add("blackrock-mountain");
-        resources.Add("Facts.blackrock-mountain.encounters.json");
-#endif
         foreach (var era in eras)
         {
             resources.Add("CampaignContent." + era + ".xml");

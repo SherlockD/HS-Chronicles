@@ -7,7 +7,7 @@ using SabberStoneCore.Tasks.PlayerTasks;
 
 internal static class BlackrockCardsProof
 {
-    internal static void VerifyPreview()
+    internal static void VerifyPackage()
     {
         var ids = new Dictionary<string, int>(StringComparer.Ordinal);
         int Resolve(string id, CardType _)

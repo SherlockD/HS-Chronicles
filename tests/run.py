@@ -214,7 +214,7 @@ SUITES.append(Suite('campaign-preview', 'dotnet', 'installed era resources, camp
                     artifacts='campaign-preview'))
 SUITES.append(Suite('campaign-packets', 'dotnet', 'campaign plays through the native transport, R7 admission and burn rows',
                     'tests/campaign-packets/CampaignPacketTests.csproj', needs_client=True, needs_local=PLUGIN_REFERENCES,
-                    prebuild=['plugin/OfflineProbe.csproj'], props=['-p:CampaignPreview=true'], artifacts='campaign-packets'))
+                    prebuild=['plugin/OfflineProbe.csproj'], artifacts='campaign-packets'))
 SUITES.append(Suite('compare-card', 'python', 'compare card definitions and historical stats across campaign snapshots',
                     folder='tests/compare-card'))
 SUITES.append(Suite('campaign-launcher', 'dotnet', 'campaign save isolation and catalog-scoped translations',

@@ -97,16 +97,12 @@ VerifyClassicTargetingAndForms();
 ClassicRulesProof.Run();
 NaxxCampaignCardsProof.Run();
 GvgCampaignProof.Run();
-#if CAMPAIGN_PREVIEW
-BlackrockCardsProof.VerifyPreview();
+BlackrockCardsProof.VerifyPackage();
 BlackrockEncounterDataProof.Run();
-#endif
 GvgMissionProof.Run();
 NaxxAdventureProof.Run();
-#if CAMPAIGN_PREVIEW
 BlackrockEncounterProof.Run();
-#endif
-Console.WriteLine("Completed Classic profile and progression, rules revisions, Naxxramas cards and encounters, GvG cards, missions and packs.");
+Console.WriteLine("Completed campaign checks from Classic through Blackrock Mountain.");
 Console.WriteLine("Campaign engine checks passed.");
 
 static void VerifyAdditionalEffects()
