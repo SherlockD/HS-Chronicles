@@ -13,6 +13,7 @@ internal static class CampaignTacticsProof
         CheckPaladinOpening(classic);
         CheckTargetedEffects(classicRules);
         CheckVisibleLethalDefense(classic);
+        CheckBoardClears(naxx);
 
         var druid = Start(classic, CardClass.DRUID, 8, 14);
         AddHand(druid.Player1, "GAME_005", "EX1_571", "CS2_011");
@@ -202,6 +203,55 @@ internal static class CampaignTacticsProof
         Check(taunt?.Source?.Card.Id == "EX1_058" && guarded.Process(taunt) &&
             defender.BoardZone.Single(minion => minion.Card.Id == "CS2_200").HasTaunt,
             "the placement gives Taunt to the minion that can survive the opposing attacks");
+    }
+
+    private static void CheckBoardClears(CampaignCardCatalog cards)
+    {
+        var game = Start(cards, CardClass.PRIEST, 0, 20, seat: 2);
+        var priest = game.CurrentPlayer;
+        foreach (var id in new[] { "NEW1_020", "NEW1_020", "FP1_001", "CS2_235", "FP1_002" })
+            AddMinion(priest, id);
+        priest.BoardZone.Single(card => card.Card.Id == "FP1_001").Damage = 1;
+        foreach (var minion in priest.BoardZone) minion.IsExhausted = true;
+        AddHand(priest, "EX1_621");
+        Check(Choose(game, CampaignDeckPlan.Priest).PlayerTaskType == PlayerTaskType.END_TURN,
+            "keep Circle when both Pyromancers would damage only the priest's board");
+
+        // The same spell and triggers can be a good clear against a wide opposing board.
+        for (int i = 0; i < 6; i++) AddMinion(priest.Opponent, "CS2_172");
+        var clear = Choose(game, CampaignDeckPlan.Priest);
+        Check(clear.Source?.Card.Id == "EX1_621" && game.Process(clear) && priest.Opponent.BoardZone.IsEmpty,
+            "cast Circle when the two Pyromancer triggers win the board");
+
+        game = Start(cards, CardClass.PRIEST, 6, 15, seat: 2);
+        priest = game.CurrentPlayer;
+        foreach (var id in new[] { "FP1_012", "FP1_002t", "FP1_002t", "FP1_001" }) AddMinion(priest, id);
+        PassRound(game);
+        priest.BaseMana = 6;
+        foreach (var card in priest.HandZone.ToArray()) priest.HandZone.Remove(card);
+        priest.BoardZone.Single(card => card.Card.Id == "FP1_001").Damage = 2;
+        Entity.FromCard(priest.Opponent, cards.FromId("EX1_295"), zone: priest.Opponent.SecretZone);
+        AddMinion(priest.Opponent, "NEW1_021");
+        AddHand(priest, "CS2_181", "CS2_117", "CS2_004");
+        var doom = priest.Opponent.BoardZone.Single();
+        for (int i = 0; i < 4; i++)
+        {
+            var attack = Choose(game, CampaignDeckPlan.Priest);
+            Check(attack.PlayerTaskType == PlayerTaskType.MINION_ATTACK && attack.Target == doom && game.Process(attack),
+                $"attack Doomsayer with seven ready damage, action {i + 1} was {attack.PlayerTaskType} {attack.Source?.Card.Id} -> {attack.Target?.Card.Id}");
+        }
+        Check(doom.Zone == priest.Opponent.GraveyardZone && priest.BoardZone.Count == 4,
+            "the priest saves its board");
+
+        game = Start(cards, CardClass.PRIEST, 6, 30, seat: 2);
+        priest = game.CurrentPlayer;
+        AddMinion(priest.Opponent, "NEW1_021");
+        AddHand(priest, "CS2_181", "CS2_117");
+        Check(Choose(game, CampaignDeckPlan.Priest).PlayerTaskType == PlayerTaskType.END_TURN,
+            "keep both minions in hand when Doomsayer will clear them");
+        priest.Opponent.BoardZone.Single().Silence();
+        Check(Choose(game, CampaignDeckPlan.Priest).PlayerTaskType == PlayerTaskType.PLAY_CARD,
+            "develop normally against a silenced Doomsayer");
     }
 
     private static void CheckPaladinOpening(CampaignCardCatalog classic)

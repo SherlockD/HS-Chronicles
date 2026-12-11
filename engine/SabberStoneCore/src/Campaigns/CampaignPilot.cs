@@ -12,7 +12,7 @@ using SabberStoneCore.Tasks.PlayerTasks;
 namespace SabberStoneCore.Campaigns
 {
     /// <summary>Classic tactics over legal actions, public board information and the pilot's own hand.</summary>
-    public static class CampaignPilot
+    public static partial class CampaignPilot
     {
         public static List<int> Mulligan(CampaignDeckPlan plan, Controller own, int stars) => Mulligan(plan, own, null);
 
@@ -89,7 +89,11 @@ namespace SabberStoneCore.Campaigns
                     DirectDamage(card.Card.Id, own, own.Opponent.Hero, spellPower))) is PlayerTask setup)
                 return setup;
             var view = new Lazy<Game>(() => CampaignTactics.CreateView(own, hideOpponentSecrets: true));
-            if (strategy?.ChooseSequence(own, legal, danger) is PlayerTask sequence && SafeTarget(sequence))
+            bool pendingClear = enemy.Any(IsDoomsayer) && own.Choice == null;
+            bool pyromancer = board.Any(IsPyromancer);
+            var withoutPyromancers = pyromancer ? new Lazy<Game>(() => WithoutPyromancerTriggers(view.Value, own.Id)) : null;
+            if (!pendingClear && strategy?.ChooseSequence(own, legal, danger) is PlayerTask sequence && SafeTarget(sequence)
+                && !(pyromancer && sequence.Source?.Card.Type == CardType.SPELL))
                 return sequence;
             bool combo = plan is CampaignDeckPlan.Ramp or CampaignDeckPlan.Token;
             double trade = strategy?.TradeWeight ?? 1;
@@ -317,11 +321,14 @@ namespace SabberStoneCore.Campaigns
                 }
                 else score = task.PlayerTaskType == PlayerTaskType.END_TURN ? 0 : -1000;
 
+                if (pyromancer && task.PlayerTaskType == PlayerTaskType.PLAY_CARD && task.Source.Card.Type == CardType.SPELL)
+                    score += PyromancerSwing(view.Value, withoutPyromancers.Value, own.Id, task);
                 scored.Add((task, score));
             }
             var ordered = scored.OrderByDescending(item => item.Score).Select(item => item.Task).ToArray();
             var safe = ordered.Where(SafeTarget);
             return (danger && own.Choice == null ? CampaignTactics.FindDefense(view.Value, own.Id, safe) : null)
+                ?? (pendingClear ? ChooseBeforeDoomsayer(view.Value, own.Id, safe) : null)
                 ?? safe.FirstOrDefault() ?? ordered[0];
 
             bool SafeTarget(PlayerTask task) => task.Target != own.Hero ||
