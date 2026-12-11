@@ -37,6 +37,9 @@ internal static class BlackrockEncounterProof
                 game.Player2.BaseMana = 10;
                 return game;
             }
+            CheckOptionalSummon(AtBossTurn(9), "BRMA09_5" + suffix);
+            if (!heroic) CheckOptionalSummon(AtBossTurn(14), "BRMA14_10");
+
             var g = AtBossTurn(1);
             int remaining = g.Player2.DeckZone.Count;
             UsePower(g);
@@ -306,6 +309,30 @@ internal static class BlackrockEncounterProof
                 "lethal hit through armor skips Onyxia " + g.Player2.PlayState + " " + g.Player2.Hero.Card.Id);
         }
         Console.WriteLine("Blackrock encounter effects passed for 17 Normal and 17 Heroic bosses.");
+    }
+
+    private static void CheckOptionalSummon(Game game, string powerId)
+    {
+        var boss = game.Player2;
+        var encounter = CampaignEraCatalog.Installed.FindAdventure("blackrock-mountain").Encounters
+            .Single(e => e.HeroId == boss.Hero.Card.Id && e.PlayerHeroId == null);
+        new SabberStoneCore.Tasks.SimpleTasks.ReplaceHeroPower(game.CardById(powerId)).Process(game, boss, boss.Hero, null);
+        foreach (var card in boss.HandZone.ToArray()) boss.HandZone.Remove(card);
+        boss.BaseMana = boss.Hero.HeroPower.Cost;
+        PlayerTask Decide() => encounter.ChooseAction(boss, boss.Options());
+
+        var fireball = Entity.FromCard(boss, game.CardById("CS2_029"), zone: boss.HandZone);
+        game.Player1.Hero.Damage = game.Player1.Hero.BaseHealth - 6;
+        var lethal = Decide();
+        Check(lethal.Source == fireball && lethal.ActionTarget == game.Player1.Hero, "keep lethal before " + powerId);
+        boss.HandZone.Remove(fireball);
+
+        boss.UsedMana = 1;
+        Check(Decide().PlayerTaskType == PlayerTaskType.END_TURN, "cannot afford " + powerId);
+        boss.UsedMana = 0;
+        Check(Decide().PlayerTaskType == PlayerTaskType.HERO_POWER, "use spare mana for " + powerId);
+        while (!boss.BoardZone.IsFull) Summon(boss, "CS2_182");
+        Check(Decide().PlayerTaskType != PlayerTaskType.HERO_POWER, "no room for " + powerId);
     }
 
     private static void Pass(Game g) => Check(g.Process(EndTurnTask.Any(g.CurrentPlayer)), "end turn");

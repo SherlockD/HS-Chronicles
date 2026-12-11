@@ -252,7 +252,14 @@ namespace SabberStoneCore.Campaigns
             if (boss.Hero.HeroPower.Card.Id is "NAX8_02" or "NAX9_06" &&
                 (boss.DeckZone.Count == 0 || boss.HandZone.IsFull))
                 options = options.Where(task => task.PlayerTaskType != PlayerTaskType.HERO_POWER).ToArray();
-            return ChoosePriorityPower(options) ?? CampaignPilot.Choose(CampaignDeckPlan.Tempo, boss, options, 0);
+            var action = ChoosePriorityPower(options) ?? CampaignPilot.Choose(CampaignDeckPlan.Tempo, boss, options, 0);
+            if (action?.PlayerTaskType == PlayerTaskType.END_TURN && !boss.BoardZone.IsFull &&
+                boss.Hero.HeroPower.Card.Id is "BRMA09_5" or "BRMA09_5H" or "BRMA14_10")
+            {
+                // Dismount and the final Normal Activate! can spend the boss's leftover mana.
+                return options.FirstOrDefault(task => task.PlayerTaskType == PlayerTaskType.HERO_POWER) ?? action;
+            }
+            return action;
         }
 
         public PlayerTask ChoosePriorityPower(IEnumerable<PlayerTask> options) => options
