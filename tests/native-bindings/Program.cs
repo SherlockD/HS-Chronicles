@@ -207,6 +207,8 @@ var hooks = new[] {
     ("BoxScrollButton", "TriggerOut", "NativeUIProbe", "HomeScrollOut"),
     ("UnopenedPack", "CanOpenPack", "NativeUIProbe", "OpenLocalPack"),
     ("UnopenedPack", "CanOpenPack", "NativeCampaignScreens", "CanOpenPack"),
+    ("GameUtils", "IsCardGameplayEventActive", "NativeCampaignScreens", "EraCardReleased"),
+    ("GameUtils", "IsCardGameplayEventEverActive", "NativeCampaignScreens", "EraCardReleased"),
     ("UnopenedPack", "UpdateState", "NativeCampaignScreens", "HidePackLock"),
     ("PackOpening", "HoldPack", "NativeCampaignScreens", "HoldPack"),
     ("PackOpening", "OpenBooster", "NativeUIProbe", "BeforeOpen"),
@@ -433,7 +435,9 @@ foreach (var (typeName, methodName, patchType, patchName) in hooks)
             new[] { "String", "TAG_PREMIUM", "CardValueDbfRecord&" }, "CardValue", signatures)
         : typeName == "UnopenedPack" && methodName == "CanOpenPack"
             ? MethodSignature(gameMetadata, typeName, methodName, new[] { "String&" }, "Boolean", signatures)
-            : Method(gameMetadata, typeName, methodName);
+            : patchName == "EraCardReleased"
+                ? MethodSignature(gameMetadata, typeName, methodName, new[] { "String" }, "Boolean", signatures)
+                : Method(gameMetadata, typeName, methodName);
     var patch = Method(pluginMetadata, patchType, patchName);
     var arguments = Parameters(gameMetadata, original);
     if (typeName == "UnopenedPack" && methodName == "CanOpenPack"
@@ -1080,6 +1084,8 @@ foreach (var (owner, method, calledOwner, called) in new[] {
     ("CollectionDeckBoxVisual", "IsDeckPlayable", "CollectionDeck", "GetMissingSideboardCardCount"),
     ("CollectionDeckBoxVisual", "IsDeckPlayable", "CollectionDeck", "DeckTemplate_HasUnownedRequirements"),
     ("CollectionDeck", "IsEntityDefValid", "CollectionDeckSlot", "get_Owned"),
+    ("DeckRule_IsCardPlayable", "CanAddToDeck", "GameUtils", "IsCardGameplayEventActive"),
+    ("CollectionDeck", "EvaluateSlot", "GameUtils", "IsCardGameplayEventEverActive"),
     ("AdventureProgressMgr", "OnAdventureProgress", "Network", "GetAdventureProgressResponse"),
     ("AdventureProgressMgr", "SetWingAck", "Network", "AckWingProgress") })
     if (!Calls(game, gameMetadata, Method(gameMetadata, owner, method)).Contains((calledOwner, called)))

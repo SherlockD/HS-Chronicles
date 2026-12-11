@@ -196,6 +196,7 @@ site NativeCampaignHub.Initialize | Method | GameSaveDataManager.Request (not on
 site NativeCampaignHub.Initialize | MoveNext | (unknown iterator) # shared initialization reaches the pack director iterator listed above
 
 # NativeCampaignScreens.Initialize / Patch / UsePublishedBatch
+row M GameUtils IsCardGameplayEventEverActive (System.String) # the native editor checks a saved slot against past release events
 site NativeCampaignScreens.Initialize | Method | CollectionManager.OnDeckCreated (not on this type) # native deck creation acknowledgement with nullable hero ID
 site NativeCampaignScreens.Patch | Method | (unknown type) # shared patch forwarding; targets are named in NativeCampaignScreens.Initialize
 row F NetCache+NetCacheBatchRequest m_requests # reads the native batch request map

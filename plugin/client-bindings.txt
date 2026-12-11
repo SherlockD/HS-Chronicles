@@ -1574,6 +1574,7 @@ M	Assembly-CSharp	GameUtils	IsCardCollectible	*
 M	Assembly-CSharp	GameUtils	IsCardGameplayEventActive	(EntityDef)
 M	Assembly-CSharp	GameUtils	IsCardGameplayEventActive	(System.String)
 M	Assembly-CSharp	GameUtils	IsCardGameplayEventActive	*
+M	Assembly-CSharp	GameUtils	IsCardGameplayEventEverActive	(System.String)
 M	Assembly-CSharp	GameUtils	IsCardRotated	(EntityDef,System.DateTime)
 M	Assembly-CSharp	GameUtils	IsCardRotated	*
 M	Assembly-CSharp	GameUtils	IsCardValidForFormat	(PegasusShared.FormatType,EntityDef)

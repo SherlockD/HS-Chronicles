@@ -75,6 +75,8 @@ internal static class NativeCampaignScreens
         Patch(harmony, typeof(GameUtils), "IsSetRotated", nameof(EraSetFlag), args: new[] { typeof(TAG_CARD_SET), typeof(DateTime) });
         Patch(harmony, typeof(GameUtils), "IsLegacySet", nameof(EraSetFlag), args: new[] { typeof(TAG_CARD_SET), typeof(DateTime) });
         Patch(harmony, typeof(GameUtils), "IsCardValidForFormat", nameof(EraCardFormat), args: new[] { typeof(FormatType), typeof(string) });
+        Patch(harmony, typeof(GameUtils), "IsCardGameplayEventActive", nameof(EraCardReleased), args: new[] { typeof(string) });
+        Patch(harmony, typeof(GameUtils), "IsCardGameplayEventEverActive", nameof(EraCardReleased), args: new[] { typeof(string) });
         Patch(harmony, typeof(CollectionManagerDisplay), "AddWildSetFilters", nameof(HideWildFilter));
         Patch(harmony, typeof(SetFilterTray), "AddHeader", nameof(EraFilterTitle), args: new[] { typeof(string), typeof(FormatType), typeof(bool) });
         Patch(harmony, typeof(TournamentDisplay), "UpdateHeaderText", nameof(EraPickerTitle), postfix: true);
@@ -454,6 +456,14 @@ internal static class NativeCampaignScreens
     {
         if (!(EraDeckScene && __0 == FormatType.FT_STANDARD) && !(NativeCampaignAdventure.PickerDecks != null && __0 == FormatType.FT_WILD)) return true;
         __result = pool.Contains(__1);
+        return false;
+    }
+
+    // Adding a card checks its launch event. Reopening the deck also checks whether the event ever ran.
+    private static bool EraCardReleased(string __0, ref bool __result)
+    {
+        if (!EraDeckScene || !pool.Contains(__0)) return true;
+        __result = true;
         return false;
     }
 
