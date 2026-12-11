@@ -7,9 +7,9 @@ using System.Xml;
 using BepInEx.Logging;
 using SabberStoneCore.Campaigns;
 
-internal sealed class NativeCampaignMenu : IDisposable
+internal sealed partial class NativeCampaignMenu : IDisposable
 {
-    private enum Screen { Profiles, Hub, Campaign, Quests, Roadmaps, Roadmap, RoadmapThemes, Recipes, Recipe, Adventures, AdventureModes, Wings, Bosses, AdventureDecks }
+    private enum Screen { Profiles, Hub, Campaign, EraChanges, Quests, Roadmaps, Roadmap, RoadmapThemes, Recipes, Recipe, Adventures, AdventureModes, Wings, Bosses, AdventureDecks }
     private const int PageSize = 5;
     private readonly CampaignRules startingRules;
     private readonly IReadOnlyDictionary<string, CampaignRules> installedRules;
@@ -53,6 +53,7 @@ internal sealed class NativeCampaignMenu : IDisposable
     internal string Title => screen switch
     {
         Screen.Profiles => NativeCampaignText.Profiles,
+        Screen.EraChanges => NativeCampaignText.Local("Изменения карт", "Card Changes"),
         Screen.Quests => NativeCampaignText.Quests,
         Screen.Roadmaps => NativeCampaignText.Roadmap,
         Screen.Roadmap => RoadmapTitle(),
@@ -126,7 +127,11 @@ internal sealed class NativeCampaignMenu : IDisposable
     private CampaignRules NextRules => FindRules(CampaignEraCatalog.Installed.Next(Rules.EraId)?.Id);
     private IEnumerable<string> RoadmapEras() => CampaignEraCatalog.Installed.Eras.TakeWhile(era => era.Id != Rules.EraId)
         .Select(era => era.Id).Append(Rules.EraId).Reverse().Where(id => FindRules(id)?.Content.HasMissions == true);
-    internal static string EraTitle(string id) => CampaignEraCatalog.Installed.Find(id)?.Title ?? id;
+    internal static string EraTitle(string id)
+    {
+        var era = CampaignEraCatalog.Installed.Find(id);
+        return era == null ? id : NativeCampaignText.Local(era.Title, era.EnglishTitle);
+    }
 
     private static string AdventureTitle(string id)
     {
@@ -205,40 +210,6 @@ internal sealed class NativeCampaignMenu : IDisposable
                 : null);
     }
 
-    private void ConfirmAdvance()
-    {
-        var target = NextRules;
-        if (target == null || !profile.CanAdvanceTo(target)) return;
-        var current = profile;
-        string title = EraTitle(target.EraId);
-        DialogManager.Get()?.ShowUniquePopup(new AlertPopup.PopupInfo {
-            m_id = "HS_CHRONICLES_ADVANCE_ERA",
-            m_headerText = NativeCampaignText.Local("Следующая эпоха", "Next Era"),
-            m_text = NativeCampaignText.Local($"Перейти в эпоху «{title}»? В новой эпохе рейтинг начнётся заново.",
-                $"Advance to {title}? Your rank starts over in the new era."),
-            m_showAlertIcon = false, m_iconSet = AlertPopup.PopupInfo.IconSet.None,
-            m_responseDisplay = AlertPopup.ResponseDisplay.CONFIRM_CANCEL,
-            m_confirmText = NativeCampaignText.Local("Перейти", "Advance"),
-            m_cancelText = NativeCampaignText.Back, m_keyboardEscIsCancel = true,
-            m_responseCallback = (response, _) => {
-                if (response != AlertPopup.Response.CONFIRM || profile != current || NextRules != target || !profile.CanAdvanceTo(target)) return;
-                try
-                {
-                    profile.AdvanceTo(target);
-                    CloseToHub();
-                    NativeProfileSelector.CloseCampaign();
-                }
-                catch (Exception error) when (IsProfileError(error))
-                {
-                    log.LogWarning("CAMPAIGN_ADVANCE_ERA " + error);
-                    NativeCampaignText.Show("ERA_FAILED", NativeCampaignText.Campaign,
-                        NativeCampaignText.Local("Не удалось перейти в новую эпоху. Попробуйте снова.",
-                            "The next era could not open. Try again."), NativeCampaignText.Back);
-                }
-            }
-        });
-    }
-
     internal IEnumerable<Row> Rows()
     {
         switch (screen)
@@ -273,6 +244,10 @@ internal sealed class NativeCampaignMenu : IDisposable
                         + EraTitle(next.EraId) + State(false, canAdvance), canAdvance ? ConfirmAdvance : null, refresh: false);
                 }
                 yield return Navigate("back", NativeCampaignText.Back, Screen.Hub);
+                break;
+            case Screen.EraChanges:
+                foreach (var row in Pages(EraChangeRows())) yield return row;
+                yield return Navigate("back", NativeCampaignText.Continue, Screen.Hub);
                 break;
             case Screen.Quests:
                 foreach (var row in Pages(profile.JournalMissions.Select(QuestRow))) yield return row;

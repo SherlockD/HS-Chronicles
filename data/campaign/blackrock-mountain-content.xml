@@ -3,4 +3,6 @@
   <Pack offer="gvg" clientBooster="GOBLINS_VS_GNOMES" reward="true" />
   <Adventure id="blackrock-mountain" />
   <MetaDeck id="brm-patron-warrior" />
+  <Introduction ru="Побеждайте боссов и проходите классовые испытания, чтобы получить карты. За победу над всеми героическими боссами вы получите рубашку Нефариана." en="Earn cards from bosses and class challenges. Defeat every Heroic boss to earn Nefarian’s card back." />
+  <CardChange id="FP1_028" ru="Когда вы призываете существо с предсмертным хрипом, Могильщик раньше получал +1/+1. Теперь он получает +1 к атаке." en="Summoning a Deathrattle minion used to give Undertaker +1/+1. It now gains +1 Attack." />
 </Content>

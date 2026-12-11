@@ -24,6 +24,7 @@ CampaignPackageProof.Run();
 CampaignProgressProof.Run();
 CampaignCardContextProof.Run();
 CampaignProfileFileProof.Run();
+EraTransitionProof.Run();
 CampaignRevisionProof.Run();
 
 Check(Cards.Count == 0 && !Cards.All.Any() && !Cards.AllStandard.Any(), "engine initializes without embedded current cards");

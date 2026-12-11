@@ -19,6 +19,8 @@ internal sealed partial class NativeCampaignProfile : IDisposable
     private EngineGame activeMatch;
     private IReadOnlyList<SavedDeck> savedDecks = Array.Empty<SavedDeck>();
     private long nextDeckId = 100000;
+    private string deferredEra = "";
+    internal string OverviewFromEra { get; private set; } = "";
     internal const int MaximumDecks = 27;
     private static readonly IReadOnlyDictionary<string, int> NoGolden = new ReadOnlyDictionary<string, int>(new Dictionary<string, int>());
 
@@ -202,6 +204,8 @@ internal sealed partial class NativeCampaignProfile : IDisposable
         string era = savedRun.GetAttribute("era");
         var rules = ResolveRules(era) ?? throw new InvalidDataException("Campaign rules are unavailable for " + era);
         var next = ReadRun(rules, savedRun);
+        deferredEra = root.GetAttribute("deferredEra");
+        OverviewFromEra = root.GetAttribute("overviewFromEra");
         arena = CampaignArenaState.Read(rules, root["Arena"]);
         var deckElement = root["Deck"];
         string hero = deckElement.GetAttribute("hero");
@@ -407,6 +411,19 @@ internal sealed partial class NativeCampaignProfile : IDisposable
 
     internal bool CanAdvanceTo(CampaignRules rules) => arena.Run == null && run.CanAdvanceTo(rules);
 
+    internal bool ShouldOfferEra(CampaignRules rules) =>
+        rules != null && rules.EraId != deferredEra && CanAdvanceTo(rules);
+
+    internal void DeferEra(CampaignRules rules)
+    {
+        if (ShouldOfferEra(rules)) Commit(run, HeroId, Deck, newDeferredEra: rules.EraId);
+    }
+
+    internal void AcknowledgeEraOverview()
+    {
+        if (OverviewFromEra.Length != 0) Commit(run, HeroId, Deck, newOverviewFromEra: "");
+    }
+
     internal void AdvanceTo(CampaignRules rules)
     {
         RequireIdle();
@@ -417,7 +434,8 @@ internal sealed partial class NativeCampaignProfile : IDisposable
         {
             next.ValidateDeck(HeroId, Deck, GoldenDeck);
             foreach (var deck in savedDecks) next.ValidateDeck(deck.Hero, deck.Cards, deck.GoldenCards);
-            Commit(next, HeroId, Deck, newArena: CampaignArenaState.Empty);
+            Commit(next, HeroId, Deck, newArena: CampaignArenaState.Empty,
+                newDeferredEra: "", newOverviewFromEra: current.EraId);
         });
     }
 
@@ -515,13 +533,15 @@ internal sealed partial class NativeCampaignProfile : IDisposable
 
     private void Commit(CampaignRun next, string heroId, IReadOnlyDictionary<string, int> cards,
         IReadOnlyList<SavedDeck> drafts = null, long? newNextId = null, CampaignArenaState newArena = null,
-        IReadOnlyDictionary<string, int> newGoldenDeck = null)
+        IReadOnlyDictionary<string, int> newGoldenDeck = null, string newDeferredEra = null, string newOverviewFromEra = null)
     {
         SaveHold.Require("saving a campaign profile");
         var savedDeck = Freeze(cards);
         var savedGolden = newGoldenDeck == null ? GoldenDeck : Freeze(newGoldenDeck);
         drafts ??= savedDecks;
         newArena ??= arena;
+        newDeferredEra ??= deferredEra;
+        newOverviewFromEra ??= OverviewFromEra;
         using var data = new MemoryStream();
         next.Write(data);
         data.Position = 0;
@@ -538,6 +558,8 @@ internal sealed partial class NativeCampaignProfile : IDisposable
                     writer.WriteStartElement("LocalCampaignProfile");
                     writer.WriteAttributeString("version", "1");
                     writer.WriteAttributeString("name", Name);
+                    if (newDeferredEra.Length != 0) writer.WriteAttributeString("deferredEra", newDeferredEra);
+                    if (newOverviewFromEra.Length != 0) writer.WriteAttributeString("overviewFromEra", newOverviewFromEra);
                     writer.WriteNode(runReader, true);
                     newArena.Write(writer);
                     writer.WriteStartElement("Deck");
@@ -567,6 +589,8 @@ internal sealed partial class NativeCampaignProfile : IDisposable
         Adopt(next, heroId, savedDeck, savedGolden);
         savedDecks = drafts;
         arena = newArena;
+        deferredEra = newDeferredEra;
+        OverviewFromEra = newOverviewFromEra;
         nextDeckId = newNextId ?? nextDeckId;
     }
 

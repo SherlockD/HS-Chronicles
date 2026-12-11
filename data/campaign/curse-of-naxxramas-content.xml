@@ -1,4 +1,7 @@
 <Content cards="curse-of-naxxramas" rules="curse-of-naxxramas-local" heroes="curse-of-naxxramas-local-heroes" collection="curse-of-naxxramas-local-starter" economy="curse-of-naxxramas-local-economy" opponents="curse-of-naxxramas-local-opponents" ladder="curse-of-naxxramas" metaDeckGroup="2" classicMissions="true" adventureMissions="true">
   <Pack clientBooster="CLASSIC" reward="true" />
   <Adventure id="curse-of-naxxramas" />
+  <Introduction ru="Побеждайте боссов, чтобы получить карты Наксрамаса. За прохождение крыла вы получите легендарные карты и пыль." en="Defeat bosses to earn Naxxramas cards. Finish each wing for legendary cards and Arcane Dust." />
+  <CardChange id="EX1_536" ru="Раньше лук получал +1 к прочности при раскрытии любого секрета. Теперь — только вашего." en="The bow used to gain +1 Durability whenever any Secret was revealed. Now only your Secrets count." />
+  <CardChange id="EX1_355" ru="Раньше удвоенная часть временной прибавки к атаке исчезала вместе с ней. Теперь эта часть остаётся." en="Previously the doubled portion of a temporary Attack buff expired with the buff. That extra portion now remains." />
 </Content>

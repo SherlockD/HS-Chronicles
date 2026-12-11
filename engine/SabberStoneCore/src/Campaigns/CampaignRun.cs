@@ -158,10 +158,10 @@ namespace SabberStoneCore.Campaigns
         {
             lock (_gate)
             {
+                if (_match != null || rules == null || !_legendEras.Contains(_rules.EraId)) return false;
                 var next = _eras.Next(_rules.EraId);
                 var content = CampaignRules.ActiveContent(next);
-                return _match == null && rules != null && _legendEras.Contains(_rules.EraId) &&
-                    content != null && next.Id == rules.EraId &&
+                return content != null && next.Id == rules.EraId &&
                     content.RulesId == rules.RulesId && content.CardPoolId == rules.Cards.Id;
             }
         }

@@ -12,6 +12,9 @@ original card resources. The catalog-dependent entries below document that relea
 The CI runner builds `campaign-engine` with release resources and `campaign-preview` in a separate
 output directory with preview resources. Both verify the exact embedded campaign inventory, play the
 historical card and adventure scenarios, and reopen profiles across rules revisions.
+Both run the era invitation and overview callbacks for every installed transition against real temporary profiles,
+with a test dialog host. They cover accepting immediately, choosing Later and advancing manually after a restart,
+installing the next era after Legend, and closing or reading the localized card changes.
 Run either suite using `python tests/run.py --suite campaign-preview` or `--suite campaign-engine`.
 With the client libraries installed, `--suite campaign-packets` starts a Classic match, completes the mulligan and
 plays Coldlight Oracle through native options. It checks R7 on the serialized packets, the opposing overdraw and the

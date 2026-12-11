@@ -1,5 +1,10 @@
 # Card facts by campaign catalog
 
+The in-game era overview compares the previous and current catalogs for new collectible cards and changes to mana,
+Attack, Health, Durability and minion type. The destination's `data/campaign/*-content.xml` can add a bilingual
+`Introduction` and `CardChange` entries for changes in effects, including those implemented by an enchantment or
+summoned token. Give the player-facing card ID and describe its old and new behavior in `ru` and `en`.
+
 Put card definitions in one JSON file per catalog under `facts/`. The resource stem must match the era's `Content.cards` reference. Register the files for the intended build in `data/campaign/CampaignPackages.props`.
 
 The era's `Content` binds each economy offer to a `Pack` with its `offer` ID and `clientBooster` enum name. Omit `offer` for a single unnamed pack. Set `reward="true"` on the pack awarded by the roadmap. The `ladder` attribute selects a deck catalog, `metaDeckGroup` adds its specified group to the shop, and individual `MetaDeck` entries select opponent decks by ID. The `classicMissions` and `arena` flags enable those activities. An era with both `classicMissions` and an adventure can enable `adventureMissions` for the first boss, first wing and full clear objectives. An adventure with a native client screen names its `clientAdventure` and optional `clientSaveKey` on its declaration.

@@ -1,4 +1,10 @@
 <Content cards="goblins-vs-gnomes" rules="goblins-vs-gnomes-local" heroes="goblins-vs-gnomes-local-heroes" collection="goblins-vs-gnomes-local-starter" economy="goblins-vs-gnomes-local-economy" opponents="goblins-vs-gnomes-local-opponents" ladder="goblins-vs-gnomes" metaDeckGroup="2" classicMissions="true" gvgMissions="true">
   <Pack offer="classic" clientBooster="CLASSIC" />
   <Pack offer="gvg" clientBooster="GOBLINS_VS_GNOMES" reward="true" />
+  <Introduction ru="В рейтинге появились колоды с механизмами. Играйте механизмы и запасные части, чтобы выполнять задания эпохи." en="Face Mech decks on the ladder. Play Mechs and Spare Parts to complete era quests." />
+  <CardChange id="EX1_025" ru="У призываемого дракончика раньше не было типа. Теперь он механизм." en="The summoned Dragonling used to have no minion type. It is now a Mech." />
+  <CardChange id="EX1_165" ru="У форм медведя и кошки раньше не было типа. Теперь обе формы — звери." en="The Bear and Cat Forms used to have no minion type. Both are now Beasts." />
+  <CardChange id="EX1_556" ru="Призываемый повреждённый голем также получил тип «Механизм»." en="The summoned Damaged Golem also gained the Mech type." />
+  <CardChange id="EX1_112" ru="У четырёх изобретений раньше не было типа. Теперь все четыре — механизмы." en="The four inventions used to have no minion type. All four are now Mechs." />
+  <CardChange id="DS1h_292" ru="Раньше целью мог быть только вражеский герой. Пока на вашей стороне Снайпер из картеля (GVG_087), можно выбрать и существо." en="Previously this could only hit the enemy hero. With Steamwheedle Sniper (GVG_087) in play you can also target a minion." />
 </Content>

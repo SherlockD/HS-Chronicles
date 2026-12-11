@@ -9,6 +9,7 @@
   <ItemGroup>
     <ProjectReference Include="../../engine/SabberStoneCore/SabberStoneCore.csproj" />
     <Compile Include="../../plugin/NativeCampaignProfile.cs" Link="NativeCampaignProfile.cs" />
+    <Compile Include="../../plugin/NativeCampaignMenu.Eras.cs" Link="NativeCampaignMenu.Eras.cs" />
     <Compile Include="../../plugin/NativeCampaignKey.cs" Link="NativeCampaignKey.cs" />
     <Compile Include="../../plugin/arena/ArenaContract.cs;../../plugin/arena/ArenaRun.cs;../../plugin/arena/DraftRules.cs" />
     <Compile Include="../../plugin/arena/CampaignArenaState.cs;../../plugin/arena/CampaignArenaService.cs" />

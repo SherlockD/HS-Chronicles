@@ -16,6 +16,7 @@ namespace SabberStoneCore.Campaigns
     {
         public string Id { get; }
         public string Title { get; }
+        public string EnglishTitle { get; }
         public DateTime ReleaseMonth { get; }
         public CampaignEraContent Content { get; }
         public IReadOnlyList<CampaignAdventure> Adventures { get; }
@@ -27,6 +28,7 @@ namespace SabberStoneCore.Campaigns
         {
             Id = CampaignEraCatalog.Identifier(row, "id");
             Title = CampaignEraCatalog.Required(row, "title");
+            EnglishTitle = (string)row.Attribute("titleEn") ?? Title;
             ReleaseMonth = CampaignEraCatalog.Month(row);
 
             var content = row.Elements("Content").ToArray();
@@ -318,6 +320,8 @@ namespace SabberStoneCore.Campaigns
         public bool HasArena { get; }
         internal IReadOnlyList<string> MetaDeckIds { get; }
         internal IReadOnlyList<PackBinding> Packs { get; }
+        internal (string Ru, string En) Introduction { get; }
+        internal IReadOnlyDictionary<string, (string Ru, string En)> CardChanges { get; }
 
         internal sealed class PackBinding
         {
@@ -353,8 +357,12 @@ namespace SabberStoneCore.Campaigns
             HasArena = (bool?)row.Attribute("arena") ?? false;
 
             var items = row.Elements().ToArray();
-            if (items.Any(item => item.HasElements || item.Name != "Adventure" && item.Name != "MetaDeck" && item.Name != "Pack"))
+            if (items.Any(item => item.HasElements || item.Name != "Adventure" && item.Name != "MetaDeck" &&
+                item.Name != "Pack" && item.Name != "Introduction" && item.Name != "CardChange"))
                 throw new InvalidDataException("Invalid campaign content declaration.");
+            var intro = row.Elements("Introduction").SingleOrDefault();
+            if (intro != null) Introduction = ReadText(intro);
+            CardChanges = row.Elements("CardChange").ToDictionary(item => CampaignEraCatalog.Required(item, "id"), ReadText);
             AdventureIds = ReadIds(row.Elements("Adventure"));
             if (HasAdventureMissions && (!HasMissions || AdventureIds.Count == 0))
                 throw new InvalidDataException("Adventure missions require enabled missions and an adventure in " + RulesId);
@@ -375,6 +383,9 @@ namespace SabberStoneCore.Campaigns
                 throw new InvalidDataException("Duplicate campaign content ID.");
             return Array.AsReadOnly(ids);
         }
+
+        private static (string Ru, string En) ReadText(XElement row) =>
+            (CampaignEraCatalog.Required(row, "ru"), CampaignEraCatalog.Required(row, "en"));
     }
 
     public sealed class CampaignEraCatalog

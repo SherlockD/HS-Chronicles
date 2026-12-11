@@ -139,6 +139,8 @@ internal static class NativeCampaignHub
                     reopenModes = false;
                     OpenModes();
                 }
+                else if (scene.IsSceneLoaded() && CanOpen() && !menu.Playing && boundBox != null && !boundBox.IsBusy())
+                    menu.TryShowEraNotice();
             }
         }
         else if (menu.HasProfile && menu.AtHub && !menu.Playing && !hubRequested &&
